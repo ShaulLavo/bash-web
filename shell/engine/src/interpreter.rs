@@ -1464,7 +1464,12 @@ async fn compound_command(
         Err(outcome) => return outcome,
         Ok(fds) => fds,
     };
-    let context = context.compound_body();
+    let mut context = context.compound_body();
+    if let CompoundCommand::Test(conditional) = &compound {
+        context.command_anchor = context
+            .command_anchor
+            .and_then(|opening| opening.checked_add(conditional.anchor_after_opening_lines));
+    }
     // Unredirected compounds share shell bindings so exec persists, but their
     // process-substitution descriptors still belong only to this command.
     let allocation = match context.evaluation.admit_execution(
@@ -1546,10 +1551,14 @@ fn execute_compound_body<'a>(
             while_command(loop_.condition, loop_.body, false, state, fds, context),
             Outcome::status,
         ),
-        CompoundCommand::Test(expression) => evaluation.frame(
-            async move { conditional::run(&expression, &state, &fds, &context, work).await },
-            Outcome::status,
-        ),
+        CompoundCommand::Test(expression) => {
+            evaluation.frame(
+                async move {
+                    conditional::run(&expression.expression, &state, &fds, &context, work).await
+                },
+                Outcome::status,
+            )
+        }
         CompoundCommand::If(if_) => control::run_if(if_, state, fds, context),
         CompoundCommand::Until(loop_) => evaluation.frame(
             while_command(loop_.condition, loop_.body, true, state, fds, context),

@@ -151,9 +151,16 @@ pub enum CompoundCommand {
     // substantially larger than the pipeline wrapper itself.
     Time(Box<TimeCommand>),
     /// Conditional expression [[ ... ]]
-    Test(Box<TestExpr>),
+    Test(Box<ConditionalCommand>),
     /// Coprocess: `coproc [NAME] command`
     Coproc(CoprocCommand),
+}
+
+/// One conditional root's execution coordinate relative to its opening token.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ConditionalCommand {
+    pub expression: TestExpr,
+    pub anchor_after_opening_lines: usize,
 }
 
 /// Parse-time structure of `[[ ... ]]`. Operators are recognized before any
@@ -1440,14 +1447,14 @@ mod tests {
 
     #[test]
     fn compound_command_conditional() {
-        let cmd = CompoundCommand::Test(Box::new(TestExpr::Unary {
+        let cmd = CompoundCommand::Test(Box::new(ConditionalCommand { expression: TestExpr::Unary {
             operator: "-f".into(),
             operand: Word::literal("file"),
-        }));
+        }, anchor_after_opening_lines: 0 }));
         let CompoundCommand::Test(expression) = cmd else {
             panic!("expected Test");
         };
-        let TestExpr::Unary { operator, operand } = *expression else {
+        let TestExpr::Unary { operator, operand } = expression.expression else {
             panic!("expected unary predicate");
         };
         assert_eq!(operator, "-f");

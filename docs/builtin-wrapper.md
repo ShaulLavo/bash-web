@@ -53,13 +53,21 @@ not repair those commands.
 
 The r3 repair counts lazy syntax without executing it, adds compound owner
 locations, keeps heredoc delimiters separate from bodies, and removes an extra
-function-layout newline after a heredoc. Its 51 reviewer controls have 47 whole
-matches on each candidate, with the four inherited differences above. A fresh
-supported conditional still disproves complete ownership: after a blank line,
-`[[ "x` followed by a newline and `$(builtin a)" == x ]]` reports wrapper line 2
-instead of Bash's line 3. Conditional operand provenance remains unresolved.
-R1 is open and blocks full compatibility measurement. The local R2 status policy
-has independent clearance, which this partial provenance repair does not change.
+function-layout newline after a heredoc. The conditional repair adds one root
+construction coordinate for every evaluated operand in a `[[ ... ]]` command.
+Physical inputs retain the parser's construction event. Canonical inputs use the
+shared printer's expression-end cursor, excluding redirects. A skipped branch
+can contribute to that coordinate without being evaluated. The interpreter sets
+this body context before substitutions capture it; redirect preparation keeps
+its separate opening context.
+
+All 20 source-backed conditional controls match whole Bash observations on native
+and production Waffle in the bounded author check. This is not R1 clearance.
+Additional probes retain two inherited redirect-coordinate differences, on both
+physical and canonical conditional redirects. The new body coordinate does not
+repair redirect preparation. R1 stays open pending independent review, and full
+compatibility measurement is not authorized. R2's independently cleared local
+status policy is unchanged.
 
 Additional compound controls are bounded evidence, not proof of every printer
 rule. Here-document scheduling, traps, aliases and interactive line reset are not
@@ -77,6 +85,10 @@ coordinate model follows GNU Bash 5.3.15 `parse.y`, `print_cmd.c`, `subst.c`,
 `execute_cmd.c`, `make_cmd.c` and `builtins/evalstring.c`. The upstream source
 identity, patched-source hashes and installed-binary captures are recorded in
 `/work/reports/bash-web/hill-climb/builtin-wrapper/provenance-design-r1/`.
+The conditional construction/execution source excerpts and prewritten predictions
+are in the adjacent `conditional-provenance-design-r1/` report directory.
+Fresh red/green observations and remaining differences are in
+`conditional-repair-r4/`.
 No additional upstream implementation was copied.
 
 Native and WASI controls live in `tests/words/builtin_wrapper.rs` and the existing

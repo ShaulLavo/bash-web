@@ -2594,16 +2594,18 @@ impl<'a> Parser<'a> {
     /// Parse arithmetic command ((expression))
     /// Parse [[ conditional expression ]]
     fn parse_conditional(&mut self) -> Result<CompoundCommand> {
+        let opening_line = self.current_span.start.line;
         self.advance(); // consume '[['
 
         let mut words = Vec::new();
         // Token shapes for the grammar check below, one per word.
-        let mut kinds: Vec<CondTok> = Vec::new();
+        let mut kinds: Vec<LocatedCondTok> = Vec::new();
         let mut saw_regex_op = false;
 
         loop {
             match &self.current_token {
                 Some(tokens::Token::DoubleRightBracket) => {
+                    self.push_cond_token(&mut kinds, CondTok::End, self.current_span.end.line)?;
                     self.advance(); // consume ']]'
                     break;
                 }
@@ -2630,16 +2632,19 @@ impl<'a> Parser<'a> {
                     // normal word so variables expand. Keep quoted/literal tokens as
                     // literal regex patterns to preserve shell quoting semantics.
                     if saw_regex_op {
+                        let end_line;
                         if w_clone.contains('$') && !is_quoted && !is_literal {
                             // Variable reference — parse normally for expansion
                             let parsed = self.parse_current_word(w_clone);
                             words.push(self.with_raw(parsed));
+                            end_line = self.current_span.end.line;
                             self.advance();
                         } else {
-                            let pattern = self.collect_conditional_regex_pattern(&w_clone);
+                            let (pattern, endpoint) = self.collect_conditional_regex_pattern(&w_clone);
+                            end_line = endpoint;
                             words.push(Word::literal(&pattern));
                         }
-                        kinds.push(CondTok::Word(None));
+                        self.push_cond_token(&mut kinds, CondTok::Word(None), end_line)?;
                         saw_regex_op = false;
                         continue;
                     }
@@ -2649,7 +2654,7 @@ impl<'a> Parser<'a> {
                         // regex word, where `#`, `|` and spaces in groups are
                         // pattern text, not comments or operators.
                         words.push(Word::literal("=~"));
-                        kinds.push(CondTok::Word(Some("=~".to_string())));
+                        self.push_cond_token(&mut kinds, CondTok::Word(Some("=~".to_string())), self.current_span.end.line)?;
                         let (raw, unclosed) = self.lexer.read_cond_regex_checked();
                         if unclosed {
                             // bash reads the group to end of input, then the
@@ -2670,7 +2675,7 @@ impl<'a> Parser<'a> {
                             let mut word = self.cond_regex_word(raw.clone());
                             word.raw = Some(raw.trim().to_string());
                             words.push(word);
-                            kinds.push(CondTok::Word(None));
+                            self.push_cond_token(&mut kinds, CondTok::Word(None), self.lexer.position().line)?;
                         }
                         self.advance();
                         continue;
@@ -2700,7 +2705,7 @@ impl<'a> Parser<'a> {
                     // bash reads the pattern after `==`/`!=`/`=` with extglob
                     // on: `[[ x == --!(a|b) ]]` needs no `shopt -s extglob`.
                     let pattern_next = matches!(op_text.as_deref(), Some("==" | "!=" | "="));
-                    kinds.push(CondTok::Word(op_text));
+                    self.push_cond_token(&mut kinds, CondTok::Word(op_text), self.current_span.end.line)?;
                     if pattern_next {
                         let saved = self.lexer.extglob_bang();
                         self.lexer.set_extglob_bang(true);
@@ -2713,42 +2718,42 @@ impl<'a> Parser<'a> {
                 // Operators that the lexer tokenizes separately
                 Some(tokens::Token::And) => {
                     words.push(Word::literal("&&"));
-                    kinds.push(CondTok::Op("&&"));
+                    self.push_cond_token(&mut kinds, CondTok::Op("&&"), self.current_span.end.line)?;
                     self.advance();
                 }
                 Some(tokens::Token::Or) => {
                     words.push(Word::literal("||"));
-                    kinds.push(CondTok::Op("||"));
+                    self.push_cond_token(&mut kinds, CondTok::Op("||"), self.current_span.end.line)?;
                     self.advance();
                 }
                 Some(tokens::Token::LeftParen) => {
                     if saw_regex_op {
                         // Regex pattern starts with '(' — collect it
-                        let pattern = self.collect_conditional_regex_pattern("(");
+                        let (pattern, end_line) = self.collect_conditional_regex_pattern("(");
                         words.push(Word::literal(&pattern));
-                        kinds.push(CondTok::Word(None));
+                        self.push_cond_token(&mut kinds, CondTok::Word(None), end_line)?;
                         saw_regex_op = false;
                         continue;
                     }
                     words.push(Word::literal("("));
-                    kinds.push(CondTok::Op("("));
+                    self.push_cond_token(&mut kinds, CondTok::Op("("), self.current_span.end.line)?;
                     self.advance();
                 }
                 Some(tokens::Token::RightParen) => {
                     words.push(Word::literal(")"));
-                    kinds.push(CondTok::Op(")"));
+                    self.push_cond_token(&mut kinds, CondTok::Op(")"), self.current_span.end.line)?;
                     self.advance();
                 }
                 // Inside `[[ ]]` these are string comparison operators, not
                 // redirections (bash's conditional grammar has no redirects).
                 Some(tokens::Token::RedirectIn) => {
                     words.push(Word::literal("<"));
-                    kinds.push(CondTok::Op("<"));
+                    self.push_cond_token(&mut kinds, CondTok::Op("<"), self.current_span.end.line)?;
                     self.advance();
                 }
                 Some(tokens::Token::RedirectOut) => {
                     words.push(Word::literal(">"));
-                    kinds.push(CondTok::Op(">"));
+                    self.push_cond_token(&mut kinds, CondTok::Op(">"), self.current_span.end.line)?;
                     self.advance();
                 }
                 // `[[ { =~ "{" ]]`: braces are plain words here.
@@ -2759,14 +2764,14 @@ impl<'a> Parser<'a> {
                         "}"
                     };
                     words.push(Word::literal(text));
-                    kinds.push(CondTok::Word(None));
+                    self.push_cond_token(&mut kinds, CondTok::Word(None), self.current_span.end.line)?;
                     self.advance();
                 }
                 // Newlines are blanks only at specific grammar positions:
                 // before terms and after complete predicates, not after a
                 // lone word or between an operator and its operand.
                 Some(tokens::Token::Newline) => {
-                    kinds.push(CondTok::Op("\n"));
+                    self.push_cond_token(&mut kinds, CondTok::Op("\n"), self.current_span.end.line)?;
                     self.advance();
                 }
                 None => {
@@ -2777,14 +2782,14 @@ impl<'a> Parser<'a> {
                 _ => {
                     // Any other token (`;`, `3<`, `|`) is outside the
                     // conditional grammar.
-                    kinds.push(CondTok::Op("token"));
+                    self.push_cond_token(&mut kinds, CondTok::Op("token"), self.current_span.end.line)?;
                     self.advance();
                 }
             }
         }
 
-        match parse_conditional_expression(&kinds, words) {
-            Ok(expression) => Ok(CompoundCommand::Test(Box::new(expression))),
+        match parse_conditional_expression(&kinds, words, self) {
+            Ok(root) => self.conditional_command(root, opening_line),
             Err(error) => Err(match error {
                 ConditionalError::Syntax(message) => Error::parse_at(
                     message,
@@ -2792,8 +2797,25 @@ impl<'a> Parser<'a> {
                     self.current_span.start.column,
                 ),
                 ConditionalError::Depth => self.limit_error(LimitExceeded::ConditionalDepth),
+                ConditionalError::Resource(error) => error,
             }),
         }
+    }
+
+    fn conditional_command(&self, root: ConditionalRoot, opening_line: usize) -> Result<CompoundCommand> {
+        let anchor_after_opening_lines = if self.canonical_input {
+            print_cmd::conditional_width(&root.expression, &self.fuel, self.max_fuel, self.execution_budget.as_ref())?
+        } else {
+            root.end_line.saturating_sub(opening_line)
+        };
+        self.tick_units(std::mem::size_of::<ConditionalCommand>())?;
+        Ok(CompoundCommand::Test(Box::new(ConditionalCommand { expression: root.expression, anchor_after_opening_lines })))
+    }
+
+    fn push_cond_token(&self, kinds: &mut Vec<LocatedCondTok>, kind: CondTok, end_line: usize) -> Result<()> {
+        self.tick_units(std::mem::size_of::<LocatedCondTok>())?;
+        kinds.push(LocatedCondTok { kind, end_line });
+        Ok(())
     }
 
     /// Build the `=~` operand from its raw source (see
@@ -2832,35 +2854,27 @@ impl<'a> Parser<'a> {
     }
 
     /// Collect a regex pattern after =~ in [[ ]], handling parens and special chars.
-    fn collect_conditional_regex_pattern(&mut self, first_word: &str) -> String {
+    fn collect_conditional_regex_pattern(&mut self, first_word: &str) -> (String, usize) {
         let mut pattern = first_word.to_string();
+        let mut end_line = self.current_span.end.line;
         self.advance(); // consume the first word
 
-        // Concatenate adjacent tokens that are part of the regex pattern
+        // Concatenate adjacent tokens that are part of the regex pattern.
         loop {
             match &self.current_token {
-                Some(tokens::Token::DoubleRightBracket) => break,
-                Some(tokens::Token::And) | Some(tokens::Token::Or) => break,
-                Some(tokens::Token::LeftParen) => {
-                    pattern.push('(');
-                    self.advance();
-                }
-                Some(tokens::Token::RightParen) => {
-                    pattern.push(')');
-                    self.advance();
-                }
+                Some(tokens::Token::LeftParen) => pattern.push('('),
+                Some(tokens::Token::RightParen) => pattern.push(')'),
                 Some(tokens::Token::Word(w))
                 | Some(tokens::Token::LiteralWord(w))
                 | Some(tokens::Token::QuotedWord(w))
-                | Some(tokens::Token::QuotedGlobWord(w)) => {
-                    pattern.push_str(w);
-                    self.advance();
-                }
+                | Some(tokens::Token::QuotedGlobWord(w)) => pattern.push_str(w),
                 _ => break,
             }
+            end_line = self.current_span.end.line;
+            self.advance();
         }
 
-        pattern
+        (pattern, end_line)
     }
 
     /// Check if current token starts with `=` (e.g., Word("=5") from `>=5`).
@@ -6940,32 +6954,63 @@ fn heredoc_body_escapes(content: &str) -> String {
 enum CondTok {
     Word(Option<String>),
     Op(&'static str),
+    End,
+}
+
+struct LocatedCondTok {
+    kind: CondTok,
+    end_line: usize,
+}
+
+struct ConditionalRoot {
+    expression: TestExpr,
+    end_line: usize,
+}
+
+fn cond_kind(tokens: &[LocatedCondTok], pos: usize) -> Option<&CondTok> {
+    tokens.get(pos).map(|token| &token.kind)
+}
+
+fn cond_endpoint(tokens: &[LocatedCondTok], pos: usize) -> usize {
+    tokens[pos].end_line
 }
 
 enum ConditionalError {
     Syntax(String),
     Depth,
+    Resource(Error),
+}
+
+type ConditionalWords = std::vec::IntoIter<Word>;
+type ConditionalResult = std::result::Result<ConditionalRoot, ConditionalError>;
+
+fn admit_conditional_reduction(parser: &Parser<'_>, depth: usize) -> std::result::Result<(), ConditionalError> {
+    let added_storage = std::mem::size_of::<ConditionalRoot>() - std::mem::size_of::<TestExpr>();
+    parser.tick_units(added_storage).map_err(ConditionalError::Resource)?;
+    if depth > COND_MAX_DEPTH { return Err(ConditionalError::Depth); }
+    Ok(())
 }
 
 /// Original structured adapter around the existing conditional grammar. Keep
 /// operator recognition at parse time, never reinterpret expanded operands.
 fn parse_conditional_expression(
-    toks: &[CondTok],
+    toks: &[LocatedCondTok],
     words: Vec<Word>,
-) -> std::result::Result<TestExpr, ConditionalError> {
+    parser: &Parser<'_>,
+) -> ConditionalResult {
     let mut pos = 0;
     let mut words = words.into_iter();
-    let expression = cond_or(toks, &mut pos, &mut words, 0)?;
-    if pos < toks.len() {
+    let expression = cond_or(toks, &mut pos, &mut words, 0, parser)?;
+    if !matches!(cond_kind(toks, pos), Some(CondTok::End)) {
         return Err(ConditionalError::Syntax(format!(
             "syntax error in conditional expression: unexpected token `{}'",
-            cond_shown(toks.get(pos))
+            cond_shown(cond_kind(toks, pos))
         )));
     }
     Ok(expression)
 }
 
-fn cond_take(words: &mut std::vec::IntoIter<Word>) -> std::result::Result<Word, ConditionalError> {
+fn cond_take(words: &mut ConditionalWords) -> std::result::Result<Word, ConditionalError> {
     words.next().ok_or_else(|| {
         ConditionalError::Syntax("syntax error in conditional expression".into())
     })
@@ -6983,7 +7028,7 @@ const COND_MAX_DEPTH: usize = 256;
 
 fn cond_shown(tok: Option<&CondTok>) -> String {
     match tok {
-        None => "]]".to_string(),
+        None | Some(CondTok::End) => "]]".to_string(),
         Some(CondTok::Op("\n")) => "newline".to_string(),
         Some(CondTok::Op(op)) => op.to_string(),
         Some(CondTok::Word(Some(text))) => text.clone(),
@@ -6999,143 +7044,163 @@ fn cond_word_text(tok: Option<&CondTok>) -> Option<&str> {
 }
 
 fn cond_or(
-    t: &[CondTok],
+    t: &[LocatedCondTok],
     pos: &mut usize,
-    words: &mut std::vec::IntoIter<Word>,
+    words: &mut ConditionalWords,
     depth: usize,
-) -> std::result::Result<TestExpr, ConditionalError> {
-    if depth > COND_MAX_DEPTH {
-        return Err(ConditionalError::Depth);
-    }
-    let first = cond_and(t, pos, words, depth)?;
-    if !matches!(t.get(*pos), Some(CondTok::Op("||"))) {
+    parser: &Parser<'_>,
+) -> ConditionalResult {
+    admit_conditional_reduction(parser, depth)?;
+    let first = cond_and(t, pos, words, depth, parser)?;
+    if !matches!(cond_kind(t, *pos), Some(CondTok::Op("||"))) {
         return Ok(first);
     }
-    let mut children = vec![first];
-    while matches!(t.get(*pos), Some(CondTok::Op("||"))) {
+    let mut children = vec![first.expression];
+    while matches!(cond_kind(t, *pos), Some(CondTok::Op("||"))) {
         *pos += 1;
         cond_take(words)?;
-        children.push(cond_and(t, pos, words, depth)?);
+        children.push(cond_and(t, pos, words, depth, parser)?.expression);
     }
-    Ok(TestExpr::Or(children))
+    Ok(ConditionalRoot { expression: TestExpr::Or(children), end_line: cond_endpoint(t, *pos) })
 }
 
 // Newline tokens own no Word slot. Keep them in the grammar so a lone word
 // cannot silently become a string predicate across a physical newline.
-fn cond_newlines(t: &[CondTok], pos: &mut usize) {
-    while matches!(t.get(*pos), Some(CondTok::Op("\n"))) {
+fn cond_newlines(t: &[LocatedCondTok], pos: &mut usize) {
+    while matches!(cond_kind(t, *pos), Some(CondTok::Op("\n"))) {
         *pos += 1;
     }
 }
 
 fn cond_and(
-    t: &[CondTok],
+    t: &[LocatedCondTok],
     pos: &mut usize,
-    words: &mut std::vec::IntoIter<Word>,
+    words: &mut ConditionalWords,
     depth: usize,
-) -> std::result::Result<TestExpr, ConditionalError> {
-    let first = cond_term(t, pos, words, depth)?;
+    parser: &Parser<'_>,
+) -> ConditionalResult {
+    admit_conditional_reduction(parser, depth)?;
+    let first = cond_term(t, pos, words, depth, parser)?;
     cond_newlines(t, pos);
-    if !matches!(t.get(*pos), Some(CondTok::Op("&&"))) {
+    if !matches!(cond_kind(t, *pos), Some(CondTok::Op("&&"))) {
         return Ok(first);
     }
-    let mut children = vec![first];
-    while matches!(t.get(*pos), Some(CondTok::Op("&&"))) {
+    let mut children = vec![first.expression];
+    while matches!(cond_kind(t, *pos), Some(CondTok::Op("&&"))) {
         *pos += 1;
         cond_take(words)?;
-        children.push(cond_term(t, pos, words, depth)?);
+        children.push(cond_term(t, pos, words, depth, parser)?.expression);
         cond_newlines(t, pos);
     }
-    Ok(TestExpr::And(children))
+    Ok(ConditionalRoot { expression: TestExpr::And(children), end_line: cond_endpoint(t, *pos) })
 }
 
 fn cond_term(
-    t: &[CondTok],
+    t: &[LocatedCondTok],
     pos: &mut usize,
-    words: &mut std::vec::IntoIter<Word>,
+    words: &mut ConditionalWords,
     depth: usize,
-) -> std::result::Result<TestExpr, ConditionalError> {
-    if depth > COND_MAX_DEPTH {
-        return Err(ConditionalError::Depth);
-    }
+    parser: &Parser<'_>,
+) -> ConditionalResult {
+    admit_conditional_reduction(parser, depth)?;
     cond_newlines(t, pos);
-    match t.get(*pos) {
-        None => Err(ConditionalError::Syntax(
+    match cond_kind(t, *pos) {
+        None | Some(CondTok::End) => Err(ConditionalError::Syntax(
             "syntax error in conditional expression".to_string(),
         )),
-        Some(CondTok::Op("(")) => {
+        Some(CondTok::Op("(")) => cond_group(t, pos, words, depth, parser),
+        Some(CondTok::Word(_)) if cond_word_text(cond_kind(t, *pos)) == Some("!") => {
             *pos += 1;
             cond_take(words)?;
-            if matches!(t.get(*pos), Some(CondTok::Op(")"))) {
-                return Err(ConditionalError::Syntax(
-                    "unexpected token `)' in conditional command".to_string(),
-                ));
-            }
-            let expression = cond_or(t, pos, words, depth + 1)?;
-            if !matches!(t.get(*pos), Some(CondTok::Op(")"))) {
-                return Err(ConditionalError::Syntax(format!(
-                    "unexpected token `{}', expected `)'",
-                    cond_shown(t.get(*pos))
-                )));
-            }
-            *pos += 1;
-            cond_take(words)?;
-            Ok(TestExpr::Group(Box::new(expression)))
+            let child = cond_term(t, pos, words, depth + 1, parser)?;
+            Ok(ConditionalRoot { expression: TestExpr::Not(Box::new(child.expression)), end_line: child.end_line })
         }
-        Some(CondTok::Word(_)) if cond_word_text(t.get(*pos)) == Some("!") => {
-            *pos += 1;
-            cond_take(words)?;
-            Ok(TestExpr::Not(Box::new(cond_term(t, pos, words, depth + 1)?)))
-        }
-        Some(CondTok::Word(_)) => {
-            let first = cond_word_text(t.get(*pos));
-            *pos += 1;
-            let left = cond_take(words)?;
-            if first.is_some_and(|w| COND_UNARY.contains(&w)) {
-                if !matches!(t.get(*pos), Some(CondTok::Word(_))) {
-                    return Err(ConditionalError::Syntax(format!(
-                        "unexpected argument `{}' to conditional unary operator",
-                        cond_shown(t.get(*pos))
-                    )));
-                }
-                *pos += 1;
-                return Ok(TestExpr::Unary {
-                    operator: first.unwrap().to_owned(),
-                    operand: cond_take(words)?,
-                });
-            }
-            let operator = match t.get(*pos) {
-                Some(CondTok::Op(op @ ("<" | ">"))) => Some(*op),
-                Some(CondTok::Word(Some(op))) if COND_BINARY.contains(&op.as_str()) => {
-                    Some(op.as_str())
-                }
-                None | Some(CondTok::Op("&&" | "||" | ")")) => return Ok(TestExpr::Word(left)),
-                _ => None,
-            };
-            let Some(operator) = operator else {
-                return Err(ConditionalError::Syntax(
-                    "conditional binary operator expected".to_string(),
-                ));
-            };
-            *pos += 1;
-            cond_take(words)?;
-            if !matches!(t.get(*pos), Some(CondTok::Word(_))) {
-                return Err(ConditionalError::Syntax(format!(
-                    "unexpected argument `{}' to conditional binary operator",
-                    cond_shown(t.get(*pos))
-                )));
-            }
-            *pos += 1;
-            Ok(TestExpr::Binary {
-                left,
-                operator: operator.to_owned(),
-                right: cond_take(words)?,
-            })
-        }
+        Some(CondTok::Word(_)) => cond_predicate(t, pos, words),
         Some(CondTok::Op(op)) => Err(ConditionalError::Syntax(format!(
             "unexpected token `{op}' in conditional command"
         ))),
     }
+}
+
+fn cond_group(
+    t: &[LocatedCondTok],
+    pos: &mut usize,
+    words: &mut ConditionalWords,
+    depth: usize,
+    parser: &Parser<'_>,
+) -> ConditionalResult {
+    *pos += 1;
+    cond_take(words)?;
+    if matches!(cond_kind(t, *pos), Some(CondTok::Op(")"))) {
+        return Err(ConditionalError::Syntax(
+            "unexpected token `)' in conditional command".to_string(),
+        ));
+    }
+    let expression = cond_or(t, pos, words, depth + 1, parser)?;
+    if !matches!(cond_kind(t, *pos), Some(CondTok::Op(")"))) {
+        return Err(ConditionalError::Syntax(format!(
+            "unexpected token `{}', expected `)'",
+            cond_shown(cond_kind(t, *pos))
+        )));
+    }
+    let end_line = cond_endpoint(t, *pos);
+    *pos += 1;
+    cond_take(words)?;
+    Ok(ConditionalRoot { expression: TestExpr::Group(Box::new(expression.expression)), end_line })
+
+}
+
+fn cond_predicate(
+    t: &[LocatedCondTok],
+    pos: &mut usize,
+    words: &mut ConditionalWords,
+) -> ConditionalResult {
+    let first = cond_word_text(cond_kind(t, *pos));
+    *pos += 1;
+    let left = cond_take(words)?;
+    if first.is_some_and(|w| COND_UNARY.contains(&w)) {
+        if !matches!(cond_kind(t, *pos), Some(CondTok::Word(_))) {
+            return Err(ConditionalError::Syntax(format!(
+                "unexpected argument `{}' to conditional unary operator",
+                cond_shown(cond_kind(t, *pos))
+            )));
+        }
+        let end_line = cond_endpoint(t, *pos);
+        *pos += 1;
+        return Ok(ConditionalRoot { expression: TestExpr::Unary {
+            operator: first.unwrap().to_owned(),
+            operand: cond_take(words)?,
+        }, end_line });
+    }
+    let operator = match cond_kind(t, *pos) {
+        Some(CondTok::Op(op @ ("<" | ">"))) => Some(*op),
+        Some(CondTok::Word(Some(op))) if COND_BINARY.contains(&op.as_str()) => {
+            Some(op.as_str())
+        }
+        Some(CondTok::End | CondTok::Op("&&" | "||" | ")")) => return Ok(ConditionalRoot { expression: TestExpr::Word(left), end_line: cond_endpoint(t, *pos) }),
+        _ => None,
+    };
+    let Some(operator) = operator else {
+        return Err(ConditionalError::Syntax(
+            "conditional binary operator expected".to_string(),
+        ));
+    };
+    *pos += 1;
+    cond_take(words)?;
+    if !matches!(cond_kind(t, *pos), Some(CondTok::Word(_))) {
+        return Err(ConditionalError::Syntax(format!(
+            "unexpected argument `{}' to conditional binary operator",
+            cond_shown(cond_kind(t, *pos))
+        )));
+    }
+    let end_line = cond_endpoint(t, *pos);
+    *pos += 1;
+    Ok(ConditionalRoot { expression: TestExpr::Binary {
+        left,
+        operator: operator.to_owned(),
+        right: cond_take(words)?,
+    }, end_line })
+
 }
 
 #[cfg(test)]

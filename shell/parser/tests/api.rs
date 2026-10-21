@@ -1687,3 +1687,39 @@ fn layout_work_budget(cancelled: bool) -> ExecutionBudget {
         Arc::new(AtomicBool::new(cancelled)),
     )
 }
+
+#[test]
+fn conditional_canonical_root_counts_nested_words_before_redirects_and_survives_copy() {
+    for (source, expected) in [
+        ("echo \"$([[ x == x ]] > 'a\nb'; :)\"", 0),
+        ("echo \"$([[ x == 'x\ny' ]]; :)\"", 1),
+        ("echo \"$([[ \"$(f() { :; }; f)\" == x ]]; :)\"", 3),
+        ("echo \"$([[ ( -n x\n\n) ]]; :)\"", 0),
+    ] {
+        let word = argument(source);
+        let list = execution_substitution_list(&word);
+        let Command::Compound(shell_parser::CompoundCommand::Test(root), _, opening) = &*list.first
+        else {
+            panic!("conditional root");
+        };
+        assert_eq!(opening.local_line, Some(1));
+        assert_eq!(root.anchor_after_opening_lines, expected, "{source}");
+        let copied = root.clone();
+        assert_eq!(
+            copied.anchor_after_opening_lines,
+            root.anchor_after_opening_lines
+        );
+    }
+}
+
+#[test]
+fn conditional_location_work_and_count_printer_share_cancellation_and_admission() {
+    for cancelled in [false, true] {
+        let budget = layout_work_budget(cancelled);
+        let source = format!("echo \"$([[ {}x ]]; :)\"", "x || ".repeat(64));
+        assert!(matches!(
+            Parser::new(&source).with_execution_budget(budget).parse(),
+            Err(Error::ResourceLimit(_))
+        ));
+    }
+}

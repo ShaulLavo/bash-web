@@ -213,6 +213,15 @@ struct Printer<'a> {
 }
 
 impl<'a> Printer<'a> {
+    fn counting(fuel: &'a Cell<usize>, max_fuel: usize, execution_budget: Option<&'a ExecutionBudget>) -> Self {
+        let quota = Rc::new(PrintQuota { fuel, max_fuel, execution_budget, failure: RefCell::new(None) });
+        quota.charge(0);
+        let mut printer = Self::with_quota(quota);
+        printer.out.count_only = true;
+        printer.printing_comsub = true;
+        printer
+    }
+
     fn print_function(&mut self, name: &str, body: &Command) {
         if self.failed() {
             return;
@@ -1365,7 +1374,7 @@ impl<'a> Printer<'a> {
             }
             CompoundCommand::Test(expression) => {
                 self.out.push_str("[[ ");
-                self.conditional_expression(expression);
+                self.conditional_expression(&expression.expression);
                 self.out.push_str(" ]]");
             }
             CompoundCommand::Coproc(c) => {
@@ -1379,6 +1388,7 @@ impl<'a> Printer<'a> {
     }
 
     fn conditional_expression(&mut self, expression: &TestExpr) {
+        if self.quota().is_some_and(|quota| !quota.charge(1)) { return; }
         match expression {
             TestExpr::Word(word) => {
                 self.out.push_str("-n ");
@@ -1409,19 +1419,17 @@ impl<'a> Printer<'a> {
                 self.conditional_expression(child);
                 self.out.push_str(" )");
             }
-            TestExpr::And(children) | TestExpr::Or(children) => {
-                let separator = if matches!(expression, TestExpr::And(_)) {
-                    " && "
-                } else {
-                    " || "
-                };
-                for (index, child) in children.iter().enumerate() {
-                    if index != 0 {
-                        self.out.push_str(separator);
-                    }
-                    self.conditional_expression(child);
-                }
+            TestExpr::And(children) => self.conditional_chain(children, " && "),
+            TestExpr::Or(children) => self.conditional_chain(children, " || "),
+        }
+    }
+
+    fn conditional_chain(&mut self, children: &[TestExpr], separator: &str) {
+        for (index, child) in children.iter().enumerate() {
+            if index != 0 {
+                self.out.push_str(separator);
             }
+            self.conditional_expression(child);
         }
     }
 
@@ -1920,13 +1928,40 @@ pub(super) fn execution_layout(
     max_fuel: usize,
     execution_budget: Option<&ExecutionBudget>,
 ) -> Result<(usize, Vec<(usize, usize)>)> {
-    let quota = Rc::new(PrintQuota { fuel, max_fuel, execution_budget, failure: RefCell::new(None) });
-    quota.charge(0);
-    let mut printer = Printer::with_quota(quota);
-    printer.out.count_only = true;
-    printer.printing_comsub = true;
+    let mut printer = Printer::counting(fuel, max_fuel, execution_budget);
     printer.print_list(commands);
     printer.print_deferred_if_any("");
     if let Some(error) = printer.quota().and_then(|quota| quota.failure()) { return Err(error); }
     Ok((printer.out.newlines, printer.locations))
+}
+
+
+pub(super) fn conditional_width(
+    expression: &TestExpr,
+    fuel: &Cell<usize>,
+    max_fuel: usize,
+    execution_budget: Option<&ExecutionBudget>,
+) -> Result<usize> {
+    let mut printer = Printer::counting(fuel, max_fuel, execution_budget);
+    printer.conditional_expression(expression);
+    if let Some(error) = printer.quota().and_then(|quota| quota.failure()) { return Err(error); }
+    Ok(printer.out.newlines)
+}
+
+#[cfg(test)]
+mod conditional_count_tests {
+    use super::*;
+    use std::sync::{Arc, atomic::AtomicBool};
+
+    #[test]
+    fn conditional_count_is_bounded_and_cancellation_is_not_a_width() {
+        let expression = TestExpr::Word(Word::literal("a\nb"));
+        assert_eq!(conditional_width(&expression, &Cell::new(64), 64, None).unwrap(), 1);
+        assert!(conditional_width(&expression, &Cell::new(1), 1, None).is_err());
+        let budget = ExecutionBudget::new(
+            &crate::limits::ExecutionLimits::default(),
+            Arc::new(AtomicBool::new(true)),
+        );
+        assert!(conditional_width(&expression, &Cell::new(64), 64, Some(&budget)).is_err());
+    }
 }

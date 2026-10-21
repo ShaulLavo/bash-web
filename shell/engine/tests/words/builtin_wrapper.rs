@@ -251,3 +251,26 @@ fn builtin_wrapper_nonfunction_heredoc_connectors_keep_their_layout() {
         "/usr/bin/bash: line 1: builtin: a: not a shell builtin\n/usr/bin/bash: line 5: builtin: b: not a shell builtin",
     );
 }
+
+#[test]
+fn builtin_wrapper_conditional_root_is_shared_before_substitution_capture() {
+    for (source, expected) in [
+        (
+            "\n[[ \"$(builtin a)\" == \"x\n$(builtin b)\ny\" ]]",
+            "/usr/bin/bash: line 4: builtin: a: not a shell builtin\n/usr/bin/bash: line 4: builtin: b: not a shell builtin\n",
+        ),
+        (
+            "\n[[ -z \"$(builtin a)\" || -n \"x\n$(builtin SKIP)\ny\" ]]",
+            "/usr/bin/bash: line 4: builtin: a: not a shell builtin\n",
+        ),
+        (
+            "printf '%s' \"$([[ \"$(f() { builtin a; }; f)\" == x ]]; :)\"",
+            "/usr/bin/bash: line 6: builtin: a: not a shell builtin\n",
+        ),
+    ] {
+        let rig = Rig::new(Limits::default());
+        rig.run(source);
+        assert!(rig.output.bytes().is_empty(), "{source}");
+        assert_eq!(rig.errors.bytes(), expected.as_bytes(), "{source}");
+    }
+}

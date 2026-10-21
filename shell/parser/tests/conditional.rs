@@ -7,7 +7,7 @@ fn expression(source: &str) -> Box<TestExpr> {
     let Some(Command::Compound(CompoundCommand::Test(expression), _, _)) = commands.next() else {
         panic!("expected a structured conditional");
     };
-    expression
+    Box::new(expression.expression)
 }
 
 #[test]
@@ -121,5 +121,35 @@ fn conditional_newlines_follow_grammar_positions_not_blanket_whitespace() {
         "[[ a \\\n== a ]]",
     ] {
         assert!(Parser::new(source).parse().is_ok(), "{source:?}");
+    }
+}
+
+fn conditional_root(source: &str) -> shell_parser::ConditionalCommand {
+    let script = Parser::new(source).parse().unwrap();
+    let Command::Compound(CompoundCommand::Test(root), _, opening) = &script.commands[0] else {
+        panic!("conditional root");
+    };
+    assert_eq!(opening.local_line, Some(2), "{source}");
+    root.as_ref().clone()
+}
+
+#[test]
+fn conditional_root_tracks_construction_events_not_the_last_token() {
+    for (source, delta) in [
+        ("\n[[ -n 'x\ny'\n\n]]", 1),
+        ("\n[[ x == 'x\ny'\n\n]]", 1),
+        ("\n[[ x \\\n]]", 1),
+        ("\n[[ ( -n x\n\n)\n]]", 2),
+        ("\n[[ ! -n x\n\n]]", 0),
+        ("\n[[ ! ( -n x\n) ]]", 1),
+        ("\n[[ -n x && -n y\n\n]]", 2),
+        ("\n[[ -n x || -n y\n\n]]", 2),
+        ("\n[[ x =~ 'x\ny'\n\n]]", 1),
+    ] {
+        assert_eq!(
+            conditional_root(source).anchor_after_opening_lines,
+            delta,
+            "{source}"
+        );
     }
 }

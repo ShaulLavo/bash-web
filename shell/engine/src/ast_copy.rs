@@ -6,9 +6,9 @@ use crate::{
 };
 use shell_parser::parser::{
     ArithmeticForCommand, Assignment, AssignmentValue, CaseCommand, CaseItem, Command, CommandList,
-    CompoundCommand, CoprocCommand, ForCommand, FunctionDef, IfCommand, ListOperator, ParameterOp,
-    Pipeline, Redirect, SelectCommand, SimpleCommand, TestExpr, TimeCommand, UntilCommand,
-    WhileCommand, Word, WordPart,
+    CompoundCommand, ConditionalCommand, CoprocCommand, ForCommand, FunctionDef, IfCommand,
+    ListOperator, ParameterOp, Pipeline, Redirect, SelectCommand, SimpleCommand, TestExpr,
+    TimeCommand, UntilCommand, WhileCommand, Word, WordPart,
 };
 use std::mem::size_of;
 
@@ -219,7 +219,11 @@ pub(crate) async fn admit(
                     }
                 }
                 CompoundCommand::Test(expression) => {
-                    work.admit_storage(size_of::<TestExpr>())?;
+                    work.admit_storage(size_of::<ConditionalCommand>())?;
+                    let ConditionalCommand {
+                        expression,
+                        anchor_after_opening_lines: _,
+                    } = expression.as_ref();
                     push(&mut stack, Visit::Test(expression), work)?;
                 }
                 CompoundCommand::Coproc(CoprocCommand {
@@ -529,4 +533,60 @@ fn push_boxed_command<'a>(
 ) -> Result<(), Error> {
     work.admit_storage(size_of::<Command>())?;
     push(stack, Visit::Command(command), work)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures::FutureExt;
+
+    fn conditional_commands() -> Vec<Command> {
+        shell_parser::Parser::new("f() { [[ -n 'x\ny' ]]; }; f")
+            .parse()
+            .unwrap()
+            .commands
+    }
+
+    #[test]
+    fn conditional_copy_admits_the_boxed_root_and_retains_its_coordinate() {
+        let commands = conditional_commands();
+        let cancel = Cancel::new();
+        let mut measured = Work::new(1_000_000, 1_000_000, 0);
+        admit(&commands, &cancel, &mut measured)
+            .now_or_never()
+            .expect("small conditional copy does not yield")
+            .unwrap_or_else(|_| panic!("conditional copy storage is admitted"));
+        let used = 1_000_000 - measured.storage_left();
+        assert!(used >= size_of::<ConditionalCommand>());
+        let mut exact = Work::new(1_000_000, used, 0);
+        admit(&commands, &cancel, &mut exact)
+            .now_or_never()
+            .expect("small conditional copy does not yield")
+            .unwrap_or_else(|_| panic!("conditional copy storage is admitted"));
+        assert_eq!(exact.storage_left(), 0);
+        let mut short = Work::new(1_000_000, used - 1, 0);
+        assert!(
+            admit(&commands, &cancel, &mut short)
+                .now_or_never()
+                .expect("small conditional copy does not yield")
+                .is_err()
+        );
+        let copy = commands.clone();
+        assert_eq!(format!("{copy:?}"), format!("{commands:?}"));
+    }
+
+    #[test]
+    fn conditional_copy_cancellation_precedes_storage_admission() {
+        let commands = conditional_commands();
+        let cancel = Cancel::new();
+        cancel.cancel();
+        let mut work = Work::new(1_000_000, 1024, 0);
+        assert!(
+            admit(&commands, &cancel, &mut work)
+                .now_or_never()
+                .expect("cancelled admission does not yield")
+                .is_err()
+        );
+        assert_eq!(work.storage_left(), 1024);
+    }
 }

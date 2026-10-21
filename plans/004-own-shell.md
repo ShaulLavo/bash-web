@@ -2049,15 +2049,35 @@ R1 execution-diagnostic provenance also remains blocked. Keep lexical
 The repair progress file records the proposed owning data shape and additional
 Bash-only function/assignment controls. No line offset or prose waiver resolves it.
 
-The r3 partial checkpoint retains a supported conditional counterexample in
+The r3 counterexample at immutable
+`8d144092c1876cd1695ed173dee73064e2130275` is retained in
 `/work/reports/bash-web/hill-climb/builtin-wrapper/provenance-repair-r3/extra-results.json`,
-row `conditional-multiline-operand`. Exact source is a blank first line followed
-by `[[ "x`, a newline, and `$(builtin a)" == x ]]`. Bash diagnoses wrapper line 3;
-native and production Waffle diagnose line 2, with empty stdout and status one.
-The compound opening coordinate is insufficient. Inspect `parse_conditional`
-and `CondTok`/`TestExpr` construction in `shell/parser/src/parser/mod.rs`, then
-conditional expansion ownership in `shell/engine/src/interpreter.rs`. Establish
-the predicate's GNU Bash source-backed execution coordinate before adding
-location-only metadata, canonical-layout/copy/admission handling and focused
-controls. Do not substitute an offset or redefine lexical `expansion_line`.
-R1 remains open; the local R2 delivery-status repair has independent clearance.
+row `conditional-multiline-operand`. The source-backed conditional repair now
+matches all 20 predicted whole observations in
+`/work/reports/bash-web/hill-climb/builtin-wrapper/conditional-repair-r4/`.
+The root construction event, not a predicate-local coordinate, owns all evaluated
+operands. R1 remains open pending fresh independent review; R2 is unchanged.
+
+Two additional conditional redirect cases remain actionable future work. Both
+already fail on immutable `8d144092c1876cd1695ed173dee73064e2130275`.
+Exact scripts, ordered bytes/status and unchanged-artifact red observations are
+in `conditional-repair-r4/extra-red-results.json`; repaired observations are in
+`extra-green-results.json` under the same absolute report parent above.
+
+- `opening-redirect-versus-body`: a blank first line, then
+  `[[ "$(builtin body)" == "x` followed by a newline and
+  `y" ]] > "$(builtin redir)out"`. Bash diagnoses redir then body on line 3.
+  Before repair both candidate diagnostics are line 2. After repair body is
+  correctly line 3, but redir remains line 2. All stdout is empty, status one.
+- `canonical-redirect-excluded`:
+  `printf "%s" "$([[ "$(builtin body)" == x ]] > "$(builtin redir)` followed by
+  a newline and `x"; :)"`. Bash diagnoses redir on line 2 then body on line 1.
+  Both before and after repair candidates diagnose both on line 1, empty stdout,
+  status zero. The body's canonical width must still exclude the redirect.
+
+Inspect compound redirect setup in `shell/engine/src/interpreter.rs`, its
+`command_anchor` capture, and the parser/printer's separate compound-opening
+location. Establish the Bash redirect construction/expansion owner from source
+before changing metadata. Do not reuse the conditional body anchor or count
+expanded values. These whole failures are not waived by correct body lines.
+Keep the exact inputs/evidence and separate opening/body contexts in any repair.

@@ -196,7 +196,7 @@ fn validate_compound(
             Ok(())
         }
         CompoundCommand::Coproc(coproc) => validate_command(&coproc.body, ctx),
-        CompoundCommand::Test(expression) => validate_test(expression, ctx),
+        CompoundCommand::Test(expression) => validate_test(&expression.expression, ctx),
         CompoundCommand::Arithmetic(_) => Ok(()),
     }
 }
