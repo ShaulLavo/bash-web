@@ -64,10 +64,14 @@ pub(crate) struct LocalVariable {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DiagnosticFrame {
     pub(crate) base_line: usize,
+    pub(crate) read_unit_line: Option<usize>,
 }
 impl Default for DiagnosticFrame {
     fn default() -> Self {
-        Self { base_line: 1 }
+        Self {
+            base_line: 1,
+            read_unit_line: None,
+        }
     }
 }
 impl DiagnosticFrame {

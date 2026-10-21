@@ -59,15 +59,20 @@ Physical inputs retain the parser's construction event. Canonical inputs use the
 shared printer's expression-end cursor, excluding redirects. A skipped branch
 can contribute to that coordinate without being evaluated. The interpreter sets
 this body context before substitutions capture it; redirect preparation keeps
-its separate opening context.
+the immutable enclosing reader endpoint. The existing parsed read-unit metadata
+owns that endpoint; it is not copied from lexical expansion-error lines.
 
 All 20 source-backed conditional controls match whole Bash observations on native
 and production Waffle in the bounded author check. This is not R1 clearance.
-Additional probes retain two inherited redirect-coordinate differences, on both
-physical and canonical conditional redirects. The new body coordinate does not
-repair redirect preparation. R1 stays open pending independent review, and full
-compatibility measurement is not authorized. R2's independently cleared local
-status policy is unchanged.
+The r5 redirect repair keeps that endpoint in the input diagnostic frame and
+selects it only for compound redirect substitutions. Function definitions retain
+their frame; a substitution starts its own reader. The physical opening/body,
+redirect-only and enclosing-stderr controls now match Bash. The canonical redirect
+coordinate gap is accepted-main inherited and remains an explicit failure.
+R1 still requires independent review, and full compatibility measurement is not
+authorized. R2's independently cleared local status policy is unchanged.
+`Context::diagnostic_line` exposes only the resolved command anchor within the
+crate, with no lexical fallback or diagnostic-delivery policy.
 
 Additional compound controls are bounded evidence, not proof of every printer
 rule. Here-document scheduling, traps, aliases and interactive line reset are not

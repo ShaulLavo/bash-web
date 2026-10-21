@@ -274,3 +274,29 @@ fn builtin_wrapper_conditional_root_is_shared_before_substitution_capture() {
         assert_eq!(rig.errors.bytes(), expected.as_bytes(), "{source}");
     }
 }
+
+#[test]
+fn builtin_wrapper_compound_redirects_inherit_reader_not_conditional_root() {
+    for (source, output, errors) in [
+        (
+            "\n[[ x == \"x\ny\" ]] > \"$(builtin redir)out\"",
+            "",
+            "/usr/bin/bash: line 3: builtin: redir: not a shell builtin\n",
+        ),
+        (
+            "\n[[ \"$(builtin body)\" == \"x\ny\" ]] > \"$(builtin redir)out\"",
+            "",
+            "/usr/bin/bash: line 3: builtin: redir: not a shell builtin\n/usr/bin/bash: line 3: builtin: body: not a shell builtin\n",
+        ),
+        (
+            "{\n[[ \"$(builtin body)\" == \"x\ny\" ]] > \"$(builtin redir)out\";\n} 2>&1",
+            "/usr/bin/bash: line 4: builtin: redir: not a shell builtin\n/usr/bin/bash: line 3: builtin: body: not a shell builtin\n",
+            "",
+        ),
+    ] {
+        let rig = Rig::new(Limits::default());
+        assert_eq!(rig.run(source), 1, "{source}");
+        assert_eq!(rig.output.bytes(), output.as_bytes(), "{source}");
+        assert_eq!(rig.errors.bytes(), errors.as_bytes(), "{source}");
+    }
+}

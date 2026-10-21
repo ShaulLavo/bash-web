@@ -312,6 +312,9 @@ impl Context {
     fn cancel_status(&self) -> i32 {
         128 + self.stop_signal()
     }
+    pub(crate) fn diagnostic_line(&self) -> Option<usize> {
+        self.command_anchor
+    }
     pub(crate) fn fs(&self) -> &dyn FileSystem {
         self.core.fs.as_ref()
     }
@@ -1064,7 +1067,10 @@ async fn script_sequence(
         if discarded_line.is_some_and(|line| end_line.is_some_and(|end| end <= line)) {
             continue;
         }
-        result = execute(command, state.clone(), fds.clone(), context.clone()).await;
+        let mut command_context = context.clone();
+        command_context.diagnostic_frame.read_unit_line =
+            context.diagnostic_frame.resolve(end_line);
+        result = execute(command, state.clone(), fds.clone(), command_context).await;
         if result.flow == Flow::SpawnFailed {
             return result;
         }
@@ -1459,7 +1465,14 @@ async fn compound_command(
         drop(fds);
         Rc::new(RefCell::new(table))
     };
-    let mut work = substitution_work(&context, &fds);
+    let redirect_context = Context {
+        command_anchor: context
+            .diagnostic_frame
+            .read_unit_line
+            .or(context.command_anchor),
+        ..context.clone()
+    };
+    let mut work = substitution_work(&redirect_context, &fds);
     let fds = match command_redirects(&redirs, &state, fds, &context, &mut work).await {
         Err(outcome) => return outcome,
         Ok(fds) => fds,
@@ -2462,6 +2475,7 @@ impl Substitutions {
                     .context
                     .command_anchor
                     .unwrap_or(self.context.diagnostic_frame.base_line),
+                read_unit_line: None,
             },
             command_anchor: None,
             ..self.context.isolated()
@@ -2827,7 +2841,7 @@ async fn prepare_simple_command_body(
     fds: Descriptors,
     context: &Context,
 ) -> Result<PreparedCommand, CommandError> {
-    let line = context.command_anchor;
+    let line = context.diagnostic_line();
     retain_declaration_syntax(&mut simple, &context.source, &context.cancel).await?;
     let assignment_count = simple.assignments.len();
     if assignment_count > context.limits().arguments {
@@ -3805,6 +3819,20 @@ mod scope_tests {
             ignore_errexit: false,
         };
         (session.state(), session.core.descriptors.clone(), context)
+    }
+
+    #[test]
+    fn diagnostic_line_exposes_only_the_resolved_command_anchor() {
+        let (_, _, mut context) = replay_context();
+        context.diagnostic_frame.base_line = 9;
+        context.diagnostic_frame.read_unit_line = Some(20);
+        assert_eq!(context.diagnostic_line(), None);
+        context.command_anchor = context.diagnostic_frame.resolve(Some(3));
+        assert_eq!(context.diagnostic_line(), Some(11));
+        let mut child = context.compound_body();
+        child.command_anchor = Some(15);
+        assert_eq!(child.diagnostic_line(), Some(15));
+        assert_eq!(context.diagnostic_line(), Some(11));
     }
 
     fn finish_replay(future: impl std::future::Future<Output = Outcome>) -> Outcome {

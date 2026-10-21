@@ -2,7 +2,7 @@
   "schema": 1,
   "identity": {
     "kind": "lexical-source-scan",
-    "engineSourceSha256": "d4b889f8211dbfd5f6c498ff36f51331656e81ef0d34cb4a14e03c828ea72219",
+    "engineSourceSha256": "a476c79eef8b1b72d7720234f07d1b3729ed9e1758b5f90663460e0ddac281cd",
     "binaryBuild": null
   },
   "contract": {
@@ -542,7 +542,7 @@
       "scope": "production",
       "location": {
         "path": "shell/engine/src/interpreter.rs",
-        "line": 1655,
+        "line": 1668,
         "column": 33
       }
     },
@@ -852,7 +852,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/interpreter.rs",
-        "line": 3787,
+        "line": 3801,
         "column": 25
       }
     },
@@ -862,7 +862,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/interpreter.rs",
-        "line": 5090,
+        "line": 5118,
         "column": 17
       }
     },
@@ -882,7 +882,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/interpreter.rs",
-        "line": 3773,
+        "line": 3787,
         "column": 17
       }
     },
@@ -892,7 +892,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/interpreter.rs",
-        "line": 3773,
+        "line": 3787,
         "column": 31
       }
     },
@@ -992,7 +992,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/state.rs",
-        "line": 2217,
+        "line": 2221,
         "column": 27
       }
     },
@@ -1002,7 +1002,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/state.rs",
-        "line": 1466,
+        "line": 1470,
         "column": 9
       }
     }

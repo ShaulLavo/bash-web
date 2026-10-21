@@ -2058,7 +2058,7 @@ matches all 20 predicted whole observations in
 The root construction event, not a predicate-local coordinate, owns all evaluated
 operands. R1 remains open pending fresh independent review; R2 is unchanged.
 
-Two additional conditional redirect cases remain actionable future work. Both
+Two additional conditional redirect cases were retained for repair. Both
 already fail on immutable `8d144092c1876cd1695ed173dee73064e2130275`.
 Exact scripts, ordered bytes/status and unchanged-artifact red observations are
 in `conditional-repair-r4/extra-red-results.json`; repaired observations are in
@@ -2080,4 +2080,15 @@ Inspect compound redirect setup in `shell/engine/src/interpreter.rs`, its
 location. Establish the Bash redirect construction/expansion owner from source
 before changing metadata. Do not reuse the conditional body anchor or count
 expanded values. These whole failures are not waived by correct body lines.
-Keep the exact inputs/evidence and separate opening/body contexts in any repair.
+Keep the exact inputs/evidence and separate reader/body contexts in any repair.
+
+The r5 repair at the next review checkpoint carries the already parsed read-unit
+endpoint in the immutable diagnostic frame and selects it for compound redirect
+substitutions. It leaves conditional body roots and lexical expansion lines
+unchanged. Fresh independent review established that the physical opening choice
+was introduced by this family, not inherited from accepted main. The canonical
+redirect failure is accepted-main inherited and remains outside the narrow repair.
+Evidence is in `/work/reports/bash-web/hill-climb/builtins/wrapper-repair-r5/`.
+The crate-private `Context::diagnostic_line` returns only its command anchor for
+getopts; getopts still owns its diagnostic policy. No integration or score claim
+follows from this repair.
