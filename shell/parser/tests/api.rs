@@ -393,7 +393,7 @@ fn compound_redirect_lines_follow_the_grammar_and_survive_function_storage() {
             Command::Function(function) => function.body.as_ref(),
             command => command,
         };
-        let Command::Compound(_, redirects) = command else {
+        let Command::Compound(_, redirects, _) = command else {
             panic!("expected compound command: {source}");
         };
         assert!(!redirects.is_empty(), "{source}");
@@ -1605,13 +1605,7 @@ fn canonical_nested_word_width_is_metadata_not_an_expansion_value() {
 #[test]
 fn canonical_layout_obeys_shared_work_and_cancellation_admission() {
     for cancelled in [false, true] {
-        let budget = ExecutionBudget::new(
-            &ExecutionLimits {
-                max_work_units: 64,
-                ..ExecutionLimits::default()
-            },
-            Arc::new(AtomicBool::new(cancelled)),
-        );
+        let budget = layout_work_budget(cancelled);
         let source = format!("echo \"$(f() {{ {} }}; f)\"", "echo x;".repeat(128));
         assert!(matches!(
             Parser::new(&source).with_execution_budget(budget).parse(),
@@ -1628,4 +1622,68 @@ fn execution_substitution_list(word: &Word) -> &shell_parser::CommandList {
         panic!("list")
     };
     list
+}
+
+#[test]
+fn compound_execution_locations_survive_canonical_rebasing_and_cloning() {
+    let root = Parser::new("\n\nfor v in x; do :; done").parse().unwrap();
+    let Command::Compound(_, _, location) = &root.commands[0] else {
+        panic!("compound")
+    };
+    assert_eq!(location.local_line, Some(3));
+    let word = argument("printf \"$(printf prefix\nfor v in x; do :; done)\"");
+    let list = execution_substitution_list(&word);
+    let Command::Compound(_, _, location) = &list.rest[0].1 else {
+        panic!("compound")
+    };
+    assert_eq!(location.local_line, Some(2));
+    let copied = list.rest[0].1.clone();
+    let Command::Compound(_, _, copied) = copied else {
+        panic!("compound copy")
+    };
+    assert_eq!(copied.local_line, location.local_line);
+    assert_eq!(copied.source_offset, location.source_offset);
+}
+
+#[test]
+fn lazy_canonical_width_is_syntax_metadata_without_an_eager_body() {
+    let word = argument("printf \"$(x=${v:-$(f() { :; }; f)}; :)\"");
+    let list = execution_substitution_list(&word);
+    let Command::Simple(first) = &*list.first else {
+        panic!("simple")
+    };
+    let AssignmentValue::Scalar(value) = &first.assignments[0].value else {
+        panic!("scalar")
+    };
+    assert_eq!(value.canonical_newlines, Some(3));
+    assert_eq!(first.execution_local_line, Some(4));
+    assert!(matches!(
+        value.parts[0],
+        WordPart::ParameterExpansion { .. }
+    ));
+}
+
+#[test]
+fn lazy_and_compound_layout_share_work_and_cancellation_limits() {
+    for cancelled in [false, true] {
+        let budget = layout_work_budget(cancelled);
+        let source = format!(
+            "echo \"$(x=${{v:-$(f() {{ {} }}; f)}}; for v in x; do :; done)\"",
+            "echo x;".repeat(128)
+        );
+        assert!(matches!(
+            Parser::new(&source).with_execution_budget(budget).parse(),
+            Err(Error::ResourceLimit(_))
+        ));
+    }
+}
+
+fn layout_work_budget(cancelled: bool) -> ExecutionBudget {
+    ExecutionBudget::new(
+        &ExecutionLimits {
+            max_work_units: 64,
+            ..ExecutionLimits::default()
+        },
+        Arc::new(AtomicBool::new(cancelled)),
+    )
 }

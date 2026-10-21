@@ -4,8 +4,13 @@
 pub(crate) struct LiteralEscape {
     pub start: usize,
     pub end: usize,
-    /// None marks the dollar introduced by backtick normalization.
-    pub literal: Option<char>,
+    pub origin: EscapeOrigin,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum EscapeOrigin {
+    Literal(char),
+    BacktickDollar,
 }
 
 impl LiteralEscape {
@@ -17,7 +22,7 @@ impl LiteralEscape {
             .map(|escape| Self {
                 start: escape.start - start,
                 end: escape.end - start,
-                literal: escape.literal,
+                origin: escape.origin,
             })
             .collect()
     }
@@ -27,7 +32,7 @@ impl LiteralEscape {
         let mut cursor = 0;
         for escape in escapes {
             restored.push_str(&text[cursor..escape.start]);
-            if let Some(literal) = escape.literal {
+            if let EscapeOrigin::Literal(literal) = escape.origin {
                 restored.push('\\');
                 restored.push(literal);
             } else {
@@ -111,7 +116,7 @@ impl<'a> WordChars<'a> {
         if self
             .escapes
             .get(self.escape)
-            .is_some_and(|escape| escape.start == *offset && escape.literal.is_some())
+            .is_some_and(|escape| escape.start == *offset && matches!(escape.origin, EscapeOrigin::Literal(_)))
         {
             return None;
         }
@@ -152,8 +157,8 @@ impl Iterator for WordChars<'_> {
             self.chars.next();
         }
         self.escape += 1;
-        self.literal = escape.literal.is_some();
-        self.backtick = escape.literal.is_none();
-        Some(escape.literal.unwrap_or(ch))
+        self.literal = matches!(escape.origin, EscapeOrigin::Literal(_));
+        self.backtick = escape.origin == EscapeOrigin::BacktickDollar;
+        Some(match escape.origin { EscapeOrigin::Literal(literal) => literal, EscapeOrigin::BacktickDollar => ch })
     }
 }

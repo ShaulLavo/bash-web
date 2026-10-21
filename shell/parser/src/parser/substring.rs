@@ -136,7 +136,7 @@ impl Parser<'_> {
     }
 
     #[inline(never)]
-    pub(super) fn validate_parameter_command(&self, body: &str) -> Result<()> {
+    pub(super) fn validate_parameter_command(&self, body: &str) -> Result<usize> {
         self.tick_units(body.len())?;
         if self.current_depth >= self.max_depth {
             return Err(self.limit_error(LimitExceeded::ParameterCommandDepth));
@@ -148,6 +148,7 @@ impl Parser<'_> {
             self.timeout,
             Default::default(),
         ));
+        parser.canonical_input = true;
         parser.strict_command_separators = true;
         parser.lexer.set_substitution_body(true);
         parser.current_depth = self.current_depth + 1;
@@ -158,7 +159,7 @@ impl Parser<'_> {
         let result = parser.parse_inner();
         self.fuel.set(parser.fuel.get());
         match result {
-            Ok(_) => Ok(()),
+            Ok(_) => Ok(parser.canonical_width),
             Err(error @ Error::ResourceLimit(_)) => Err(error),
             Err(_) => Err(Error::ShellWord {
                 line: self.current_span.start.line,

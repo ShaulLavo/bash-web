@@ -51,10 +51,17 @@ pub enum Command {
     List(CommandList),
 
     /// A compound command (if, for, while, case, etc.) with optional redirections
-    Compound(CompoundCommand, Vec<Redirect>),
+    Compound(CompoundCommand, Vec<Redirect>, ExecutionLocation),
 
     /// A function definition
     Function(FunctionDef),
+}
+
+/// A command owner's location in its executing input, separate from lexical diagnostics.
+#[derive(Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
+pub struct ExecutionLocation {
+    pub source_offset: usize,
+    pub local_line: Option<usize>,
 }
 
 /// A simple command with arguments and redirections.
@@ -1401,7 +1408,7 @@ mod tests {
         });
         assert!(matches!(pipe, Command::Pipeline(_)));
 
-        let compound = Command::Compound(CompoundCommand::BraceGroup(vec![]), vec![]);
+        let compound = Command::Compound(CompoundCommand::BraceGroup(vec![]), vec![], ExecutionLocation::default());
         assert!(matches!(compound, Command::Compound(..)));
 
         let func = Command::Function(FunctionDef {

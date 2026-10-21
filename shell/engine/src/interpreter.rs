@@ -1171,6 +1171,7 @@ fn execute(
                             CompoundCommand::Arithmetic(_)
                                 | CompoundCommand::Test(_)
                                 | CompoundCommand::Subshell(_),
+                            _,
                             _
                         )
                 );
@@ -1206,6 +1207,13 @@ fn command_body(
     fds: Descriptors,
     context: Context,
 ) -> eval::Frame<'static> {
+    let context = match &command {
+        Command::Compound(_, _, location) => Context {
+            command_anchor: context.diagnostic_frame.resolve(location.local_line),
+            ..context
+        },
+        _ => context,
+    };
     let evaluation = context.evaluation.clone();
     match command {
         Command::Simple(simple) => {
@@ -1232,11 +1240,11 @@ fn command_body(
         Command::List(list) => {
             evaluation.frame(list_command(list, state, fds, context), Outcome::status)
         }
-        Command::Compound(CompoundCommand::Subshell(commands), redirs) => evaluation.frame(
+        Command::Compound(CompoundCommand::Subshell(commands), redirs, _) => evaluation.frame(
             subshell(commands, redirs, state, fds, context),
             Outcome::status,
         ),
-        Command::Compound(compound, redirs) => evaluation.frame(
+        Command::Compound(compound, redirs, _) => evaluation.frame(
             compound_command(compound, redirs, state, fds, context),
             Outcome::status,
         ),
@@ -1625,10 +1633,10 @@ fn loop_sequence<'a>(
     context: &'a Context,
     cache: Option<&'a CachedArithmetic<'a>>,
 ) -> eval::Frame<'a> {
-    if let [Command::Compound(CompoundCommand::Arithmetic(source), redirs)] = commands
+    if let [Command::Compound(CompoundCommand::Arithmetic(source), redirs, location)] = commands
         && redirs.is_empty()
     {
-        return loop_arithmetic(source, state, fds, context, cache);
+        return loop_arithmetic(source, location.local_line, state, fds, context, cache);
     }
     context.evaluation.frame(
         async move {
@@ -1659,7 +1667,7 @@ async fn cache_loop_arithmetic<'a>(
     commands: &'a [Command],
     context: &Context,
 ) -> Option<CachedArithmetic<'a>> {
-    let [Command::Compound(CompoundCommand::Arithmetic(source), redirs)] = commands else {
+    let [Command::Compound(CompoundCommand::Arithmetic(source), redirs, _)] = commands else {
         return None;
     };
     if !redirs.is_empty() || !arithmetic::Program::is_static(source) {
@@ -1682,6 +1690,7 @@ async fn cache_loop_arithmetic<'a>(
 
 fn loop_arithmetic<'a>(
     source: &'a str,
+    local_line: Option<usize>,
     state: &'a SharedState,
     fds: &'a Descriptors,
     context: &Context,
@@ -1698,6 +1707,7 @@ fn loop_arithmetic<'a>(
     };
     let context = Context {
         evaluation: evaluation.clone(),
+        command_anchor: context.diagnostic_frame.resolve(local_line),
         ..context.compound_body()
     };
     // The retained loop already owns this typed source. Replay borrows it;
@@ -3964,6 +3974,14 @@ mod scope_tests {
         });
     }
 
+    fn arithmetic_replay_command(source: &str) -> Command {
+        Command::Compound(
+            CompoundCommand::Arithmetic(source.into()),
+            Vec::new(),
+            Default::default(),
+        )
+    }
+
     #[test]
     fn borrowed_arithmetic_replay_preserves_execution_depth_and_status() {
         for (depth, code) in [(255, 0), (256, 2)] {
@@ -3973,10 +3991,7 @@ mod scope_tests {
             for _ in 0..depth {
                 context.evaluation = context.evaluation.descend().unwrap();
             }
-            let commands = [Command::Compound(
-                CompoundCommand::Arithmetic("n=7".into()),
-                Vec::new(),
-            )];
+            let commands = [arithmetic_replay_command("n=7")];
             let outcome = finish_replay(loop_sequence(&commands, &state, &fds, &context, None));
             assert_eq!(outcome.code, code);
             assert_eq!(outcome.flow, Flow::Normal);
@@ -3996,10 +4011,7 @@ mod scope_tests {
             usize::try_from(shell_parser::limits::ExecutionLimits::default().max_work_units)
                 .unwrap();
         let allocation = context.evaluation.admit_execution(limit).unwrap();
-        let commands = [Command::Compound(
-            CompoundCommand::Arithmetic("n=7".into()),
-            Vec::new(),
-        )];
+        let commands = [arithmetic_replay_command("n=7")];
         assert_eq!(
             finish_replay(loop_sequence(&commands, &state, &fds, &context, None)).code,
             2
@@ -4022,10 +4034,7 @@ mod scope_tests {
     fn borrowed_arithmetic_replay_keeps_compound_context_and_pre_cancel_checks() {
         let (state, fds, mut context) = replay_context();
         context.compound_child = true;
-        let commands = [Command::Compound(
-            CompoundCommand::Arithmetic("${missing:?required}".into()),
-            Vec::new(),
-        )];
+        let commands = [arithmetic_replay_command("${missing:?required}")];
         let outcome = finish_replay(loop_sequence(&commands, &state, &fds, &context, None));
         assert_eq!(outcome.code, 1);
         assert_eq!(outcome.flow, Flow::Abort);
@@ -4044,14 +4053,9 @@ mod scope_tests {
             .unwrap()
             .limits
             .expansion_bytes = 0;
-        let commands = [Command::Compound(
-            CompoundCommand::Arithmetic("n=7".into()),
-            Vec::new(),
-        )];
-        assert_eq!(
-            finish_replay(loop_sequence(&commands, &state, &fds, &context, None)).code,
-            2
-        );
+        let commands = [arithmetic_replay_command("n=7")];
+        let outcome = finish_replay(loop_sequence(&commands, &state, &fds, &context, None));
+        assert_eq!(outcome.code, 2);
         assert!(!state.borrow().bindings().contains_key("n"));
         assert_eq!(state.borrow().pipeline_status(), vec![2]);
     }

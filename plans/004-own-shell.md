@@ -2048,3 +2048,16 @@ R1 execution-diagnostic provenance also remains blocked. Keep lexical
 `/work/reports/bash-web/hill-climb/builtin-wrapper/repair-r1-red-review32.json`.
 The repair progress file records the proposed owning data shape and additional
 Bash-only function/assignment controls. No line offset or prose waiver resolves it.
+
+The r3 partial checkpoint retains a supported conditional counterexample in
+`/work/reports/bash-web/hill-climb/builtin-wrapper/provenance-repair-r3/extra-results.json`,
+row `conditional-multiline-operand`. Exact source is a blank first line followed
+by `[[ "x`, a newline, and `$(builtin a)" == x ]]`. Bash diagnoses wrapper line 3;
+native and production Waffle diagnose line 2, with empty stdout and status one.
+The compound opening coordinate is insufficient. Inspect `parse_conditional`
+and `CondTok`/`TestExpr` construction in `shell/parser/src/parser/mod.rs`, then
+conditional expansion ownership in `shell/engine/src/interpreter.rs`. Establish
+the predicate's GNU Bash source-backed execution coordinate before adding
+location-only metadata, canonical-layout/copy/admission handling and focused
+controls. Do not substitute an offset or redefine lexical `expansion_line`.
+R1 remains open; the local R2 delivery-status repair has independent clearance.

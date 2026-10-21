@@ -1547,6 +1547,7 @@ impl<'a> Parser<'a> {
         &mut self,
         parser: impl FnOnce(&mut Self) -> Result<CompoundCommand>,
     ) -> Result<Option<Box<Command>>> {
+        let location = self.execution_location();
         let compound = parser(self)?;
         let closing_line = self.last_token_line;
         let mut redirects = self.parse_trailing_redirects()?;
@@ -1556,7 +1557,16 @@ impl<'a> Parser<'a> {
             self.last_token_line
         };
         self.anchor_redirects(&mut redirects, Some(line))?;
-        Ok(Some(Box::new(Command::Compound(compound, redirects))))
+        Ok(Some(Box::new(Command::Compound(compound, redirects, location))))
+    }
+
+    fn execution_location(&self) -> ExecutionLocation {
+        ExecutionLocation {
+            source_offset: self.current_span.start.offset,
+            local_line: Some(if self.canonical_input { 1 } else {
+                self.current_span.start.line.saturating_sub(self.execution_line_offset)
+            }),
+        }
     }
 
     /// A redirect list uses one grammar-selected diagnostic anchor, even when
@@ -1574,10 +1584,10 @@ impl<'a> Parser<'a> {
         mut command: Command,
         body_line: usize,
     ) -> Result<Command> {
-        if matches!(command, Command::Compound(CompoundCommand::Subshell(_), _)) {
+        if matches!(command, Command::Compound(CompoundCommand::Subshell(_), _, _)) {
             return Ok(command);
         }
-        let Command::Compound(compound, redirects) = &mut command else {
+        let Command::Compound(compound, redirects, _) = &mut command else {
             return Ok(command);
         };
         let line = matches!(compound, CompoundCommand::BraceGroup(_)).then_some(body_line);
@@ -1874,8 +1884,9 @@ impl<'a> Parser<'a> {
     /// (`for ((i=0; i<3; i++)) { echo $i; }`).
     fn parse_for_body(&mut self) -> Result<Vec<Command>> {
         if matches!(self.current_token, Some(tokens::Token::LeftBrace)) {
+            let location = self.execution_location();
             let group = self.parse_brace_group()?;
-            return Ok(vec![Command::Compound(group, Vec::new())]);
+            return Ok(vec![Command::Compound(group, Vec::new(), location)]);
         }
         self.expect_keyword("do")?;
         self.skip_newlines()?;
@@ -1959,7 +1970,6 @@ impl<'a> Parser<'a> {
         word
     }
 
-    /// The `in` word list through its existing list terminator.
     fn parse_loop_words(&mut self, words: &mut Vec<Word>, process_substitutions: bool) -> Result<()> {
         loop {
             match &self.current_token {
@@ -3935,7 +3945,10 @@ impl<'a> Parser<'a> {
             } else if let Some(word) = parts.words.first() {
                 execution_layout::word_width(word)
             } else {
-                parts.redirects.first().map_or(0, |redirect| execution_layout::word_width(&redirect.target))
+                parts.redirects.first().map_or(0, |redirect| redirect.heredoc_delim.as_ref().map_or_else(
+                    || execution_layout::word_width(&redirect.target),
+                    |delimiter| delimiter.bytes().filter(|byte| *byte == b'\n').count(),
+                ))
             };
         }
         parts.join_end = if parts.words.len() > counts.0 || parts.assignments.len() > counts.1 {
@@ -5627,10 +5640,10 @@ impl<'a> Parser<'a> {
         let mut replaced_later_error = false;
         for pending in std::mem::take(&mut scanned.pending) {
             let result = match pending.index {
-                Some(_) => self.parse_substitution_body_mode(&pending.body, pending.canonical).map(Some),
+                Some(_) => self.parse_substitution_body_mode(&pending.body, pending.canonical).map(|(script, width)| (Some(script), width)),
                 None => self
                     .validate_parameter_command(&pending.body)
-                    .map(|()| None),
+                    .map(|width| (None, width)),
             };
             self.place_substitution(scanned, pending, result, &mut replaced_later_error);
         }
@@ -5654,17 +5667,17 @@ impl<'a> Parser<'a> {
         &self,
         scanned: &mut ScannedWord,
         pending: PendingSubstitution,
-        result: Result<Option<(Script, usize)>>,
+        result: Result<(Option<Script>, usize)>,
         replaced_later_error: &mut bool,
     ) {
         let line = self.current_span.start.line;
         let part = match result {
-            Ok(None) => return,
-            Ok(Some((script, width))) => {
+            Ok((script, width)) => {
                 if pending.canonical {
                     let original = pending.body.bytes().filter(|byte| *byte == b'\n').count();
                     scanned.canonical_newlines = scanned.canonical_newlines.saturating_sub(original).saturating_add(width);
                 }
+                let Some(script) = script else { return; };
                 WordPart::CommandSubstitution(script.commands)
             },
             Err(err) => match substitution_error(pending.body, pending.fused, err, line) {
@@ -6062,7 +6075,7 @@ fn add_stderr_to_pipe(cmd: &mut Command) {
     };
     match cmd {
         Command::Simple(sc) => sc.redirects.push(dup),
-        Command::Compound(_, redirects) => redirects.push(dup),
+        Command::Compound(_, redirects, _) => redirects.push(dup),
         _ => {}
     }
 }
@@ -7271,7 +7284,7 @@ mod tests {
         let parser = Parser::new(input);
         let script = parser.parse().unwrap();
         assert_eq!(script.commands.len(), 1);
-        if let Command::Compound(comp, _) = &script.commands[0] {
+        if let Command::Compound(comp, _, _) = &script.commands[0] {
             if let CompoundCommand::While(w) = comp {
                 assert!(
                     !w.condition.is_empty(),
@@ -7519,7 +7532,7 @@ mod tests {
         let script = parser.parse().unwrap();
 
         let case = match &script.commands[0] {
-            Command::Compound(CompoundCommand::Case(case), _) => case,
+            Command::Compound(CompoundCommand::Case(case), _, _) => case,
             other => panic!("expected case command, got: {other:?}"),
         };
         let pattern = &case.cases[0].patterns[0];

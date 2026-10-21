@@ -78,7 +78,7 @@ fn validate_command(cmd: &Command, ctx: &mut ValidationContext) -> Result<(), Bu
             }
             Ok(())
         }
-        Command::Compound(compound, _redirects) => validate_compound(compound, ctx),
+        Command::Compound(compound, _redirects, _location) => validate_compound(compound, ctx),
         Command::Function(func) => validate_command(&func.body, ctx),
     }
 }

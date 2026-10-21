@@ -45,14 +45,26 @@ substitution starts an immutable diagnostic frame at that resolved anchor.
 Stored functions retain their definition frame; calls do not change the caller's
 frame. Copies and parser admission include the fixed-size location fields.
 
-The bounded 41 retained controls and 17 applicable discriminators now match
-wrapper locations on native and production Waffle. Four whole-output differences
-remain in that set: unsupported `$LINENO`, and existing direct `printf`, `command`
-and missing-external diagnostic formatting. This work does not repair those
-commands. Additional compound controls are bounded evidence, not proof of every
-printer rule. Here-document scheduling, traps, aliases and interactive line reset
-are not fully established. Independent clearance of R1 and the earlier R2 repair
-is still required before any full compatibility measurement.
+The bounded 41 retained controls and 17 applicable discriminators are retained
+preparation evidence, not complete location coverage. Four whole-output
+differences remain in that set: unsupported `$LINENO`, and existing direct
+`printf`, `command` and missing-external diagnostic formatting. This work does
+not repair those commands.
+
+The r3 repair counts lazy syntax without executing it, adds compound owner
+locations, keeps heredoc delimiters separate from bodies, and removes an extra
+function-layout newline after a heredoc. Its 51 reviewer controls have 47 whole
+matches on each candidate, with the four inherited differences above. A fresh
+supported conditional still disproves complete ownership: after a blank line,
+`[[ "x` followed by a newline and `$(builtin a)" == x ]]` reports wrapper line 2
+instead of Bash's line 3. Conditional operand provenance remains unresolved.
+R1 is open and blocks full compatibility measurement. The local R2 status policy
+has independent clearance, which this partial provenance repair does not change.
+
+Additional compound controls are bounded evidence, not proof of every printer
+rule. Here-document scheduling, traps, aliases and interactive line reset are not
+fully established. Native/WASI cancellation controls do not establish production
+Waffle cancellation behavior.
 
 ## Provenance and controls
 

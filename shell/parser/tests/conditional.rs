@@ -4,7 +4,7 @@ use shell_parser::parser::{Command, CompoundCommand, Parser, TestExpr, function_
 fn expression(source: &str) -> Box<TestExpr> {
     let script = Parser::new(source).parse().unwrap();
     let mut commands = script.commands.into_iter();
-    let Some(Command::Compound(CompoundCommand::Test(expression), _)) = commands.next() else {
+    let Some(Command::Compound(CompoundCommand::Test(expression), _, _)) = commands.next() else {
         panic!("expected a structured conditional");
     };
     expression

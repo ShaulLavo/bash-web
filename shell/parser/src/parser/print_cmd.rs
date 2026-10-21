@@ -223,6 +223,7 @@ impl<'a> Printer<'a> {
         self.out.push_str(name);
         self.out.push_str(" () \n");
         self.inside_function_def += 1;
+        self.record_function_body_location(body);
         self.out.push_str("{ \n");
         self.indentation += INDENT_AMOUNT;
         let redirects = self.print_function_body(body);
@@ -810,11 +811,17 @@ impl<'a> Printer<'a> {
         self.out.push(';');
     }
 
+    fn record_function_body_location(&mut self, body: &Command) {
+        if let Command::Compound(CompoundCommand::BraceGroup(_), _, location) = body {
+            self.record_location(location.source_offset, Some(1));
+        }
+    }
+
     /// Prints a function body; returns the redirections of a `{ }` body,
     /// which print after its closing brace.
     fn print_function_body<'cmd>(&mut self, body: &'cmd Command) -> &'cmd [Redirect] {
         match body {
-            Command::Compound(CompoundCommand::BraceGroup(cmds), redirects) => {
+            Command::Compound(CompoundCommand::BraceGroup(cmds), redirects, _) => {
                 self.print_list(cmds);
                 redirects
             }
@@ -942,7 +949,8 @@ impl<'a> Printer<'a> {
                 });
                 self.connection_body(&list.first, rest);
             }
-            Command::Compound(cc, redirects) => {
+            Command::Compound(cc, redirects, location) => {
+                self.record_location(location.source_offset, location.local_line);
                 self.print_compound(cc);
                 if !redirects.is_empty() {
                     self.out.push(' ');
@@ -1000,12 +1008,7 @@ impl<'a> Printer<'a> {
                         self.skip_this_indent += 1;
                     }
                 }
-                Conn::Newline => {
-                    self.print_deferred_if_any("");
-                    self.out.push('\n');
-                    if self.inside_function_def > 0 { self.out.push('\n'); }
-                    self.skip_this_indent += usize::from(second.is_some());
-                }
+                Conn::Newline => self.newline_connection(second.is_some()),
                 Conn::Semi => {
                     if self.deferred.is_empty() {
                         if !self.was_heredoc {
@@ -1035,6 +1038,16 @@ impl<'a> Printer<'a> {
             self.print_deferred_if_any("");
         }
         self.printing_connection -= 1;
+    }
+
+    fn newline_connection(&mut self, has_second: bool) {
+        self.print_deferred_if_any("");
+        self.out.push('\n');
+        if self.inside_function_def > 0 && !self.was_heredoc {
+            self.out.push('\n');
+        }
+        self.was_heredoc = false;
+        self.skip_this_indent += usize::from(has_second);
     }
 
     fn word_text(&self, word: &Word) -> String {
@@ -1138,10 +1151,15 @@ impl<'a> Printer<'a> {
         }
     }
 
+    fn record_location(&mut self, offset: usize, local: Option<usize>) {
+        if !self.out.count_only { return; }
+        if !self.quota().is_some_and(|quota| quota.charge(std::mem::size_of::<(usize, usize)>())) { return; }
+        self.locations.push((offset, self.out.newlines.saturating_add(local.unwrap_or(1))));
+    }
+
     fn print_simple(&mut self, sc: &SimpleCommand) {
         if self.out.count_only {
-            if !self.quota().is_some_and(|quota| quota.charge(std::mem::size_of::<(usize, usize)>())) { return; }
-            self.locations.push((sc.span.start.offset, self.out.newlines.saturating_add(sc.execution_local_line.unwrap_or(1))));
+            self.record_location(sc.span.start.offset, sc.execution_local_line);
             for assignment in &sc.assignments { self.print_assignment(assignment); }
             self.print_word(&sc.name);
             self.print_words(&sc.args, " ");
@@ -1494,6 +1512,7 @@ impl<'a> Printer<'a> {
         self.out.push_str(&f.name);
         self.out.push_str(" () \n");
         self.indent(self.indentation);
+        self.record_function_body_location(&f.body);
         self.out.push_str("{ \n");
         self.inside_function_def += 1;
         self.indentation += INDENT_AMOUNT;

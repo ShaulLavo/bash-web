@@ -2010,6 +2010,7 @@ mod tests {
         let body = Rc::new(Command::Compound(
             shell_parser::parser::CompoundCommand::Arithmetic("x".repeat(128 * 1024)),
             Vec::new(),
+            Default::default(),
         ));
         {
             let mut source = state.borrow_mut();

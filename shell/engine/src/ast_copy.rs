@@ -100,7 +100,7 @@ pub(crate) async fn admit(
                     push_vec(&mut stack, rest, Visit::ListRest, work)?;
                     push_boxed_command(&mut stack, first, work)?;
                 }
-                Command::Compound(compound, redirects) => {
+                Command::Compound(compound, redirects, _) => {
                     push_vec(&mut stack, redirects, Visit::Redirects, work)?;
                     push(&mut stack, Visit::Compound(compound), work)?;
                 }

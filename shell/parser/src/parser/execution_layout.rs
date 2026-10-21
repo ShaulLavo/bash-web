@@ -66,7 +66,10 @@ fn annotate_command(
         Command::Pipeline(pipeline) => annotate_slice(parser, &mut pipeline.commands, positions)?,
         Command::List(list) => annotate_list(parser, list, positions)?,
         Command::Function(function) => annotate_command(parser, &mut function.body, positions)?,
-        Command::Compound(compound, _) => annotate_compound(parser, compound, positions)?,
+        Command::Compound(compound, _, location) => {
+            location.local_line = positions.get(&location.source_offset).copied();
+            annotate_compound(parser, compound, positions)?;
+        }
     }
     Ok(())
 }

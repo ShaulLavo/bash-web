@@ -183,3 +183,71 @@ fn assert_wrapper_diagnostic_output(source: &str, expected: &str) {
     assert_eq!(rig.output.bytes(), expected.as_bytes(), "{source}");
     assert!(rig.errors.bytes().is_empty());
 }
+
+#[test]
+fn builtin_wrapper_lazy_syntax_width_does_not_execute_skipped_operands() {
+    assert_wrapper_diagnostic_output(
+        "v=yes; printf '%s' \"$(x=${v:-$(f() { printf BAD; }; f)}; builtin a 2>&1; printf '%s' \"$x\")\"",
+        "/usr/bin/bash: line 4: builtin: a: not a shell builtin\nyes",
+    );
+}
+
+#[test]
+fn builtin_wrapper_compound_headers_use_their_own_execution_frame() {
+    for (source, expected) in [
+        (
+            "\nfor v in \"$(builtin a 2>&1)\"; do printf '%s' \"$v\"; done",
+            "/usr/bin/bash: line 2: builtin: a: not a shell builtin",
+        ),
+        (
+            "printf '%s' \"$(printf prefix\nfor v in \"$(builtin a 2>&1)\"; do printf '%s' \"$v\"; done)\"",
+            "prefix/usr/bin/bash: line 2: builtin: a: not a shell builtin",
+        ),
+        (
+            "\n\nf() {\nfor v in \"$(builtin a 2>&1)\"; do printf '%s' \"$v\"; done; }; f",
+            "/usr/bin/bash: line 4: builtin: a: not a shell builtin",
+        ),
+    ] {
+        assert_wrapper_diagnostic_output(source, expected);
+    }
+    for source in [
+        "\n\ncase x in \"$(builtin a)\"|x) printf ok;; esac",
+        "\n\n[[ \"$(builtin a)\" == x ]]; printf ok",
+    ] {
+        let rig = Rig::new(Limits::default());
+        assert_eq!(rig.run(source), 0);
+        assert_eq!(rig.output.bytes(), b"ok");
+        assert_eq!(
+            rig.errors.bytes(),
+            b"/usr/bin/bash: line 3: builtin: a: not a shell builtin\n"
+        );
+    }
+}
+
+#[test]
+fn builtin_wrapper_leading_heredoc_anchors_at_delimiter_not_body() {
+    assert_wrapper_diagnostic_output(
+        "printf '%s' \"$(<<'EOF' builtin a 2>&1\nx\nEOF\n)\"",
+        "/usr/bin/bash: line 1: builtin: a: not a shell builtin",
+    );
+}
+
+#[test]
+fn builtin_wrapper_function_heredoc_connector_counts_one_delimiter_newline() {
+    assert_wrapper_diagnostic_output(
+        "printf '%s' \"$(f() { cat <<'EOF'\nx\nEOF\nbuiltin a 2>&1; }; f; builtin b 2>&1)\"",
+        "x\n/usr/bin/bash: line 7: builtin: a: not a shell builtin\n/usr/bin/bash: line 8: builtin: b: not a shell builtin",
+    );
+}
+
+#[test]
+fn builtin_wrapper_nonfunction_heredoc_connectors_keep_their_layout() {
+    assert_wrapper_diagnostic_output(
+        "printf '%s' \"$(cat <<'EOF'\nx\nEOF\nbuiltin a 2>&1)\"",
+        "x\n/usr/bin/bash: line 5: builtin: a: not a shell builtin",
+    );
+    assert_wrapper_diagnostic_output(
+        "printf '%s' \"$(<<'EOF' builtin a 2>&1\nx\nEOF\nbuiltin b 2>&1)\"",
+        "/usr/bin/bash: line 1: builtin: a: not a shell builtin\n/usr/bin/bash: line 5: builtin: b: not a shell builtin",
+    );
+}
