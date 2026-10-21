@@ -9,7 +9,18 @@ pub(super) async fn options(
 ) -> Result<command_builtin::Options, i32> {
     let first = args.first().map(String::as_str);
     if let Some(flag) = first.and_then(invalid_option) {
-        let delivery = invalid_option_diagnostic(flag, line, fds, context).await;
+        let delivery = async {
+            prefix(line, fds, context).await?;
+            command_builtin::diagnostic(fds, context, b"-").await?;
+            command_builtin::diagnostic(fds, context, &[flag]).await?;
+            command_builtin::diagnostic(
+                fds,
+                context,
+                b": invalid option\nbuiltin: usage: builtin [shell-builtin [arg ...]]\n",
+            )
+            .await
+        }
+        .await;
         return Err(match delivery {
             Err(status @ (130 | 141)) => status,
             _ => 2,
@@ -21,23 +32,6 @@ pub(super) async fn options(
         default_path: false,
         operands: usize::from(first == Some("--")),
     })
-}
-
-async fn invalid_option_diagnostic(
-    flag: u8,
-    line: Option<usize>,
-    fds: &Descriptors,
-    context: &Context,
-) -> Result<(), i32> {
-    prefix(line, fds, context).await?;
-    command_builtin::diagnostic(fds, context, b"-").await?;
-    command_builtin::diagnostic(fds, context, &[flag]).await?;
-    command_builtin::diagnostic(
-        fds,
-        context,
-        b": invalid option\nbuiltin: usage: builtin [shell-builtin [arg ...]]\n",
-    )
-    .await
 }
 
 fn invalid_option(arg: &str) -> Option<u8> {
