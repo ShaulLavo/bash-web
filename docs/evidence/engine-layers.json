@@ -2,7 +2,7 @@
   "schema": 1,
   "identity": {
     "kind": "lexical-source-scan",
-    "engineSourceSha256": "512a5f5926309ea32bcb2b2ffa6b204542650f001a9504cea1b594491b83fb6b",
+    "engineSourceSha256": "7d13cd821a18989ae5f50b3f4fbf36e9bcdee6855dbaaab1ee79563df5bf589b",
     "binaryBuild": null
   },
   "contract": {
@@ -542,7 +542,7 @@
       "scope": "production",
       "location": {
         "path": "shell/engine/src/interpreter.rs",
-        "line": 1614,
+        "line": 1638,
         "column": 33
       }
     },
@@ -572,7 +572,7 @@
       "scope": "production",
       "location": {
         "path": "shell/engine/src/interpreter.rs",
-        "line": 84,
+        "line": 86,
         "column": 30
       }
     },
@@ -632,8 +632,8 @@
       "scope": "production",
       "location": {
         "path": "shell/engine/src/interpreter.rs",
-        "line": 11,
-        "column": 13
+        "line": 12,
+        "column": 9
       }
     },
     {
@@ -852,7 +852,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/interpreter.rs",
-        "line": 3727,
+        "line": 3768,
         "column": 25
       }
     },
@@ -862,7 +862,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/interpreter.rs",
-        "line": 5040,
+        "line": 5077,
         "column": 17
       }
     },
@@ -882,7 +882,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/interpreter.rs",
-        "line": 3713,
+        "line": 3754,
         "column": 17
       }
     },
@@ -892,7 +892,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/interpreter.rs",
-        "line": 3713,
+        "line": 3754,
         "column": 31
       }
     },
@@ -992,7 +992,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/state.rs",
-        "line": 2199,
+        "line": 2216,
         "column": 27
       }
     },
@@ -1002,7 +1002,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/state.rs",
-        "line": 1450,
+        "line": 1466,
         "column": 9
       }
     }

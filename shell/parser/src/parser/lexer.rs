@@ -406,7 +406,7 @@ impl<'a> Lexer<'a> {
             None => lhs,
         };
         if self.literal_escapes.iter().any(|escape| {
-            escape.start <= name.len() || (escape.start >= lhs.len() && escape.start <= eq)
+            escape.literal.is_some() && (escape.start <= name.len() || (escape.start >= lhs.len() && escape.start <= eq))
         }) {
             return false;
         }
@@ -927,6 +927,7 @@ impl<'a> Lexer<'a> {
     /// to `word` as `$(cmd)`.
     fn read_backtick_into(&mut self, word: &mut String) -> Result<(), String> {
         self.advance(); // consume opening `
+        self.literal_escapes.push(LiteralEscape { start: word.len(), end: word.len() + 1, literal: None });
         word.push_str("$(");
         // `` `(cmd)` `` must not read as `$((`.
         if self.peek_char() == Some('(') {
@@ -1309,7 +1310,7 @@ impl<'a> Lexer<'a> {
                         self.literal_escapes.push(LiteralEscape {
                             start: escape_start,
                             end: word.len(),
-                            literal: next,
+                            literal: Some(next),
                         });
                         self.advance();
                     }
@@ -1655,7 +1656,7 @@ impl<'a> Lexer<'a> {
                             self.literal_escapes.push(LiteralEscape {
                                 start,
                                 end: content.len(),
-                                literal: next,
+                                literal: Some(next),
                             });
                             self.advance();
                             flags.quoted_ranges.push((start, content.len()));
@@ -2135,6 +2136,7 @@ impl<'a> Lexer<'a> {
     /// yet consumed) into `content` as `$(...)`.
     fn read_dquote_backtick_into(&mut self, content: &mut String) {
         self.advance(); // consume opening `
+        self.literal_escapes.push(LiteralEscape { start: content.len(), end: content.len() + 1, literal: None });
         content.push_str("$(");
         if self.peek_char() == Some('(') {
             content.push(' ');

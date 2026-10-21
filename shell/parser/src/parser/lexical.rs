@@ -4,7 +4,8 @@
 pub(crate) struct LiteralEscape {
     pub start: usize,
     pub end: usize,
-    pub literal: char,
+    /// None marks the dollar introduced by backtick normalization.
+    pub literal: Option<char>,
 }
 
 impl LiteralEscape {
@@ -26,8 +27,12 @@ impl LiteralEscape {
         let mut cursor = 0;
         for escape in escapes {
             restored.push_str(&text[cursor..escape.start]);
-            restored.push('\\');
-            restored.push(escape.literal);
+            if let Some(literal) = escape.literal {
+                restored.push('\\');
+                restored.push(literal);
+            } else {
+                restored.push_str(&text[escape.start..escape.end]);
+            }
             cursor = escape.end;
         }
         restored.push_str(&text[cursor..]);
@@ -86,6 +91,7 @@ pub(crate) struct WordChars<'a> {
     escapes: &'a [LiteralEscape],
     escape: usize,
     literal: bool,
+    backtick: bool,
 }
 
 impl<'a> WordChars<'a> {
@@ -96,6 +102,7 @@ impl<'a> WordChars<'a> {
             escapes,
             escape: 0,
             literal: false,
+            backtick: false,
         }
     }
 
@@ -104,7 +111,7 @@ impl<'a> WordChars<'a> {
         if self
             .escapes
             .get(self.escape)
-            .is_some_and(|escape| escape.start == *offset)
+            .is_some_and(|escape| escape.start == *offset && escape.literal.is_some())
         {
             return None;
         }
@@ -115,6 +122,8 @@ impl<'a> WordChars<'a> {
         let offset = self.chars.peek().map_or(self.source.len(), |(offset, _)| *offset);
         &self.source[offset..]
     }
+
+    pub fn backtick(&self) -> bool { self.backtick }
 
     pub fn literal(&self) -> bool {
         self.literal
@@ -127,6 +136,7 @@ impl Iterator for WordChars<'_> {
     fn next(&mut self) -> Option<char> {
         let (offset, ch) = self.chars.next()?;
         self.literal = false;
+        self.backtick = false;
         let Some(escape) = self
             .escapes
             .get(self.escape)
@@ -142,7 +152,8 @@ impl Iterator for WordChars<'_> {
             self.chars.next();
         }
         self.escape += 1;
-        self.literal = true;
-        Some(escape.literal)
+        self.literal = escape.literal.is_some();
+        self.backtick = escape.literal.is_none();
+        Some(escape.literal.unwrap_or(ch))
     }
 }

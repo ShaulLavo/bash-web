@@ -61,8 +61,24 @@ pub(crate) struct LocalVariable {
     memory: Option<Rc<RefCell<crate::exec::StorageAllocation>>>,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DiagnosticFrame {
+    pub(crate) base_line: usize,
+}
+impl Default for DiagnosticFrame {
+    fn default() -> Self {
+        Self { base_line: 1 }
+    }
+}
+impl DiagnosticFrame {
+    pub(crate) fn resolve(self, local: Option<usize>) -> Option<usize> {
+        local.map(|line| self.base_line.saturating_add(line.saturating_sub(1)))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct StoredFunction {
+    pub(crate) diagnostic_frame: DiagnosticFrame,
     pub body: Rc<Command>,
     pub(crate) storage: Option<crate::exec::RetainedStorage>,
 }
@@ -2000,6 +2016,7 @@ mod tests {
             source.functions.insert(
                 "f".into(),
                 StoredFunction {
+                    diagnostic_frame: DiagnosticFrame::default(),
                     body: body.clone(),
                     storage: None,
                 },

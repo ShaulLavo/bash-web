@@ -157,6 +157,8 @@ impl Rig {
                 core.execution_storage.clone(),
             ),
             source: crate::exec::Source::root(""),
+            diagnostic_frame: super::DiagnosticFrame::default(),
+            command_anchor: None,
             scope: Scope::new(0),
             group,
             invocation_group: group,

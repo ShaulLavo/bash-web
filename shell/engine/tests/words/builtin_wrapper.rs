@@ -97,3 +97,89 @@ fn builtin_wrapper_usage_status_survives_unwritable_stderr() {
     assert_eq!(rig.output.bytes(), b"rc=2\nrc=2\nrc=2\n");
     assert!(rig.errors.bytes().is_empty());
 }
+
+#[test]
+fn builtin_wrapper_execution_frames_keep_assignment_and_argument_anchors_separate() {
+    for (source, expected) in [
+        (
+            "out=$(\n builtin a 2>&1\n builtin b 2>&1\n)\nprintf '%s' \"$out\"",
+            "/usr/bin/bash: line 4: builtin: a: not a shell builtin\n/usr/bin/bash: line 5: builtin: b: not a shell builtin",
+        ),
+        (
+            "printf '%s' \"$(\n builtin a 2>&1;\n builtin b 2>&1\n)\"",
+            "/usr/bin/bash: line 1: builtin: a: not a shell builtin\n/usr/bin/bash: line 1: builtin: b: not a shell builtin",
+        ),
+        (
+            "printf '%s' \"$(x='a\nb' builtin a 2>&1\nbuiltin b 2>&1)\"",
+            "/usr/bin/bash: line 2: builtin: a: not a shell builtin\n/usr/bin/bash: line 3: builtin: b: not a shell builtin",
+        ),
+    ] {
+        assert_wrapper_diagnostic_output(source, expected);
+    }
+}
+
+#[test]
+fn builtin_wrapper_definition_frames_and_nested_canonical_width_restore_the_caller() {
+    for (source, expected) in [
+        (
+            "printf '%s' \"$(f() { builtin a 2>&1\nbuiltin b 2>&1; }; f)\"",
+            "/usr/bin/bash: line 3: builtin: a: not a shell builtin\n/usr/bin/bash: line 5: builtin: b: not a shell builtin",
+        ),
+        (
+            "f() { builtin a 2>&1; }\nprintf '%s' \"$(f\nbuiltin b 2>&1)\"",
+            "/usr/bin/bash: line 1: builtin: a: not a shell builtin\n/usr/bin/bash: line 3: builtin: b: not a shell builtin",
+        ),
+        (
+            "printf '%s' \"$(v=$(f() { builtin a 2>&1; }; f); printf '%s' \"$v\")\"",
+            "/usr/bin/bash: line 6: builtin: a: not a shell builtin",
+        ),
+    ] {
+        assert_wrapper_diagnostic_output(source, expected);
+    }
+}
+
+#[test]
+fn builtin_wrapper_raw_backticks_and_lazy_fused_inputs_keep_their_own_layout() {
+    for (source, line) in [
+        ("out=`\n builtin a 2>&1\n`\nprintf '%s' \"$out\"", 4),
+        ("printf '%s' \"`\n builtin a 2>&1\n`\"", 2),
+        ("printf '%s' \"`f() { builtin a 2>&1; }; f`\"", 1),
+        ("printf '%s' \"${v:-$(f() { builtin a 2>&1; }; f)}\"", 3),
+        ("printf '%s' \"$((f() { builtin a 2>&1; }; f)\n)\"", 1),
+    ] {
+        let rig = Rig::new(Limits::default());
+        assert_eq!(rig.run(source), 0, "{source}");
+        assert_eq!(
+            rig.output.bytes(),
+            format!("/usr/bin/bash: line {line}: builtin: a: not a shell builtin").as_bytes(),
+            "{source}"
+        );
+        assert!(rig.errors.bytes().is_empty());
+    }
+}
+
+#[test]
+fn builtin_wrapper_provenance_capture_cancellation_refunds_copies_and_frames() {
+    let rig = Rig::new(Limits::default());
+    let job = rig
+        .shell
+        .start("while :; do value=$(f() { builtin false; }; f); done")
+        .unwrap();
+    for _ in 0..500 {
+        rig.ex.drive(64);
+        assert!(!job.is_finished());
+    }
+    rig.shell.interrupt();
+    assert_eq!(rig.finish(job), 130);
+    assert_eq!(rig.run("builtin true"), 0);
+    assert_eq!(rig.ex.drive(64).pending, 0);
+    assert_eq!(rig.host.active_count(), 0);
+    assert_eq!(rig.host.retained_count(), 0);
+}
+
+fn assert_wrapper_diagnostic_output(source: &str, expected: &str) {
+    let rig = Rig::new(Limits::default());
+    assert_eq!(rig.run(source), 0, "{source}");
+    assert_eq!(rig.output.bytes(), expected.as_bytes(), "{source}");
+    assert!(rig.errors.bytes().is_empty());
+}

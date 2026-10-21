@@ -8,7 +8,9 @@ use crate::{
     io::{self, FdTable, FileSystem, OpenOptions},
     parse::{self, ParseFailure},
     process::{GroupId, ProcessError, ProcessGroup, ProcessHost, SpawnRequest},
-    state::{FunctionFrame, PrefixFrame, SharedState, State, StoredFunction, absolute},
+    state::{
+        DiagnosticFrame, FunctionFrame, PrefixFrame, SharedState, State, StoredFunction, absolute,
+    },
 };
 use futures::{FutureExt, future::join_all};
 use shell_parser::parser::*;
@@ -260,6 +262,8 @@ struct Core {
 }
 #[derive(Clone)]
 pub(crate) struct Context {
+    diagnostic_frame: DiagnosticFrame,
+    command_anchor: Option<usize>,
     core: Rc<Core>,
     source: crate::exec::Source,
     pub cancel: Cancel,
@@ -276,6 +280,32 @@ pub(crate) struct Context {
     ignore_errexit: bool,
 }
 impl Context {
+    fn root(
+        core: Rc<Core>,
+        source: crate::exec::Source,
+        cancel: Cancel,
+        signal: Rc<Cell<Option<i32>>>,
+        group: GroupId,
+        evaluation: crate::exec::Scope,
+    ) -> Self {
+        Self {
+            core,
+            source,
+            diagnostic_frame: DiagnosticFrame::default(),
+            command_anchor: None,
+            lifetime: (cancel.clone(), signal.clone()),
+            cancel,
+            signal,
+            group,
+            invocation_group: group,
+            scope: Scope::new(0),
+            parameter_error_status: 127,
+            compound_child: false,
+            loop_depth: 0,
+            ignore_errexit: false,
+            evaluation,
+        }
+    }
     fn stop_signal(&self) -> i32 {
         self.signal.get().unwrap_or(2)
     }
@@ -741,21 +771,14 @@ impl Session {
         let foreground_cancel = cancel.clone();
         let signal = Rc::new(Cell::new(None));
         let foreground_signal = signal.clone();
-        let context = Context {
-            core: self.core.clone(),
-            source: crate::exec::Source::root(source),
-            lifetime: (cancel.clone(), signal.clone()),
+        let context = Context::root(
+            self.core.clone(),
+            crate::exec::Source::root(source),
             cancel,
             signal,
             group,
-            invocation_group: group,
-            scope: Scope::new(0),
-            parameter_error_status: 127,
-            compound_child: false,
-            loop_depth: 0,
-            ignore_errexit: false,
             evaluation,
-        };
+        );
         let state = self.state.clone();
         let join = self.core.executor.spawn(async move {
             let _foreground = ForegroundGuard(context.core.clone());
@@ -1193,6 +1216,7 @@ fn command_body(
                 state.borrow_mut().define_function(
                     function.name,
                     StoredFunction {
+                        diagnostic_frame: context.diagnostic_frame,
                         body: Rc::new(*function.body),
                         storage: context.evaluation.retained(),
                     },
@@ -2229,6 +2253,8 @@ async fn launch_background(
     let child_context = Context {
         core: context.core.clone(),
         source: context.source.clone(),
+        diagnostic_frame: context.diagnostic_frame,
+        command_anchor: context.command_anchor,
         lifetime: (cancel.clone(), signal.clone()),
         cancel: cancel.clone(),
         signal: signal.clone(),
@@ -2412,6 +2438,13 @@ impl Substitutions {
             group,
             parameter_error_status: 1,
             compound_child: false,
+            diagnostic_frame: DiagnosticFrame {
+                base_line: self
+                    .context
+                    .command_anchor
+                    .unwrap_or(self.context.diagnostic_frame.base_line),
+            },
+            command_anchor: None,
             ..self.context.isolated()
         };
         let link = cancel.clone();
@@ -2721,6 +2754,12 @@ async fn simple_command(
     context: Context,
 ) -> Outcome {
     let line = simple.expansion_line;
+    let context = Context {
+        command_anchor: context
+            .diagnostic_frame
+            .resolve(simple.execution_local_line),
+        ..context
+    };
     let original_fds = fds.clone();
     let prepared = match prepare_simple_command(simple, &state, fds, &context).await {
         Ok(prepared) => prepared,
@@ -2769,7 +2808,7 @@ async fn prepare_simple_command_body(
     fds: Descriptors,
     context: &Context,
 ) -> Result<PreparedCommand, CommandError> {
-    let line = simple.expansion_line;
+    let line = context.command_anchor;
     retain_declaration_syntax(&mut simple, &context.source, &context.cancel).await?;
     let assignment_count = simple.assignments.len();
     if assignment_count > context.limits().arguments {
@@ -3064,6 +3103,8 @@ async fn dispatch_simple_command_body(
         };
         frame.prefixes(assigned)?;
         let context = Context {
+            diagnostic_frame: body.diagnostic_frame,
+            command_anchor: None,
             loop_depth: 0,
             evaluation: context
                 .evaluation
@@ -3731,6 +3772,8 @@ mod scope_tests {
             ),
             core: session.core.clone(),
             source: crate::exec::Source::root(""),
+            diagnostic_frame: DiagnosticFrame::default(),
+            command_anchor: None,
             lifetime: (Cancel::new(), Rc::new(Cell::new(None))),
             cancel: Cancel::new(),
             signal: Rc::new(Cell::new(None)),
@@ -4240,25 +4283,19 @@ mod residual_review_tests {
             let cancel = Cancel::new();
             let signal = Rc::new(Cell::new(None));
             let group = self.host.allocate_group();
-            Context {
-                evaluation: crate::exec::Scope::new(
-                    core.limits.source_bytes,
-                    core.eval_storage.clone(),
-                    core.execution_storage.clone(),
-                ),
+            let evaluation = crate::exec::Scope::new(
+                core.limits.source_bytes,
+                core.eval_storage.clone(),
+                core.execution_storage.clone(),
+            );
+            Context::root(
                 core,
-                source: crate::exec::Source::root(""),
-                lifetime: (cancel.clone(), signal.clone()),
+                crate::exec::Source::root(""),
                 cancel,
                 signal,
                 group,
-                invocation_group: group,
-                scope: Scope::new(0),
-                parameter_error_status: 127,
-                compound_child: false,
-                loop_depth: 0,
-                ignore_errexit: false,
-            }
+                evaluation,
+            )
         }
         fn shutdown(mut self) {
             let session = self.session.take().unwrap();

@@ -77,6 +77,7 @@ fn is_reserved_word(name: &str) -> bool {
 #[derive(Clone, Copy, PartialEq)]
 enum Conn {
     Semi,
+    Newline,
     Amp,
     And,
     Or,
@@ -130,6 +131,9 @@ impl<'a> PrintQuota<'a> {
 #[derive(Default)]
 struct Output<'a> {
     text: String,
+    count_only: bool,
+    newlines: usize,
+    last: Option<char>,
     quota: Option<Rc<PrintQuota<'a>>>,
 }
 
@@ -138,6 +142,7 @@ impl<'a> Output<'a> {
         Self {
             text: String::new(),
             quota: Some(quota),
+            ..Self::default()
         }
     }
 
@@ -147,7 +152,7 @@ impl<'a> Output<'a> {
             .as_ref()
             .is_none_or(|quota| quota.charge(ch.len_utf8()))
         {
-            self.text.push(ch);
+            self.record_char(ch);
         }
     }
 
@@ -157,12 +162,20 @@ impl<'a> Output<'a> {
             .as_ref()
             .is_none_or(|quota| quota.charge(text.len()))
         {
-            self.text.push_str(text);
+            self.record_str(text);
         }
     }
 
-    fn chars(&self) -> std::str::Chars<'_> {
-        self.text.chars()
+    fn record_char(&mut self, ch: char) {
+        self.newlines = self.newlines.saturating_add(usize::from(ch == '\n'));
+        self.last = Some(ch);
+        if !self.count_only { self.text.push(ch); }
+    }
+
+    fn record_str(&mut self, text: &str) {
+        self.newlines = self.newlines.saturating_add(text.bytes().filter(|byte| *byte == b'\n').count());
+        self.last = text.chars().last().or(self.last);
+        if !self.count_only { self.text.push_str(text); }
     }
 
     fn into_string(self) -> String {
@@ -179,7 +192,7 @@ impl std::fmt::Write for Output<'_> {
         {
             return Err(std::fmt::Error);
         }
-        self.text.push_str(text);
+        self.record_str(text);
         Ok(())
     }
 }
@@ -187,6 +200,7 @@ impl std::fmt::Write for Output<'_> {
 #[derive(Default)]
 struct Printer<'a> {
     out: Output<'a>,
+    locations: Vec<(usize, usize)>,
     indentation: usize,
     skip_this_indent: usize,
     was_heredoc: bool,
@@ -262,6 +276,13 @@ impl<'a> Printer<'a> {
     }
 
     fn print_word(&mut self, word: &Word) {
+        if self.out.count_only && let Some(lines) = word.canonical_newlines {
+            if self.quota().is_some_and(|quota| quota.charge(1)) {
+                self.out.newlines = self.out.newlines.saturating_add(lines);
+                self.out.last = Some('x');
+            }
+            return;
+        }
         if self.quota().is_none() {
             let text = self.word_text(word);
             self.out.push_str(&text);
@@ -610,7 +631,7 @@ impl<'a> Printer<'a> {
             if self.failed() {
                 return;
             }
-            self.out.text.push_str(&name);
+            self.out.record_str(&name);
             has_word = true;
         }
         for word in &sc.args {
@@ -659,7 +680,7 @@ impl<'a> Printer<'a> {
                 if self.failed() {
                     return;
                 }
-                self.out.text.push_str(&normalized_delim);
+                self.out.record_str(&normalized_delim);
                 // The delimiter is already admitted, so quote removal cannot
                 // allocate more text than that bounded source.
                 let eof = if normalized_delim.starts_with('\'') {
@@ -746,7 +767,7 @@ impl<'a> Printer<'a> {
                 self.out.push_str(">&");
             }
             if !self.failed() {
-                self.out.text.push_str(&target);
+                self.out.record_str(&target);
             }
             return;
         }
@@ -783,7 +804,7 @@ impl<'a> Printer<'a> {
 
     /// `semicolon ()`: a `;` unless the text already ends a line or a job.
     fn semicolon(&mut self) {
-        if matches!(self.out.chars().last(), Some('&' | '\n')) {
+        if matches!(self.out.last, Some('&' | '\n')) {
             return;
         }
         self.out.push(';');
@@ -841,8 +862,8 @@ impl<'a> Printer<'a> {
                 return;
             }
             if doc.prepaid {
-                self.out.text.push_str(&doc.body);
-                self.out.text.push_str(&doc.eof);
+                self.out.record_str(&doc.body);
+                self.out.record_str(&doc.eof);
             } else {
                 self.out.push_str(&doc.body);
                 self.out.push_str(&doc.eof);
@@ -909,6 +930,7 @@ impl<'a> Printer<'a> {
                         ListOperator::And => Conn::And,
                         ListOperator::Or => Conn::Or,
                         ListOperator::Semicolon => Conn::Semi,
+                        ListOperator::Newline => Conn::Newline,
                         ListOperator::Background => Conn::Amp,
                     };
                     let second = if is_empty_placeholder(c) {
@@ -978,6 +1000,12 @@ impl<'a> Printer<'a> {
                         self.skip_this_indent += 1;
                     }
                 }
+                Conn::Newline => {
+                    self.print_deferred_if_any("");
+                    self.out.push('\n');
+                    if self.inside_function_def > 0 { self.out.push('\n'); }
+                    self.skip_this_indent += usize::from(second.is_some());
+                }
                 Conn::Semi => {
                     if self.deferred.is_empty() {
                         if !self.was_heredoc {
@@ -1034,10 +1062,7 @@ impl<'a> Printer<'a> {
                 other => {
                     let single = Word {
                         parts: vec![other.clone()],
-                        quoted: false,
-                        has_unquoted_glob: false,
-                        part_quoted: Vec::new(),
-                        raw: None,
+                        ..Word::default()
                     };
                     text.push_str(&single.to_string());
                 }
@@ -1114,6 +1139,15 @@ impl<'a> Printer<'a> {
     }
 
     fn print_simple(&mut self, sc: &SimpleCommand) {
+        if self.out.count_only {
+            if !self.quota().is_some_and(|quota| quota.charge(std::mem::size_of::<(usize, usize)>())) { return; }
+            self.locations.push((sc.span.start.offset, self.out.newlines.saturating_add(sc.execution_local_line.unwrap_or(1))));
+            for assignment in &sc.assignments { self.print_assignment(assignment); }
+            self.print_word(&sc.name);
+            self.print_words(&sc.args, " ");
+            self.print_redirection_list(&sc.redirects);
+            return;
+        }
         if self.quota().is_some() {
             self.print_simple_bounded(sc);
             return;
@@ -1581,10 +1615,7 @@ fn reconstruct_word(w: &Word) -> String {
             other => {
                 let single = Word {
                     parts: vec![other.clone()],
-                    quoted: false,
-                    has_unquoted_glob: false,
-                    part_quoted: Vec::new(),
-                    raw: None,
+                    ..Word::default()
                 };
                 s.push_str(&single.to_string());
             }
@@ -1861,4 +1892,22 @@ mod job_command_tests {
             assert!(render(source, 1).is_err(), "{source}");
         }
     }
+}
+
+
+pub(super) fn execution_layout(
+    commands: &[Command],
+    fuel: &Cell<usize>,
+    max_fuel: usize,
+    execution_budget: Option<&ExecutionBudget>,
+) -> Result<(usize, Vec<(usize, usize)>)> {
+    let quota = Rc::new(PrintQuota { fuel, max_fuel, execution_budget, failure: RefCell::new(None) });
+    quota.charge(0);
+    let mut printer = Printer::with_quota(quota);
+    printer.out.count_only = true;
+    printer.printing_comsub = true;
+    printer.print_list(commands);
+    printer.print_deferred_if_any("");
+    if let Some(error) = printer.quota().and_then(|quota| quota.failure()) { return Err(error); }
+    Ok((printer.out.newlines, printer.locations))
 }

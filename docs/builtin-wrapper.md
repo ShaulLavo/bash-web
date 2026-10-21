@@ -17,8 +17,8 @@ lookup policy: `builtin command cat` permits external lookup, while
 rules. Iteration shares the command's work budget, yields for cancellation,
 and consumes owned arguments without repeatedly moving the remaining vector.
 
-Diagnostics use redirected stderr and the current lexical expansion line.
-That line is not Bash-exact across command substitutions. Closed stderr is silent.
+Diagnostics use redirected stderr and a separate execution-input coordinate.
+Lexical expansion-error lines are unchanged. Closed stderr is silent.
 Invalid options retain status two when stderr is read-only or closed; diagnostic
 cancellation returns 130 and a broken pipe returns 141.
 
@@ -31,18 +31,41 @@ no executable interpreter handler is rejected without host access. Existing
 `eval`, `let` and declaration limitations are unchanged. Bash's `--help` text is
 not implemented by this wrapper.
 
-Execution-diagnostic provenance is still blocked. The retained multiline
-assignment substitution prints line 6 instead of Bash's line 7. Argument
-substitutions can differ in the opposite direction, and functions defined
-inside substitutions need definition-time diagnostic coordinates. This checkpoint
-is not ready for a full compatibility measurement. The R2 diagnostic-delivery
-repair does not clear that separate R1 finding.
+## Diagnostic coordinates
+
+The parser records the first command element's endpoint separately from its
+lexical expansion line. Root inputs use physical coordinates. Ordinary dollar
+substitutions use a count-only traversal of the existing Bash-layout printer,
+including connector kind and nested word widths. It emits no source and does
+not reparse it. Backticks and deferred/fused inputs keep their raw/deescaped
+coordinates. The lexer preserves backtick origin through its existing rewrite.
+
+The interpreter resolves the command coordinate before expansion. Each child
+substitution starts an immutable diagnostic frame at that resolved anchor.
+Stored functions retain their definition frame; calls do not change the caller's
+frame. Copies and parser admission include the fixed-size location fields.
+
+The bounded 41 retained controls and 17 applicable discriminators now match
+wrapper locations on native and production Waffle. Four whole-output differences
+remain in that set: unsupported `$LINENO`, and existing direct `printf`, `command`
+and missing-external diagnostic formatting. This work does not repair those
+commands. Additional compound controls are bounded evidence, not proof of every
+printer rule. Here-document scheduling, traps, aliases and interactive line reset
+are not fully established. Independent clearance of R1 and the earlier R2 repair
+is still required before any full compatibility measurement.
 
 ## Provenance and controls
 
 | Area | Classification | Source and changes |
 | --- | --- | --- |
 | Catalogue, wrapper dispatch and diagnostics | Original local adapters, no copied upstream implementation | Extends bash-web `c97110ea689cd055137ff8ffef215b6cf20853f6`, `shell/engine/src/commands.rs` and `interpreter.rs`; adds `interpreter/builtin_wrapper.rs` for options and line-labelled descriptor writes. Existing target bodies are reused unchanged. |
+
+The location adapter is original code over the existing owned printer. Its
+coordinate model follows GNU Bash 5.3.15 `parse.y`, `print_cmd.c`, `subst.c`,
+`execute_cmd.c`, `make_cmd.c` and `builtins/evalstring.c`. The upstream source
+identity, patched-source hashes and installed-binary captures are recorded in
+`/work/reports/bash-web/hill-climb/builtin-wrapper/provenance-design-r1/`.
+No additional upstream implementation was copied.
 
 Native and WASI controls live in `tests/words/builtin_wrapper.rs` and the existing
 command adapter unit tests. They cover shadowing, nested policy, caller flow,

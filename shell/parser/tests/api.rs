@@ -1559,3 +1559,73 @@ fn last_async_lazy_operators_are_scalar_nodes_and_named_bang_targets_stay_indire
         matches!(&word.parts[0], WordPart::IndirectExpansion { name, operator: Some(ParameterOp::UseReplacement), .. } if name == "pointer")
     );
 }
+
+#[test]
+fn execution_coordinates_are_separate_from_lexical_lines_and_survive_clone() {
+    let word = argument("printf \"$(\n\n builtin a;\n builtin b\n)\"");
+    let list = execution_substitution_list(&word);
+    let Command::Simple(first) = &*list.first else {
+        panic!("simple")
+    };
+    let Command::Simple(second) = &list.rest[0].1 else {
+        panic!("simple")
+    };
+    assert_eq!(first.expansion_line, Some(3));
+    assert_eq!(second.expansion_line, Some(4));
+    assert_eq!(first.execution_local_line, Some(1));
+    assert_eq!(second.execution_local_line, Some(1));
+    let copied = word.clone();
+    let WordPart::CommandSubstitution(copied) = &copied.parts[0] else {
+        panic!("copy")
+    };
+    let Command::List(copied) = &copied[0] else {
+        panic!("copy list")
+    };
+    let Command::Simple(copied) = &copied.rest[0].1 else {
+        panic!("copy simple")
+    };
+    assert_eq!(copied.execution_local_line, second.execution_local_line);
+}
+
+#[test]
+fn canonical_nested_word_width_is_metadata_not_an_expansion_value() {
+    let word = argument("printf \"$(v=$(f() { builtin a; }; f); :)\"");
+    let list = execution_substitution_list(&word);
+    let Command::Simple(first) = &*list.first else {
+        panic!("simple")
+    };
+    assert_eq!(first.execution_local_line, Some(4));
+    let AssignmentValue::Scalar(value) = &first.assignments[0].value else {
+        panic!("scalar")
+    };
+    assert_eq!(value.canonical_newlines, Some(3));
+    assert!(matches!(value.parts[0], WordPart::CommandSubstitution(_)));
+}
+
+#[test]
+fn canonical_layout_obeys_shared_work_and_cancellation_admission() {
+    for cancelled in [false, true] {
+        let budget = ExecutionBudget::new(
+            &ExecutionLimits {
+                max_work_units: 64,
+                ..ExecutionLimits::default()
+            },
+            Arc::new(AtomicBool::new(cancelled)),
+        );
+        let source = format!("echo \"$(f() {{ {} }}; f)\"", "echo x;".repeat(128));
+        assert!(matches!(
+            Parser::new(&source).with_execution_budget(budget).parse(),
+            Err(Error::ResourceLimit(_))
+        ));
+    }
+}
+
+fn execution_substitution_list(word: &Word) -> &shell_parser::CommandList {
+    let WordPart::CommandSubstitution(commands) = &word.parts[0] else {
+        panic!("substitution")
+    };
+    let Command::List(list) = &commands[0] else {
+        panic!("list")
+    };
+    list
+}

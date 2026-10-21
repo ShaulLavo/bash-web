@@ -58,11 +58,14 @@ pub enum Command {
 }
 
 /// A simple command with arguments and redirections.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct SimpleCommand {
     /// Parse-time line used by expansion diagnostics: the end of the first
     /// command element, including a leading assignment or redirection.
     pub expansion_line: Option<usize>,
+    /// First-element endpoint in the executing input, independent of lexical spans.
+    #[serde(default)]
+    pub execution_local_line: Option<usize>,
     /// Command name
     pub name: Word,
     /// Command arguments
@@ -106,6 +109,8 @@ pub enum ListOperator {
     Or,
     /// ; - execute next unconditionally
     Semicolon,
+    /// A canonical input newline; executes like a semicolon.
+    Newline,
     /// & - execute in background
     Background,
 }
@@ -309,9 +314,12 @@ pub struct FunctionDef {
 }
 
 /// A word (potentially with expansions).
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Word {
     pub parts: Vec<WordPart>,
+    /// Newlines in Bash canonical spelling; does not affect word expansion.
+    #[serde(default)]
+    pub canonical_newlines: Option<usize>,
     /// True if this word came from a quoted source (single or double quotes)
     /// Quoted words should not undergo brace expansion or glob expansion
     pub quoted: bool,
@@ -338,6 +346,8 @@ impl Word {
     /// Append `next`, a word whose source text touches this one
     /// (`x<(true)`). Per-part quote flags keep each side's quoting.
     pub fn append_word(&mut self, next: Word) {
+        self.canonical_newlines = self.canonical_newlines.zip(next.canonical_newlines)
+            .map(|(left, right)| left.saturating_add(right));
         if self.quoted != next.quoted
             || !self.part_quoted.is_empty()
             || !next.part_quoted.is_empty()
@@ -365,11 +375,8 @@ impl Word {
     pub fn literal(s: impl Into<String>) -> Self {
         Self {
             parts: vec![WordPart::Literal(s.into())],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        }
+            ..Word::default()
+            }
     }
 
     /// Create a quoted literal word (no brace/glob expansion).
@@ -379,6 +386,7 @@ impl Word {
             quoted: true,
             has_unquoted_glob: false,
             part_quoted: Vec::new(),
+            canonical_newlines: None,
             raw: None,
         }
     }
@@ -754,10 +762,7 @@ mod tests {
     fn word_display_variable() {
         let w = Word {
             parts: vec![WordPart::Variable("HOME".into())],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
+            ..Word::default()
         };
         assert_eq!(format!("{w}"), "$HOME");
     }
@@ -766,10 +771,7 @@ mod tests {
     fn word_display_arithmetic_expansion() {
         let w = Word {
             parts: vec![WordPart::ArithmeticExpansion("1+2".into())],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
+            ..Word::default()
         };
         assert_eq!(format!("{w}"), "$((1+2))");
     }
@@ -778,10 +780,7 @@ mod tests {
     fn word_display_length() {
         let w = Word {
             parts: vec![WordPart::Length("var".into())],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
+            ..Word::default()
         };
         assert_eq!(format!("{w}"), "${#var}");
     }
@@ -793,11 +792,8 @@ mod tests {
                 name: "arr".into(),
                 index: "0".into(),
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${arr[0]}");
     }
 
@@ -805,10 +801,7 @@ mod tests {
     fn word_display_array_length() {
         let w = Word {
             parts: vec![WordPart::ArrayLength("arr".into())],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
+            ..Word::default()
         };
         assert_eq!(format!("{w}"), "${#arr[@]}");
     }
@@ -820,11 +813,8 @@ mod tests {
                 name: "arr".into(),
                 star: false,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${!arr[@]}");
     }
 
@@ -836,11 +826,8 @@ mod tests {
                 offset: "2".into(),
                 length: Some("3".into()),
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${var:2:3}");
     }
 
@@ -852,11 +839,8 @@ mod tests {
                 offset: "2".into(),
                 length: None,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${var:2}");
     }
 
@@ -868,11 +852,8 @@ mod tests {
                 offset: "1".into(),
                 length: Some("2".into()),
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${arr[@]:1:2}");
     }
 
@@ -884,11 +865,8 @@ mod tests {
                 offset: "1".into(),
                 length: None,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${arr[@]:1}");
     }
 
@@ -901,11 +879,8 @@ mod tests {
                 operand: String::new(),
                 colon_variant: false,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${!ref}");
     }
 
@@ -916,11 +891,8 @@ mod tests {
                 prefix: "MY_".into(),
                 star: true,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${!MY_*}");
     }
 
@@ -931,11 +903,8 @@ mod tests {
                 name: "var".into(),
                 operator: 'Q',
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${var@Q}");
     }
 
@@ -946,10 +915,7 @@ mod tests {
                 WordPart::Literal("hello ".into()),
                 WordPart::Variable("USER".into()),
             ],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
+            ..Word::default()
         };
         assert_eq!(format!("{w}"), "hello $USER");
     }
@@ -963,11 +929,8 @@ mod tests {
                 operand: "fallback".into(),
                 colon_variant: true,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${var:-fallback}");
     }
 
@@ -980,11 +943,8 @@ mod tests {
                 operand: "fallback".into(),
                 colon_variant: false,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${var-fallback}");
     }
 
@@ -997,11 +957,8 @@ mod tests {
                 operand: "val".into(),
                 colon_variant: true,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${var:=val}");
     }
 
@@ -1014,11 +971,8 @@ mod tests {
                 operand: "alt".into(),
                 colon_variant: true,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${var:+alt}");
     }
 
@@ -1031,11 +985,8 @@ mod tests {
                 operand: "msg".into(),
                 colon_variant: true,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${var:?msg}");
     }
 
@@ -1049,11 +1000,8 @@ mod tests {
                 operand: "pat".into(),
                 colon_variant: false,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${var#pat}");
 
         // RemovePrefixLong
@@ -1064,11 +1012,8 @@ mod tests {
                 operand: "pat".into(),
                 colon_variant: false,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${var##pat}");
 
         // RemoveSuffixShort
@@ -1079,11 +1024,8 @@ mod tests {
                 operand: "pat".into(),
                 colon_variant: false,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${var%pat}");
 
         // RemoveSuffixLong
@@ -1094,49 +1036,25 @@ mod tests {
                 operand: "pat".into(),
                 colon_variant: false,
             }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
+            ..Word::default()
+            };
         assert_eq!(format!("{w}"), "${var%%pat}");
     }
 
     #[test]
     fn word_display_parameter_expansion_replace() {
-        let w = Word {
-            parts: vec![WordPart::ParameterExpansion {
-                name: "var".into(),
-                operator: ParameterOp::ReplaceFirst {
-                    pattern: "old".into(),
-                    replacement: "new".into(),
-                },
-                operand: String::new(),
-                colon_variant: false,
-            }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
+        let check = |operator, expected| {
+            let word = Word {
+                parts: vec![WordPart::ParameterExpansion {
+                    name: "var".into(), operator,
+                    operand: String::new(), colon_variant: false,
+                }],
+                ..Word::default()
+            };
+            assert_eq!(format!("{word}"), expected);
         };
-        assert_eq!(format!("{w}"), "${var/old/new}");
-
-        let w = Word {
-            parts: vec![WordPart::ParameterExpansion {
-                name: "var".into(),
-                operator: ParameterOp::ReplaceAll {
-                    pattern: "old".into(),
-                    replacement: "new".into(),
-                },
-                operand: String::new(),
-                colon_variant: false,
-            }],
-            quoted: false,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
-        };
-        assert_eq!(format!("{w}"), "${var///old/new}");
+        check(ParameterOp::ReplaceFirst { pattern: "old".into(), replacement: "new".into() }, "${var/old/new}");
+        check(ParameterOp::ReplaceAll { pattern: "old".into(), replacement: "new".into() }, "${var///old/new}");
     }
 
     #[test]
@@ -1149,11 +1067,8 @@ mod tests {
                     operand: String::new(),
                     colon_variant: false,
                 }],
-                quoted: false,
-                has_unquoted_glob: false,
-                part_quoted: Vec::new(),
-                raw: None,
-            };
+                ..Word::default()
+                };
             assert_eq!(format!("{w}"), expected);
         };
         check(ParameterOp::UpperFirst, "${var^}");
@@ -1170,9 +1085,7 @@ mod tests {
             expansion_line: Some(1),
             name: Word::literal("ls"),
             args: vec![Word::literal("-la")],
-            redirects: vec![],
-            assignments: vec![],
-            span: Span::new(),
+            ..SimpleCommand::default()
         };
         assert_eq!(format!("{}", cmd.name), "ls");
         assert_eq!(cmd.args.len(), 1);
@@ -1193,9 +1106,8 @@ mod tests {
                 target: Word::literal("out.txt"),
                 heredoc_delim: None,
             }],
-            assignments: vec![],
-            span: Span::new(),
-        };
+            ..SimpleCommand::default()
+            };
         assert_eq!(cmd.redirects.len(), 1);
         assert_eq!(cmd.redirects[0].fd, Some(1));
         assert_eq!(cmd.redirects[0].kind, RedirectKind::Output);
@@ -1206,16 +1118,14 @@ mod tests {
         let cmd = SimpleCommand {
             expansion_line: Some(1),
             name: Word::literal("env"),
-            args: vec![],
-            redirects: vec![],
             assignments: vec![Assignment {
                 name: "FOO".into(),
                 index: None,
                 value: AssignmentValue::Scalar(Word::literal("bar")),
                 append: false,
             }],
-            span: Span::new(),
-        };
+            ..SimpleCommand::default()
+            };
         assert_eq!(cmd.assignments.len(), 1);
         assert_eq!(cmd.assignments[0].name, "FOO");
         assert!(!cmd.assignments[0].append);
@@ -1231,18 +1141,13 @@ mod tests {
                 Command::Simple(SimpleCommand {
                     expansion_line: Some(1),
                     name: Word::literal("ls"),
-                    args: vec![],
-                    redirects: vec![],
-                    assignments: vec![],
-                    span: Span::new(),
+                    ..SimpleCommand::default()
                 }),
                 Command::Simple(SimpleCommand {
                     expansion_line: Some(1),
                     name: Word::literal("grep"),
                     args: vec![Word::literal("foo")],
-                    redirects: vec![],
-                    assignments: vec![],
-                    span: Span::new(),
+                    ..SimpleCommand::default()
                 }),
             ],
             span: Span::new(),
@@ -1268,18 +1173,13 @@ mod tests {
         let first = Command::Simple(SimpleCommand {
             expansion_line: Some(1),
             name: Word::literal("true"),
-            args: vec![],
-            redirects: vec![],
-            assignments: vec![],
-            span: Span::new(),
+            ..SimpleCommand::default()
         });
         let second = Command::Simple(SimpleCommand {
             expansion_line: Some(1),
             name: Word::literal("echo"),
             args: vec![Word::literal("ok")],
-            redirects: vec![],
-            assignments: vec![],
-            span: Span::new(),
+            ..SimpleCommand::default()
         });
         let list = CommandList {
             first: Box::new(first),
@@ -1460,9 +1360,7 @@ mod tests {
                 expansion_line: Some(1),
                 name: Word::literal("echo"),
                 args: vec![Word::literal("hello")],
-                redirects: vec![],
-                assignments: vec![],
-                span: Span::new(),
+                ..SimpleCommand::default()
             })),
             source: None,
             span: Span::new(),
@@ -1492,10 +1390,7 @@ mod tests {
         let simple = Command::Simple(SimpleCommand {
             expansion_line: Some(1),
             name: Word::literal("echo"),
-            args: vec![],
-            redirects: vec![],
-            assignments: vec![],
-            span: Span::new(),
+            ..SimpleCommand::default()
         });
         assert!(matches!(simple, Command::Simple(_)));
 
@@ -1514,10 +1409,7 @@ mod tests {
             body: Box::new(Command::Simple(SimpleCommand {
                 expansion_line: Some(1),
                 name: Word::literal("true"),
-                args: vec![],
-                redirects: vec![],
-                assignments: vec![],
-                span: Span::new(),
+                ..SimpleCommand::default()
             })),
             source: None,
             span: Span::new(),

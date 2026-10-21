@@ -75,6 +75,7 @@ pub(crate) async fn admit(
             Visit::Command(command) => match command {
                 Command::Simple(SimpleCommand {
                     expansion_line: _,
+                    execution_local_line: _,
                     name,
                     args,
                     redirects,
@@ -269,6 +270,7 @@ pub(crate) async fn admit(
                 quoted: _,
                 has_unquoted_glob: _,
                 part_quoted,
+                canonical_newlines: _,
                 raw,
             }) => {
                 admit_vec(part_quoted, work)?;

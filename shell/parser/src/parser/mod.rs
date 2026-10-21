@@ -23,6 +23,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod ast;
+mod execution_layout;
 pub mod budget;
 mod lexer;
 mod lexical;
@@ -82,6 +83,10 @@ const DEFAULT_MAX_PARSER_OPERATIONS: usize = 100_000;
 /// Parser for bash scripts.
 pub struct Parser<'a> {
     input: &'a str,
+    execution_line_offset: usize,
+    canonical_input: bool,
+    canonical_layout_required: bool,
+    canonical_width: usize,
     lexer: Lexer<'a>,
     current_token: Option<tokens::Token>,
     /// Span of the current token
@@ -218,6 +223,10 @@ impl<'a> Parser<'a> {
             if input.get(current_span.start.offset..current_span.end.offset) == Some(w.as_str()));
         let mut parser = Self {
             input,
+            execution_line_offset: 0,
+            canonical_input: false,
+            canonical_layout_required: false,
+            canonical_width: 0,
             lexer,
             current_token,
             current_span,
@@ -482,8 +491,8 @@ impl<'a> Parser<'a> {
                 for body in nested {
                     parser.validate_parameter_command(&body)?;
                 }
-                match parser.parse_substitution_body(&body) {
-                    Ok(script) => WordPart::CommandSubstitution(script.commands),
+                match parser.parse_substitution_body_mode(&body, !fused) {
+                    Ok((script, _)) => WordPart::CommandSubstitution(script.commands),
                     Err(error) => substitution_error(body, fused, error, 1)?,
                 }
             }
@@ -590,10 +599,8 @@ impl<'a> Parser<'a> {
                     let part = self.parse_backtick_body_shared(&body, closed)?;
                     Word {
                         parts: vec![part],
-                        quoted: false,
-                        has_unquoted_glob: false,
                         part_quoted: vec![false],
-                        raw: None,
+                        ..Word::default()
                     }
                 }
             };
@@ -874,7 +881,11 @@ impl<'a> Parser<'a> {
         let mut commands = Vec::new();
         let start_span = self.current_span;
         self.parse_script_into(&mut commands)?;
-        Ok(self.finish_script(commands, start_span))
+        let mut script = self.finish_script(commands, start_span);
+        if self.canonical_input && self.canonical_layout_required {
+            self.canonical_width = execution_layout::annotate(self, &mut script.commands)?;
+        }
+        Ok(script)
     }
 
     #[inline(never)]
@@ -1148,7 +1159,7 @@ impl<'a> Parser<'a> {
                 self.advance();
                 // bash's reader ends a top-level command at the end
                 // of its line: `{ls;` NL `}` runs `{ls` first.
-                if top_level && matches!(self.current_token, Some(tokens::Token::Newline)) {
+                if top_level && !self.canonical_input && matches!(self.current_token, Some(tokens::Token::Newline)) {
                     return Ok(None);
                 }
                 self.skip_newlines()?;
@@ -1162,7 +1173,7 @@ impl<'a> Parser<'a> {
             }
             Some(tokens::Token::Background) => {
                 self.advance();
-                if top_level && matches!(self.current_token, Some(tokens::Token::Newline)) {
+                if top_level && !self.canonical_input && matches!(self.current_token, Some(tokens::Token::Newline)) {
                     rest.push(empty_background(self.current_span));
                     return Ok(None);
                 }
@@ -1176,6 +1187,11 @@ impl<'a> Parser<'a> {
                     return Ok(None);
                 }
                 ListOperator::Background
+            }
+            Some(tokens::Token::Newline) if self.canonical_input => {
+                self.canonical_layout_required = true;
+                self.skip_newlines()?;
+                ListOperator::Newline
             }
             _ => return Ok(None),
         };
@@ -1619,7 +1635,10 @@ impl<'a> Parser<'a> {
     fn parse_command(&mut self) -> Result<Option<Box<Command>>> {
         match self.command_start()? {
             CommandStart::Simple => self.parse_simple_command(),
-            start => self.parse_compound_start(start),
+            start => {
+                self.canonical_layout_required = true;
+                self.parse_compound_start(start)
+            }
         }
     }
 
@@ -1821,50 +1840,7 @@ impl<'a> Parser<'a> {
 
             // Parse word list until a list terminator (newline/;)
             let mut words = Vec::new();
-            loop {
-                match &self.current_token {
-                    // `do`/`done` are reserved words only in command position.
-                    // Inside the `in` list they are ordinary words until a list
-                    // terminator (`;`/newline), matching bash: `for a in do; do
-                    // echo $a; done` iterates over the single word `do`.
-                    Some(tokens::Token::Word(w))
-                    | Some(tokens::Token::QuotedWord(w))
-                    | Some(tokens::Token::QuotedGlobWord(w)) => {
-                        let is_quoted = matches!(
-                            &self.current_token,
-                            Some(tokens::Token::QuotedWord(_))
-                                | Some(tokens::Token::QuotedGlobWord(_))
-                        );
-                        let mut word = self.parse_current_word(w.clone());
-                        if is_quoted {
-                            word.quoted = true;
-                        }
-                        if matches!(&self.current_token, Some(tokens::Token::QuotedGlobWord(_))) {
-                            word.has_unquoted_glob = true;
-                        }
-                        words.push(self.with_raw(word));
-                        self.advance();
-                    }
-                    Some(tokens::Token::LiteralWord(w)) => {
-                        words.push(Word {
-                            parts: vec![WordPart::Literal(w.clone())],
-                            quoted: true,
-                            has_unquoted_glob: false,
-                            part_quoted: Vec::new(),
-                            raw: self.current_raw.clone(),
-                        });
-                        self.advance();
-                    }
-                    Some(tokens::Token::ProcessSubIn | tokens::Token::ProcessSubOut) => {
-                        words.push(self.expect_word()?);
-                    }
-                    Some(tokens::Token::Newline) | Some(tokens::Token::Semicolon) => {
-                        self.advance();
-                        break;
-                    }
-                    _ => break,
-                }
-            }
+            self.parse_loop_words(&mut words, true)?;
             Some(words)
         } else {
             // for var; do ... (iterates over positional params)
@@ -1943,13 +1919,12 @@ impl<'a> Parser<'a> {
             words.push(Word {
                 parts: vec![WordPart::Variable("@".to_string())],
                 quoted: true,
-                has_unquoted_glob: false,
-                part_quoted: Vec::new(),
                 raw: Some("\"$@\"".to_string()),
+                ..Word::default()
             });
         } else {
             self.advance(); // consume 'in'
-            self.parse_select_words(&mut words)?;
+            self.parse_loop_words(&mut words, false)?;
         }
 
         self.skip_newlines()?;
@@ -1971,39 +1946,33 @@ impl<'a> Parser<'a> {
         }))
     }
 
-    /// The `in` word list of a `select`, through its list terminator.
-    fn parse_select_words(&mut self, words: &mut Vec<Word>) -> Result<()> {
+    fn parse_loop_word(&mut self, spelling: String) -> Word {
+        let mut word = if matches!(self.current_token, Some(tokens::Token::LiteralWord(_))) {
+            Word { parts: vec![WordPart::Literal(spelling)], quoted: true, ..Word::default() }
+        } else {
+            self.parse_current_word(spelling)
+        };
+        word.quoted |= matches!(self.current_token, Some(tokens::Token::QuotedWord(_) | tokens::Token::QuotedGlobWord(_)));
+        word.has_unquoted_glob |= matches!(self.current_token, Some(tokens::Token::QuotedGlobWord(_)));
+        let word = self.with_raw(word);
+        self.advance();
+        word
+    }
+
+    /// The `in` word list through its existing list terminator.
+    fn parse_loop_words(&mut self, words: &mut Vec<Word>, process_substitutions: bool) -> Result<()> {
         loop {
             match &self.current_token {
                 // `do`/`done` are reserved words only in command position.
                 // Inside the `in` list they are ordinary words until a list
                 // terminator (`;`/newline), matching bash.
-                Some(tokens::Token::Word(w))
-                | Some(tokens::Token::QuotedWord(w))
-                | Some(tokens::Token::QuotedGlobWord(w)) => {
-                    let is_quoted = matches!(
-                        &self.current_token,
-                        Some(tokens::Token::QuotedWord(_)) | Some(tokens::Token::QuotedGlobWord(_))
-                    );
-                    let mut word = self.parse_current_word(w.clone());
-                    if is_quoted {
-                        word.quoted = true;
-                    }
-                    if matches!(&self.current_token, Some(tokens::Token::QuotedGlobWord(_))) {
-                        word.has_unquoted_glob = true;
-                    }
-                    words.push(self.with_raw(word));
-                    self.advance();
+                Some(tokens::Token::Word(w) | tokens::Token::LiteralWord(w)
+                    | tokens::Token::QuotedWord(w) | tokens::Token::QuotedGlobWord(w)) => {
+                    let spelling = w.clone();
+                    words.push(self.parse_loop_word(spelling));
                 }
-                Some(tokens::Token::LiteralWord(w)) => {
-                    words.push(Word {
-                        parts: vec![WordPart::Literal(w.clone())],
-                        quoted: true,
-                        has_unquoted_glob: false,
-                        part_quoted: Vec::new(),
-                        raw: self.current_raw.clone(),
-                    });
-                    self.advance();
+                Some(tokens::Token::ProcessSubIn | tokens::Token::ProcessSubOut) if process_substitutions => {
+                    words.push(self.expect_word()?);
                 }
                 Some(tokens::Token::Newline) | Some(tokens::Token::Semicolon) => {
                     self.advance();
@@ -2279,9 +2248,8 @@ impl<'a> Parser<'a> {
                         // be reparsed; otherwise escaped dollars can become expansions.
                         parts: vec![WordPart::Literal(w.clone())],
                         quoted: true,
-                        has_unquoted_glob: false,
-                        part_quoted: Vec::new(),
                         raw: self.current_raw.clone(),
+                        ..Word::default()
                     },
                     Some(tokens::Token::Word(w))
                     | Some(tokens::Token::QuotedWord(w))
@@ -2705,9 +2673,8 @@ impl<'a> Parser<'a> {
                         Word {
                             parts: vec![WordPart::Literal(w_clone)],
                             quoted: true,
-                            has_unquoted_glob: false,
-                            part_quoted: Vec::new(),
                             raw: self.current_raw.clone(),
+                            ..Word::default()
                         }
                     } else {
                         let mut parsed = self.parse_current_word(w_clone);
@@ -3414,9 +3381,8 @@ impl<'a> Parser<'a> {
                         Word {
                             parts: vec![WordPart::Literal(elem_clone)],
                             quoted: true,
-                            has_unquoted_glob: false,
-                            part_quoted: Vec::new(),
                             raw: self.current_raw.clone(),
+                            ..Word::default()
                         }
                     } else if matches!(
                         &self.current_token,
@@ -3635,6 +3601,7 @@ impl<'a> Parser<'a> {
             quoted: true,
             has_unquoted_glob: false,
             part_quoted: Vec::new(),
+            canonical_newlines: None,
             raw,
         })
     }
@@ -3842,6 +3809,7 @@ impl<'a> Parser<'a> {
         Ok(Box::new(SimpleParts {
             start_span: self.current_span,
             expansion_line: None,
+            canonical_first_newlines: 0,
             assignments: Vec::new(),
             words: Vec::new(),
             redirects: Vec::new(),
@@ -3962,6 +3930,13 @@ impl<'a> Parser<'a> {
     fn after_simple_token(&mut self, parts: &mut SimpleParts, counts: (usize, usize)) {
         if parts.expansion_line.is_none() {
             parts.expansion_line = Some(self.last_token_line);
+            parts.canonical_first_newlines = if let Some(assignment) = parts.assignments.first() {
+                execution_layout::assignment_width(assignment)
+            } else if let Some(word) = parts.words.first() {
+                execution_layout::word_width(word)
+            } else {
+                parts.redirects.first().map_or(0, |redirect| execution_layout::word_width(&redirect.target))
+            };
         }
         parts.join_end = if parts.words.len() > counts.0 || parts.assignments.len() > counts.1 {
             self.prev_token_end
@@ -3977,19 +3952,30 @@ impl<'a> Parser<'a> {
         let SimpleParts {
             start_span,
             expansion_line,
+            canonical_first_newlines,
             assignments,
             words,
             mut redirects,
             ..
         } = *parts;
+        self.canonical_layout_required |= !redirects.is_empty()
+            || words.iter().any(|word| execution_layout::word_width(word) != 0)
+            || assignments.iter().any(|assignment| execution_layout::assignment_width(assignment) != 0);
         self.anchor_redirects(&mut redirects, expansion_line)?;
-        let simple = finish_simple_command(
+        let mut simple = finish_simple_command(
             words,
             assignments,
             redirects,
             start_span.merge(self.current_span),
             expansion_line,
         )?;
+        if let Some(simple) = &mut simple {
+            simple.execution_local_line = if self.canonical_input {
+                Some(canonical_first_newlines.saturating_add(1))
+            } else {
+                expansion_line.map(|line| line.saturating_sub(self.execution_line_offset))
+            };
+        }
         Ok(box_simple_command(simple))
     }
 
@@ -4143,9 +4129,8 @@ impl<'a> Parser<'a> {
         Word {
             parts: vec![WordPart::Literal(text)],
             quoted: true,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
             raw: self.current_raw.clone(),
+            ..Word::default()
         }
     }
 
@@ -4176,9 +4161,8 @@ impl<'a> Parser<'a> {
             Word {
                 parts: vec![WordPart::Literal(w)],
                 quoted: true,
-                has_unquoted_glob: false,
-                part_quoted: Vec::new(),
                 raw: saved_raw.clone(),
+                ..Word::default()
             }
         } else {
             let mut word = self.parse_word_with_escapes(w, &saved_escapes);
@@ -4451,9 +4435,8 @@ impl<'a> Parser<'a> {
                 let word = Word {
                     parts: vec![WordPart::Literal(w.clone())],
                     quoted: true,
-                    has_unquoted_glob: false,
-                    part_quoted: Vec::new(),
                     raw: self.current_raw.clone(),
+                    ..Word::default()
                 };
                 self.advance();
                 Ok(word)
@@ -4637,6 +4620,7 @@ impl<'a> Parser<'a> {
                             quoted: false,
                             has_unquoted_glob: false,
                             part_quoted: Vec::new(),
+                            canonical_newlines: None,
                             raw,
                         });
                     }
@@ -4655,6 +4639,7 @@ impl<'a> Parser<'a> {
                     quoted: false,
                     has_unquoted_glob: false,
                     part_quoted: Vec::new(),
+                    canonical_newlines: None,
                     raw,
                 })
             }
@@ -4673,9 +4658,7 @@ impl<'a> Parser<'a> {
             Some(tokens::Token::LiteralWord(w)) => Some(Word {
                 parts: vec![WordPart::Literal(w.clone())],
                 quoted: true,
-                has_unquoted_glob: false,
-                part_quoted: Vec::new(),
-                raw: None,
+                ..Word::default()
             }),
             _ => None,
         }
@@ -4737,6 +4720,7 @@ impl<'a> Parser<'a> {
         // `$( )` spans count from the outer word's line, so `$LINENO` and
         // error line numbers inside it match bash.
         let shift = self.current_span.start.line.saturating_sub(1);
+        parser.execution_line_offset = shift;
         if shift > 0 {
             parser.lexer.shift_lines(shift);
             parser.current_span.start.line += shift;
@@ -5472,6 +5456,7 @@ impl<'a> Parser<'a> {
                 }
                 in_quoted_segment = quoted;
             } else if ch == '$' {
+                let backtick = chars.backtick();
                 // Flush current literal
                 if !current.is_empty() {
                     push_part!(WordPart::Literal(std::mem::take(&mut current)));
@@ -5532,6 +5517,7 @@ impl<'a> Parser<'a> {
                             pending.push(PendingSubstitution {
                                 index: Some(parts.len()),
                                 body,
+                                canonical: !fused && !backtick,
                                 fused,
                                 first_error: !self.has_deferred_error(),
                             });
@@ -5596,6 +5582,7 @@ impl<'a> Parser<'a> {
             saw_quote_marker,
             in_quoted_segment,
             pending,
+            canonical_newlines: s.bytes().filter(|byte| *byte == b'\n').count(),
         })
     }
 
@@ -5607,6 +5594,7 @@ impl<'a> Parser<'a> {
             pending.push(PendingSubstitution {
                 index: None,
                 body,
+                canonical: true,
                 fused: false,
                 first_error: !self.has_deferred_error(),
             });
@@ -5639,7 +5627,7 @@ impl<'a> Parser<'a> {
         let mut replaced_later_error = false;
         for pending in std::mem::take(&mut scanned.pending) {
             let result = match pending.index {
-                Some(_) => self.parse_substitution_body(&pending.body).map(Some),
+                Some(_) => self.parse_substitution_body_mode(&pending.body, pending.canonical).map(Some),
                 None => self
                     .validate_parameter_command(&pending.body)
                     .map(|()| None),
@@ -5650,10 +5638,15 @@ impl<'a> Parser<'a> {
 
     #[inline(never)]
     fn parse_substitution_body(&self, body: &str) -> Result<Script> {
+        self.parse_substitution_body_mode(body, false).map(|(script, _)| script)
+    }
+
+    fn parse_substitution_body_mode(&self, body: &str, canonical: bool) -> Result<(Script, usize)> {
         let mut parser = self.nested_parser(body)?;
+        parser.canonical_input = canonical;
         let result = parser.parse_inner();
         self.fuel.set(self.fuel.get().min(parser.fuel.get()));
-        result
+        result.map(|script| (script, parser.canonical_width))
     }
 
     #[inline(never)]
@@ -5661,13 +5654,19 @@ impl<'a> Parser<'a> {
         &self,
         scanned: &mut ScannedWord,
         pending: PendingSubstitution,
-        result: Result<Option<Script>>,
+        result: Result<Option<(Script, usize)>>,
         replaced_later_error: &mut bool,
     ) {
         let line = self.current_span.start.line;
         let part = match result {
             Ok(None) => return,
-            Ok(Some(script)) => WordPart::CommandSubstitution(script.commands),
+            Ok(Some((script, width))) => {
+                if pending.canonical {
+                    let original = pending.body.bytes().filter(|byte| *byte == b'\n').count();
+                    scanned.canonical_newlines = scanned.canonical_newlines.saturating_sub(original).saturating_add(width);
+                }
+                WordPart::CommandSubstitution(script.commands)
+            },
             Err(err) => match substitution_error(pending.body, pending.fused, err, line) {
                 Ok(part) => part,
                 Err(err) => {
@@ -5956,6 +5955,7 @@ struct ScannedWord {
     saw_quote_marker: bool,
     in_quoted_segment: bool,
     pending: Vec<PendingSubstitution>,
+    canonical_newlines: usize,
 }
 
 /// A `$(...)` body waiting for its nested parse, and its placeholder part.
@@ -5965,6 +5965,7 @@ struct PendingSubstitution {
     /// syntax is checked.
     index: Option<usize>,
     body: String,
+    canonical: bool,
     /// Opened as `$((` but is not arithmetic: bash parses it on expansion.
     fused: bool,
     /// No earlier error in source order was recorded when it was scanned.
@@ -5995,15 +5996,18 @@ fn finish_scanned_word(scanned: Box<ScannedWord>, preserve_empty: bool) -> Word 
         saw_quote_marker,
         in_quoted_segment,
         pending: _,
+        canonical_newlines,
     } = *scanned;
-    finish_word(
+    let mut word = finish_word(
         parts,
         part_quoted,
         has_empty_quoted,
         preserve_empty,
         saw_quote_marker,
         in_quoted_segment,
-    )
+    );
+    word.canonical_newlines = Some(canonical_newlines);
+    word
 }
 
 /// Offset in a fused `<((` body of the first `)` that ends a here-document
@@ -6158,9 +6162,8 @@ fn finish_word(
     Word {
         parts,
         quoted,
-        has_unquoted_glob: false,
         part_quoted,
-        raw: None,
+        ..Word::default()
     }
 }
 
@@ -6180,6 +6183,7 @@ fn finish_simple_command(
     if words.is_empty() && (!assignments.is_empty() || !redirects.is_empty()) {
         return Ok(Some(SimpleCommand {
             expansion_line,
+            execution_local_line: expansion_line,
             name: Word::literal(""),
             args: Vec::new(),
             redirects,
@@ -6197,6 +6201,7 @@ fn finish_simple_command(
 
     Ok(Some(SimpleCommand {
         expansion_line,
+        execution_local_line: expansion_line,
         name,
         args,
         redirects,
@@ -6233,6 +6238,7 @@ fn is_declaration_command(words: &[Word]) -> bool {
 struct SimpleParts {
     start_span: Span,
     expansion_line: Option<usize>,
+    canonical_first_newlines: usize,
     assignments: Vec<Assignment>,
     words: Vec<Word>,
     redirects: Vec<Redirect>,
@@ -6321,6 +6327,7 @@ fn empty_background(span: Span) -> (ListOperator, Command) {
         ListOperator::Background,
         Command::Simple(SimpleCommand {
             expansion_line,
+            execution_local_line: expansion_line,
             name: Word::literal(""),
             args: vec![],
             redirects: vec![],

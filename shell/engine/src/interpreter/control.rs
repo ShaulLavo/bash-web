@@ -170,9 +170,8 @@ async fn for_values_body(
             implicit = Word {
                 parts: vec![WordPart::Variable("@".into())],
                 quoted: true,
-                has_unquoted_glob: false,
-                part_quoted: Vec::new(),
                 raw: Some("\"$@\"".into()),
+                ..Word::default()
             };
             std::slice::from_ref(&implicit)
         }
