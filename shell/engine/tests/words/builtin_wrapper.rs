@@ -1,0 +1,91 @@
+//! Original bounded builtin-wrapper controls observed with GNU Bash 5.3.15.
+use super::*;
+
+#[test]
+fn builtin_wrapper_options_status_and_ordinary_operand_splitting() {
+    let rig = Rig::new(Limits::default());
+    assert_eq!(rig.run("builtin; echo $?; builtin --; echo $?; builtin -- false --help; echo $?; builtin -z true; echo $?; x='1 2'; builtin printf '[%s]' a=$x; echo; builtin echo -e 'a\\nb'"), 0);
+    assert_eq!(rig.output.bytes(), b"0\n0\n1\n2\n[a=1][2]\na\nb\n");
+}
+
+#[test]
+fn builtin_wrapper_functions_and_nested_lookup_policy() {
+    let rig = Rig::new(Limits::default());
+    assert_eq!(rig.run("builtin() { echo shadow-builtin \"$@\"; }; command builtin echo x; builtin echo y; command builtin builtin echo z; echo() { printf shadow-echo; }; command builtin echo real; command builtin command printf '<%s>\\n' 'x y'"), 0);
+    assert_eq!(
+        rig.output.bytes(),
+        b"x\nshadow-builtin echo y\nz\nreal\n<x y>\n"
+    );
+    assert!(rig.calls.borrow().is_empty());
+}
+
+#[test]
+fn builtin_wrapper_command_can_allow_external_but_builtin_cannot() {
+    let rig = Rig::new(Limits::default());
+    assert_eq!(rig.run("builtin command args allowed; command builtin args denied; echo rc=$?; builtin if; echo rc=$?; builtin /home/guest/args denied; echo rc=$?"), 0);
+    assert_eq!(*rig.calls.borrow(), [vec!["allowed"]]);
+    assert_eq!(rig.output.bytes(), b"rc=1\nrc=1\nrc=1\n");
+}
+
+#[test]
+fn builtin_wrapper_keeps_return_break_continue_and_exit_in_current_caller() {
+    let rig = Rig::new(Limits::default());
+    assert_eq!(rig.run("set -- caller; f() { local x=local; builtin shift; builtin return 7; echo bad; }; f a b; printf '%s:%s\\n' \"$?\" \"$1\"; for i in 1 2; do builtin command break; echo bad; done; for i in 1 2; do echo $i; command builtin continue; echo bad; done; builtin exit 5; echo bad"), 5);
+    assert_eq!(rig.output.bytes(), b"7:caller\n1\n2\n");
+}
+
+#[test]
+fn builtin_wrapper_prefixes_restore_while_target_effects_survive() {
+    let rig = Rig::new(Limits::default());
+    assert_eq!(rig.run("v=outer; v=inner builtin printf '[%s]\\n' \"$v\"; printf '[%s]\\n' \"$v\"; builtin read -r x <<< new; builtin printf -v y %s assigned; printf '%s:%s\\n' \"$x\" \"$y\"; v=temporary builtin nosuch; printf '[%s]\\n' \"$v\""), 0);
+    assert_eq!(
+        rig.output.bytes(),
+        b"[outer]\n[outer]\nnew:assigned\n[outer]\n"
+    );
+}
+
+#[test]
+fn builtin_wrapper_diagnostics_use_real_line_and_redirected_descriptor() {
+    let rig = Rig::new(Limits::default());
+    assert_eq!(rig.run("echo before\nbuiltin nocmdq 2>&1\necho rc=$?\nbuiltin -z true 2>&-; echo rc=$?\nbuiltin false 2>&-; echo rc=$?"), 0);
+    assert_eq!(
+        rig.output.bytes(),
+        b"before\n/usr/bin/bash: line 2: builtin: nocmdq: not a shell builtin\nrc=1\nrc=2\nrc=1\n"
+    );
+    assert!(rig.errors.bytes().is_empty());
+    let rig = Rig::new(Limits::default());
+    assert_eq!(rig.run("out=$(builtin nocmdq 2>&1); echo \"[$out]\""), 0);
+    assert_eq!(
+        rig.output.bytes(),
+        b"[/usr/bin/bash: line 1: builtin: nocmdq: not a shell builtin]\n"
+    );
+}
+
+#[test]
+fn builtin_wrapper_long_chain_is_iterative_and_preserves_argv() {
+    let rig = Rig::new(Limits::default());
+    assert_eq!(
+        rig.run(&format!(
+            "{}printf '<%s>\\n' 'a;b'",
+            "builtin command ".repeat(1024)
+        )),
+        0
+    );
+    assert_eq!(rig.output.bytes(), b"<a;b>\n");
+}
+
+#[test]
+fn builtin_wrapper_failed_prefix_admission_restores_bindings() {
+    let rig = Rig::new(Limits {
+        expansion_bytes: 128,
+        ..Limits::default()
+    });
+    rig.variable("a", "before_a");
+    rig.variable("b", "before_b");
+    assert_eq!(rig.run("a=1 b=2 builtin true"), 2);
+    let state = rig.shell.state();
+    let state = state.borrow();
+    assert_eq!(state.bindings()["a"], "before_a");
+    assert_eq!(state.bindings()["b"], "before_b");
+    assert!(rig.calls.borrow().is_empty());
+}
