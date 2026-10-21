@@ -89,3 +89,11 @@ fn builtin_wrapper_failed_prefix_admission_restores_bindings() {
     assert_eq!(state.bindings()["b"], "before_b");
     assert!(rig.calls.borrow().is_empty());
 }
+
+#[test]
+fn builtin_wrapper_usage_status_survives_unwritable_stderr() {
+    let rig = Rig::new(Limits::default());
+    assert_eq!(rig.run("builtin -z <<< x 2<&0; echo rc=$?; : > /tmp/rfd; builtin -z 3< /tmp/rfd 2>&3; echo rc=$?; builtin -z 2>&-; echo rc=$?"), 0);
+    assert_eq!(rig.output.bytes(), b"rc=2\nrc=2\nrc=2\n");
+    assert!(rig.errors.bytes().is_empty());
+}

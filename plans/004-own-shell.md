@@ -2014,3 +2014,37 @@ See [the behavior notes](../docs/printf-escaped-fields.md) and
 [measurement receipt](../docs/evidence/printf-escaped-fields.json). The complete
 saved replay, original exit, before-and-after controls, offline comparator and
 cleanup receipt remain in `/work/reports/bash-web/hill-climb/printf-b-fields`.
+
+## Builtin-wrapper review follow-ups, 2026-10-21
+
+Approved future work, separate from the bounded wrapper repair. At immutable
+`e0a44aa8fe135713a2773cc46ddb660a395db1ec`, the independent observations in
+`/work/reports/bash-web/hill-climb/builtin-wrapper/review-r1/followup-results.json`
+reproduce these inherited failures on each recorded run. The wrapper is not the
+first owner of either behavior.
+
+- Readonly prefixes abort the submitted sequence. Reproduce with
+  `readonly v=old; v=new echo target; echo rc=$? v=$v`, and compare direct `echo`,
+  `command echo`, `builtin echo` and unknown `nocmdq` targets from that JSON.
+  Bash prints `target` then `rc=0 v=old` for the echo forms, diagnoses the readonly
+  binding on stderr, and continues. Native and production Waffle stop at the
+  diagnostic with status one and no stdout. Suspected owners are prefix assignment
+  admission in `shell/engine/src/interpreter.rs:3366-3432` and `expansion_failure`
+  at lines 1902-1926 of that immutable source. Distinguish prefix failure from
+  fatal expansion failure without changing ordinary readonly assignment rules.
+- Production Waffle treats inherited stdin as a writable diagnostic endpoint.
+  Reproduce `printf -z 2<&0; echo rc=$?` with empty inherited stdin. Bash and native
+  print only `rc=2`; Waffle emits the usage diagnostic on stdout before that line.
+  The direct printf control rules out new wrapper dispatch as the cause. The
+  here-string variant `printf -z <<< x 2<&0; echo rc=$?` does not reproduce it.
+  Inspect the host-descriptor bridge at `shell/engine/src/runtime.rs:730-736` and
+  `runtime/wasi.rs:362-363` at that checkpoint, then the pinned Waffle host owner.
+  Endpoint rights must be proved on the actual descriptor, not inferred from open
+  success. A complete host-side root cause has not been established. Runtime/FS
+  fixes and pin changes are outside this wrapper unit.
+
+R1 execution-diagnostic provenance also remains blocked. Keep lexical
+`expansion_line` unchanged and retain the exact diagnostic captures in
+`/work/reports/bash-web/hill-climb/builtin-wrapper/repair-r1-red-review32.json`.
+The repair progress file records the proposed owning data shape and additional
+Bash-only function/assignment controls. No line offset or prose waiver resolves it.

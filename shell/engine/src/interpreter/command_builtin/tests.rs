@@ -459,3 +459,29 @@ fn builtin_wrapper_blocked_diagnostic_cancellation_releases_all_frames() {
     drop(reader);
     rig.shutdown();
 }
+
+#[test]
+fn builtin_wrapper_usage_diagnostic_cancellation_and_broken_pipe() {
+    let rig = Rig::new(Limits::default());
+    let before = rig.session.core.execution_storage.observation().0;
+    let (reader, writer) = io::pipe();
+    assert_eq!(
+        writer.write(&vec![0; io::PIPE_CAPACITY]).now_or_never(),
+        Some(Ok(io::PIPE_CAPACITY))
+    );
+    let mut fds = rig.session.core.descriptors.borrow().clone();
+    fds.insert(2, writer);
+    rig.session.set_descriptors(fds).unwrap();
+    let job = rig.session.start("a=temporary builtin -z").unwrap();
+    rig.executor.drive(1024);
+    assert!(!job.is_finished());
+    rig.session.interrupt();
+    assert_eq!(finish(&rig.executor, job), 130);
+    assert_eq!(rig.session.core.execution_storage.observation().0, before);
+    assert!(!rig.session.state.borrow().bindings().contains_key("a"));
+    drop(reader);
+    assert_eq!(rig.run("builtin -z"), 141);
+    assert_eq!(rig.host.requests.get(), 0);
+    assert_eq!(rig.host.spawns.get(), 0);
+    rig.shutdown();
+}

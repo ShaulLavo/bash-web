@@ -17,8 +17,10 @@ lookup policy: `builtin command cat` permits external lookup, while
 rules. Iteration shares the command's work budget, yields for cancellation,
 and consumes owned arguments without repeatedly moving the remaining vector.
 
-Diagnostics use the command's source line and redirected stderr. A closed stderr
-is silent without changing the wrapper's invalid-option or missing-target status.
+Diagnostics use redirected stderr and the current lexical expansion line.
+That line is not Bash-exact across command substitutions. Closed stderr is silent.
+Invalid options retain status two when stderr is read-only or closed; diagnostic
+cancellation returns 130 and a broken pipe returns 141.
 
 ## Boundaries
 
@@ -28,6 +30,13 @@ The existing direct `exec` phase is not made callable through wrappers.
 no executable interpreter handler is rejected without host access. Existing
 `eval`, `let` and declaration limitations are unchanged. Bash's `--help` text is
 not implemented by this wrapper.
+
+Execution-diagnostic provenance is still blocked. The retained multiline
+assignment substitution prints line 6 instead of Bash's line 7. Argument
+substitutions can differ in the opposite direction, and functions defined
+inside substitutions need definition-time diagnostic coordinates. This checkpoint
+is not ready for a full compatibility measurement. The R2 diagnostic-delivery
+repair does not clear that separate R1 finding.
 
 ## Provenance and controls
 
