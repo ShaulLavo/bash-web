@@ -1611,11 +1611,12 @@
       "shell/engine/src/state.rs",
       "shell/engine/src/interpreter/indexed.rs",
       "shell/engine/src/interpreter.rs",
+      "shell/engine/src/exec.rs",
       "shell/engine/src/expand.rs",
       "shell/engine/src/expand/positional.rs",
       "shell/engine/tests/words.rs"
     ],
-    "implementation": "One scalar-or-indexed binding map. Sparse ordered elements share immutable trees across snapshots; writes preserve complete prefix/local bindings, readonly protection, scalar element-zero semantics and admitted storage. Existing parser AST and field expansion are reused without parser modifications.",
-    "deferred": "Explicit compound subscripts, array slices/indices/operators/transforms, indexed unset, declare/local array flags, associative arrays, arithmetic array lvalues and BASH_REMATCH capture production."
+    "implementation": "One scalar-or-indexed binding map. Sparse ordered elements share immutable trees across snapshots; writes preserve complete prefix/local bindings, readonly protection, scalar element-zero semantics and admitted storage. RHS expansion precedes subscript side effects; invalid negative assignments terminate the read unit; negative reads include i64::MAX; array-valued IFS disables splitting while local scalar overrides restore correctly. Existing parser AST and field expansion are reused without parser modifications.",
+    "deferred": "Explicit compound subscripts, array slices/indices/operators/transforms, indexed unset, declare/local array flags, associative arrays, arithmetic array lvalues, BASH_REMATCH capture production and arbitrary non-UTF8 word bytes. Array-valued IFS star-join raw sentinel bytes are recorded as custom probes, not claimed as scored gains."
   }
 }

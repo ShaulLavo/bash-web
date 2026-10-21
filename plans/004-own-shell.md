@@ -2014,3 +2014,55 @@ See [the behavior notes](../docs/printf-escaped-fields.md) and
 [measurement receipt](../docs/evidence/printf-escaped-fields.json). The complete
 saved replay, original exit, before-and-after controls, offline comparator and
 cleanup receipt remain in `/work/reports/bash-web/hill-climb/printf-b-fields`.
+
+## word fields carry bytes, not UTF-8 String
+
+Status: Approved, 2026-10-21. Follow-up to indexed arrays in PR41. Keep this as
+one shared item for variables, expansion and control, with exact scored IDs
+added only when byte-level observations establish this boundary.
+
+The engine's word fields, bindings and command-substitution captures currently
+use Rust `String`. That cannot represent a lone `0xff` byte. In
+`expand/command.rs`, invalid-UTF8 capture is rejected before a later case match
+can receive the bytes. Do not replace invalid bytes with Unicode replacement
+characters, emulate allocator-dependent bytes, or change the frozen ruler.
+
+Confirmed scored cases:
+
+- `bashkit-suite:bashbox-declare:301`, "declare -p quotes control characters
+  and bytes that aren't UTF-8". The script sets `z=$'\xff'`; its escaped
+  declaration must be `declare -- z=$'\377'`, not the distinct UTF-8 spelling
+  for U+00FF. The lexer currently converts invalid escape bytes into Unicode
+  scalars in `flush_escape_bytes`. This is a raw-byte prerequisite in a mixed
+  declaration case. Missing declaration formatting is another blocker, so
+  changing word storage alone does not promise this gain. The validated raw
+  native observations and frozen mapping are retained in
+  `/work/reports/bash-web/hill-climb/variables/byte-field-blocked-ids.md`
+  and `.json`.
+- `oils:var-op-slice:107` and `oils:var-op-slice:124`. Both construct
+  `s=$(echo -e "\\xFF")bcdef` then run `echo -${s:1:3}-`, expecting `-bcd-`.
+  The leading raw `0xff` must survive command substitution and word storage.
+- `oils:case_:147`, "matching the byte 0xff against empty string". It captures
+  `c=$(printf \\377)`, then matches both `case $c` and `case "$c"`. Both paths
+  must preserve the captured byte. Control identified invalid-UTF8 rejection in
+  `expand/command.rs` as the current boundary.
+
+Separate custom observations are not scored IDs. Native Bash observations of
+array-valued IFS include a raw `0xff` separator for `IFS=(); ... "${a[*]}"`.
+PR41 fixes the independently reproducible field-splitting and local-restoration
+bugs, but does not claim raw-byte star-join compatibility. The native binary
+identity, environment, status and raw base64/hex streams are retained in
+`/work/reports/bash-web/hill-climb/variables/indexed/review-probes.ts` and
+`review-probes.jsonl`. Cases are not blocked by this item just because they mention arrays
+or IFS. In particular, `oils:var-op-patsub:245` is not in this raw-byte list:
+it exercises locale-C matching of valid UTF-8, which is not itself a String
+representation failure.
+
+Change the word-field representation and its bindings, captures, splitting,
+patterns, argv and output consumers together so arbitrary non-NUL shell bytes
+survive end to end. Keep byte offsets distinct from locale-aware character
+operations. Add failing-first byte-level tests for each confirmed ID and for
+valid UTF-8, ASCII, empty fields, quotes and NUL handling. Preserve bounded
+storage, work admission, cancellation and scope restoration. Qualify through
+production Waffle with the same frozen identities, exact gained/lost IDs and
+zero lost passes. No gate, oracle, environment, exclusion or threshold changes.
