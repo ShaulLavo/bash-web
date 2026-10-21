@@ -1230,7 +1230,10 @@ fn command_body(
                 state.borrow_mut().define_function(
                     function.name,
                     StoredFunction {
-                        diagnostic_frame: context.diagnostic_frame,
+                        diagnostic_frame: DiagnosticFrame {
+                            read_unit_line: None,
+                            ..context.diagnostic_frame
+                        },
                         body: Rc::new(*function.body),
                         storage: context.evaluation.retained(),
                     },

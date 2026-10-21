@@ -300,3 +300,24 @@ fn builtin_wrapper_compound_redirects_inherit_reader_not_conditional_root() {
         assert_eq!(rig.errors.bytes(), errors.as_bytes(), "{source}");
     }
 }
+
+#[test]
+fn builtin_wrapper_function_redirects_do_not_reuse_definition_reader() {
+    for source in [
+        "\nf() {\n:\n} > \"$(builtin redir)out\"\nf",
+        "\nf() { :; } > \"$(builtin redir)out\nfile\"\nf",
+    ] {
+        let rig = Rig::new(Limits::default());
+        assert_eq!(rig.run(source), 0, "{source}");
+        assert!(rig.output.bytes().is_empty(), "{source}");
+        assert_eq!(
+            rig.errors.bytes(),
+            b"/usr/bin/bash: line 2: builtin: redir: not a shell builtin\n",
+            "{source}"
+        );
+    }
+    assert_wrapper_diagnostic_output(
+        "\nf() {\n:\n} > \"$(builtin redir)out\"\nf 2>&1",
+        "/usr/bin/bash: line 2: builtin: redir: not a shell builtin\n",
+    );
+}

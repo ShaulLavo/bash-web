@@ -66,7 +66,8 @@ All 20 source-backed conditional controls match whole Bash observations on nativ
 and production Waffle in the bounded author check. This is not R1 clearance.
 The r5 redirect repair keeps that endpoint in the input diagnostic frame and
 selects it only for compound redirect substitutions. Function definitions retain
-their frame; a substitution starts its own reader. The physical opening/body,
+the definition base, not the registration reader endpoint. Function-body redirects
+use the body's opening anchor; a substitution starts its own reader. The physical opening/body,
 redirect-only and enclosing-stderr controls now match Bash. The canonical redirect
 coordinate gap is accepted-main inherited and remains an explicit failure.
 R1 still requires independent review, and full compatibility measurement is not
