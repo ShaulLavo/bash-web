@@ -462,3 +462,66 @@ fn completed_local_undo_restores_all_updates_and_refunds_exact_storage() {
     drop(function);
     assert_eq!(memory.observation().0, 0);
 }
+
+#[test]
+fn durable_scalar_preserves_unrelated_local_undo_capacity_until_rollback() {
+    let limit = 65_536;
+    let memory = crate::exec::StorageBudget::new(limit);
+    let state = State::with_memory(memory.clone()).shared();
+    let function = FunctionFrame::enter(state.clone(), Vec::new(), usize::MAX).unwrap();
+    state
+        .borrow_mut()
+        .local("a".into(), "local".into())
+        .unwrap();
+    let mut value = String::with_capacity(8192);
+    value.push('z');
+    let mut values = Indexed::default();
+    values.insert(0, "zero".into());
+    values.insert(9, value);
+    let mut seed = AssignmentFrame::enter(state.clone()).unwrap_or_else(|_| panic!("seed fits"));
+    commit_test_update(
+        &state,
+        &mut seed,
+        BindingUpdate::Replace(Binding::Indexed(Rc::new(values))),
+    );
+    seed.keep();
+    drop(seed);
+    let mut completed =
+        AssignmentFrame::enter(state.clone()).unwrap_or_else(|_| panic!("undo fits"));
+    commit_test_update(
+        &state,
+        &mut completed,
+        BindingUpdate::Element {
+            index: 9,
+            value: "small".into(),
+        },
+    );
+    let before = state.borrow().held_local_value("a");
+    let mut work = Work::new(65_536, 65_536, 0);
+    state
+        .borrow()
+        .admit_assignment_storage("a", 7, &mut work)
+        .unwrap_or_else(|_| panic!("durable write fits"));
+    state
+        .borrow_mut()
+        .assign_parameter("a".into(), "durable".into())
+        .unwrap();
+    let after = state.borrow().held_local_value("a");
+    eprintln!("local_high_water_before={before} after_scalar={after}");
+    let filler = memory.admit(limit - memory.observation().0).unwrap();
+    drop(completed);
+    assert_eq!(
+        state
+            .borrow()
+            .binding("a")
+            .unwrap()
+            .slot(9)
+            .unwrap()
+            .capacity(),
+        8192
+    );
+    assert_eq!(state.borrow().scalar_parameter("a"), Some("durable"));
+    drop(filler);
+    drop(function);
+    assert_eq!(memory.observation().0, 0);
+}
