@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "bash": "5.3.15(1)-release",
+  "provenance": {
+    "binarySha256": "575e03ac834b739349a4484de481abcd06a6f7193cefc795260a32a1943f20a5",
+    "executable": "/work/tmp/shell-srandom-r1-QuSsZ8/oracle/usr/bin/bash",
+    "note": "Deterministic assertions over real random samples, not sampled-number expectations."
+  },
+  "cases": [
+    {
+      "id": "read-range",
+      "script": "set -u; v=$SRANDOM; [[ $v =~ ^[0-9]+$ ]] && (( v >= 0 && v <= 4294967295 )) && echo range",
+      "status": 0,
+      "stdout": "range\n",
+      "stderr": ""
+    },
+    {
+      "id": "ignored-assignment",
+      "script": "SRANDOM=not_an_integer; [[ $SRANDOM =~ ^[0-9]+$ ]] && echo ignored",
+      "status": 0,
+      "stdout": "ignored\n",
+      "stderr": ""
+    },
+    {
+      "id": "unset-removes-hook",
+      "script": "unset SRANDOM; echo \"${SRANDOM-unset}\"; SRANDOM=5; echo \"$SRANDOM\"",
+      "status": 0,
+      "stdout": "unset\n5\n",
+      "stderr": ""
+    },
+    {
+      "id": "local-shadow",
+      "script": "f() { local SRANDOM=5; echo \"$SRANDOM\"; unset SRANDOM; echo \"${SRANDOM-unset}\"; }; f; [[ $SRANDOM =~ ^[0-9]+$ ]] && echo restored",
+      "status": 0,
+      "stdout": "5\nunset\nrestored\n",
+      "stderr": ""
+    },
+    {
+      "id": "prefix-shadow",
+      "script": "SRANDOM=7 eval 'echo \"$SRANDOM\"'; [[ $SRANDOM =~ ^[0-9]+$ ]] && echo restored",
+      "status": 0,
+      "stdout": "7\nrestored\n",
+      "stderr": ""
+    },
+    {
+      "id": "snapshot-unset",
+      "script": "v=$(unset SRANDOM; SRANDOM=5; echo \"$SRANDOM\"); echo \"$v\"; [[ $SRANDOM =~ ^[0-9]+$ ]] && echo parent",
+      "status": 0,
+      "stdout": "5\nparent\n",
+      "stderr": ""
+    },
+    {
+      "id": "arithmetic",
+      "script": "echo \"$((SRANDOM=5))\"; (( SRANDOM >= 0 && SRANDOM <= 4294967295 )) && echo arithmetic",
+      "status": 0,
+      "stdout": "5\narithmetic\n",
+      "stderr": ""
+    },
+    {
+      "id": "expansion-operators",
+      "script": "echo \"${SRANDOM+set}:${SRANDOM-unset}\" | while IFS=: read -r flag value; do echo \"$flag\"; [[ $value =~ ^[0-9]+$ ]] && echo default; done; v=${SRANDOM:0:1}; [[ $v =~ ^[0-9]$ ]] && echo substring; ref=SRANDOM; [[ ${!ref} =~ ^[0-9]+$ ]] && echo indirect",
+      "status": 0,
+      "stdout": "set\ndefault\nsubstring\nindirect\n",
+      "stderr": ""
+    },
+    {
+      "id": "export-attributes",
+      "script": "export SRANDOM=not_a_number; [[ $SRANDOM =~ ^[0-9]+$ ]] && echo exported; unset SRANDOM; SRANDOM=5; export SRANDOM; echo \"$SRANDOM\"",
+      "status": 0,
+      "stdout": "exported\n5\n",
+      "stderr": ""
+    },
+    {
+      "id": "snapshot-hook",
+      "script": "v=$(SRANDOM=not_a_number; [[ $SRANDOM =~ ^[0-9]+$ ]] && echo child); echo \"$v\"; [[ $SRANDOM =~ ^[0-9]+$ ]] && echo parent",
+      "status": 0,
+      "stdout": "child\nparent\n",
+      "stderr": ""
+    }
+  ]
+}
