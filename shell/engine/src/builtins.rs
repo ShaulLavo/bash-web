@@ -853,6 +853,19 @@ async fn declarations(
         } else {
             key
         };
+        if (exported || name == "export") && state.borrow().srandom_parameter(&key) {
+            State::admit_assignment(
+                state,
+                &key,
+                State::DYNAMIC_PARAMETER_BYTES,
+                &context.cancel,
+                work,
+            )
+            .await
+            .map_err(error_status)?;
+            work.admit_storage(State::DYNAMIC_PARAMETER_BYTES)
+                .map_err(error_status)?;
+        }
         let result = if case.specified() {
             state
                 .borrow_mut()

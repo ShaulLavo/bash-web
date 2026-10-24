@@ -2229,5 +2229,23 @@
       "scripts/fixtures/shell-array-slicing.json"
     ],
     "implementation": "Sparse numeric offsets seek through the existing borrowed state reader. Length counts present entries, not holes. Empty sources and out-of-range offsets skip bound arithmetic. Selected strings are admitted before copying and emitted through shared quote/list/IFS logic with cooperative cancellation and command-wide limits. Scalar bindings keep existing text slicing. PIPESTATUS reads its existing producer. No indexed state mutation or durable producer publication API changes."
+  },
+  "shellSrandom": {
+    "classification": "Original local Rust special-variable adapter and recorded GNU Bash 5.3.15 observations. No copied upstream implementation.",
+    "oracle": "GNU Bash 5.3.15(1)-release; executable SHA256 575e03ac834b739349a4484de481abcd06a6f7193cefc795260a32a1943f20a5",
+    "runtimeBoundary": "Frozen Waffle b20fad173ebaa225cb87c51776f35edaaafd4a40 preview1 random_get uses crypto.getRandomValues. Native Unix uses getentropy. No runtime or pin changes.",
+    "implementationDestinations": [
+      "shell/engine/src/state/srandom.rs",
+      "shell/engine/src/state.rs",
+      "shell/engine/src/arithmetic.rs",
+      "shell/engine/src/expand.rs",
+      "shell/engine/src/expand/transformation.rs",
+      "shell/engine/src/builtins.rs"
+    ],
+    "fixture": {
+      "path": "scripts/fixtures/shell-srandom.json",
+      "sha256": "814de39c07d16f0bcd1af4f4019ce3da2811463cf88934a2606e81a6a4ec1eb1"
+    },
+    "documentation": "docs/srandom.md"
   }
 }

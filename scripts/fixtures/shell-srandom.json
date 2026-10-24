@@ -37,7 +37,14 @@
     },
     {
       "id": "prefix-shadow",
-      "script": "SRANDOM=7 eval 'echo \"$SRANDOM\"'; [[ $SRANDOM =~ ^[0-9]+$ ]] && echo restored",
+      "script": "SRANDOM=7 printf prefix; echo; [[ $SRANDOM =~ ^[0-9]+$ ]] && echo restored",
+      "status": 0,
+      "stdout": "prefix\nrestored\n",
+      "stderr": ""
+    },
+    {
+      "id": "function-prefix-shadow",
+      "script": "f() { echo \"$SRANDOM\"; }; SRANDOM=7 f; [[ $SRANDOM =~ ^[0-9]+$ ]] && echo restored",
       "status": 0,
       "stdout": "7\nrestored\n",
       "stderr": ""

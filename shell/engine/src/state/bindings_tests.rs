@@ -596,3 +596,96 @@ fn kept_assignments_under_an_exhausted_budget_only_shrink_local_tickets() {
     drop(function);
     assert_eq!(memory.observation().0, 0);
 }
+
+#[test]
+fn srandom_export_cache_survives_reads_and_tracks_numeric_assignments() {
+    let state = State::default().shared();
+    state.borrow_mut().export("SRANDOM".into(), None).unwrap();
+    let cached = state.borrow().environment()["SRANDOM"].clone();
+    assert!(cached.parse::<u32>().is_ok());
+    state.borrow_mut().export("SRANDOM".into(), None).unwrap();
+    assert_eq!(state.borrow().environment()["SRANDOM"], cached);
+    state
+        .borrow()
+        .read_parameter("SRANDOM")
+        .unwrap_or_else(|_| panic!("native entropy available"));
+    assert_eq!(state.borrow().environment()["SRANDOM"], cached);
+    state
+        .borrow_mut()
+        .assign_parameter("SRANDOM".into(), "5".into())
+        .unwrap();
+    assert_eq!(state.borrow().environment()["SRANDOM"], "5");
+    let frame = PrefixFrame::enter(state.clone());
+    frame.set("SRANDOM".into(), "7".into()).unwrap();
+    frame.commit(None).unwrap();
+    assert_eq!(state.borrow().environment()["SRANDOM"], "7");
+    let mut work = Work::new(65_536, 65_536, 0);
+    let mut child = finish(State::snapshot(&state, &Cancel::new(), &mut work))
+        .unwrap_or_else(|_| panic!("snapshot fits"));
+    assert!(child.srandom_parameter("SRANDOM"));
+    assert_eq!(child.environment()["SRANDOM"], "7");
+    assert_eq!(child.unset_variable("SRANDOM"), Ok(true));
+    assert!(!child.srandom_parameter("SRANDOM"));
+    assert!(state.borrow().srandom_parameter("SRANDOM"));
+    assert_eq!(state.borrow().environment()["SRANDOM"], "7");
+}
+
+#[test]
+fn srandom_pending_prefix_drop_restores_hook_and_refunds() {
+    let memory = crate::exec::StorageBudget::new(65_536);
+    let state = State::with_memory(memory.clone()).shared();
+    let future_state = state.clone();
+    let mut future = Box::pin(async move {
+        let _outer = builtin(&future_state, &[("SRANDOM".into(), "outer".into())]);
+        let inner = builtin(&future_state, &[("SRANDOM".into(), "inner".into())]);
+        assert_eq!(
+            future_state
+                .borrow()
+                .read_parameter("SRANDOM")
+                .unwrap_or_else(|_| panic!("native entropy available")),
+            "inner"
+        );
+        drop(inner);
+        assert!(!future_state.borrow().srandom_parameter("SRANDOM"));
+        assert_eq!(
+            future_state
+                .borrow()
+                .read_parameter("SRANDOM")
+                .unwrap_or_else(|_| panic!("native entropy available")),
+            "outer"
+        );
+        futures::future::pending::<()>().await;
+    });
+    assert!(future.as_mut().now_or_never().is_none());
+    assert!(memory.observation().0 > 0);
+    drop(future);
+    assert_eq!(
+        (
+            state.borrow().srandom_parameter("SRANDOM"),
+            state.borrow().bindings().contains_key("SRANDOM"),
+            memory.observation().0
+        ),
+        (true, false, 0),
+    );
+}
+
+#[test]
+fn srandom_snapshot_cancellation_and_replay_admission_preserve_hook() {
+    let memory = crate::exec::StorageBudget::new(65_536);
+    let state = State::with_memory(memory.clone()).shared();
+    let cancel = Cancel::new();
+    cancel.cancel();
+    let mut work = Work::new(65_536, 65_536, 0);
+    assert!(finish(State::snapshot(&state, &cancel, &mut work)).is_err());
+    let mut work = Work::new(65_536, 0, 0);
+    let result = finish(PrefixFrame::builtin(
+        state.clone(),
+        &[("SRANDOM".into(), "denied".into())],
+        &Cancel::new(),
+        &mut work,
+    ));
+    assert!(matches!(result, Err(Error::Status(2))));
+    assert!(state.borrow().srandom_parameter("SRANDOM"));
+    assert!(!state.borrow().bindings().contains_key("SRANDOM"));
+    assert_eq!(memory.observation().0, 0);
+}

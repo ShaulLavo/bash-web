@@ -20,6 +20,7 @@ pub(crate) mod completion;
 pub(crate) use case::Locale as CaseLocale;
 pub(crate) use case_attributes::{CaseMapping, CaseOptions};
 mod declarations;
+mod srandom;
 use call_stack::CallStack;
 pub(crate) use declarations::DeclarationView;
 mod binding;
@@ -180,6 +181,7 @@ pub struct State {
     last_async: Option<String>,
     /// Unsetting EPOCHREALTIME permanently removes its dynamic-variable hook.
     epoch_realtime: bool,
+    srandom_special: bool,
     /// Unsetting FUNCNAME permanently removes its call-stack projection.
     funcname_special: bool,
     pub(crate) star_separator: StarSeparator,
@@ -234,6 +236,7 @@ impl Default for State {
             monitor: false,
             last_async: None,
             epoch_realtime: true,
+            srandom_special: true,
             funcname_special: true,
             star_separator: StarSeparator::Live,
             ifs_members: None,
@@ -441,6 +444,7 @@ impl State {
             monitor: state.monitor,
             last_async,
             epoch_realtime: state.epoch_realtime,
+            srandom_special: state.srandom_special,
             funcname_special: state.funcname_special,
             star_separator: state.star_separator,
             ifs_members: state.ifs_members,
@@ -477,6 +481,9 @@ impl State {
         self.epoch_realtime = true;
     }
     pub(crate) fn dynamic_parameter(&self, name: &str) -> bool {
+        self.srandom_parameter(name) || self.clock_parameter(name)
+    }
+    fn clock_parameter(&self, name: &str) -> bool {
         self.epoch_realtime
             && !self.epoch_realtime_shadowed()
             && matches!(
@@ -491,7 +498,7 @@ impl State {
     /// fractional digits. Callers admit this before parameter() formats it.
     pub(crate) const DYNAMIC_PARAMETER_BYTES: usize = 32;
     pub(crate) fn parameter(&self, name: &str) -> Cow<'_, str> {
-        if self.dynamic_parameter(name) {
+        if self.clock_parameter(name) {
             use std::{
                 fmt::Write,
                 time::{SystemTime, UNIX_EPOCH},
@@ -1226,8 +1233,14 @@ impl State {
     }
     pub(crate) fn export(&mut self, name: String, value: Option<String>) -> Result<(), i32> {
         let name = self.assignment_name(name)?;
+        let refresh = value.is_some() || !self.exported.contains(&name);
         if let Some(value) = value {
             self.assign_parameter(name.clone(), value)?;
+        }
+        if refresh && self.srandom_parameter(&name) {
+            let value = srandom::sample().map_err(|_| 2)?;
+            self.reserve_local_value(&name, value.capacity())?;
+            self.variables.insert(name.clone(), value.into());
         }
         self.exported.insert(name);
         Ok(())
@@ -1311,6 +1324,10 @@ impl State {
         if name == "FUNCNAME" {
             self.funcname_special = false;
         }
+        let was_srandom = self.srandom_parameter(name);
+        if was_srandom {
+            self.srandom_special = false;
+        }
         let was_dynamic =
             name == "EPOCHREALTIME" && self.epoch_realtime && !self.epoch_realtime_shadowed();
         if was_dynamic {
@@ -1363,7 +1380,7 @@ impl State {
         self.reserve_local_value(name, 0).map_err(|_| 1)?;
         self.exported.remove(name);
         self.case_attributes.remove(name);
-        let removed = self.variables.remove(name).is_some() || was_dynamic;
+        let removed = self.variables.remove(name).is_some() || was_dynamic || was_srandom;
         if name == "IFS" {
             self.refresh_star_separator();
         }
@@ -1764,6 +1781,7 @@ enum PrefixBindings {
     Builtin {
         saved: BTreeMap<String, Option<Binding>>,
         restore_epoch_realtime: bool,
+        restore_srandom: bool,
     },
 }
 
@@ -1954,6 +1972,7 @@ impl PrefixFrame {
             bindings: PrefixBindings::Builtin {
                 saved: BTreeMap::new(),
                 restore_epoch_realtime: false,
+                restore_srandom: false,
             },
             star_separator: state.borrow().star_separator,
             ifs_members: state.borrow().ifs_members,
@@ -1964,6 +1983,7 @@ impl PrefixFrame {
         let PrefixBindings::Builtin {
             saved,
             restore_epoch_realtime,
+            restore_srandom,
         } = &mut frame.bindings
         else {
             unreachable!()
@@ -2014,6 +2034,7 @@ impl PrefixFrame {
                 binding.set_scalar(value.clone());
                 let previous = state_ref.variables.insert(target.clone(), binding);
                 *restore_epoch_realtime |= state_ref.suspend_epoch_realtime(&target);
+                *restore_srandom |= state_ref.suspend_srandom(&target);
                 saved.entry(target).or_insert(previous);
             }
         }
@@ -2196,9 +2217,13 @@ impl Drop for PrefixFrame {
             PrefixBindings::Builtin {
                 saved,
                 restore_epoch_realtime,
+                restore_srandom,
             } => {
                 if *restore_epoch_realtime {
                     state.restore_epoch_realtime();
+                }
+                if *restore_srandom {
+                    state.srandom_special = true;
                 }
                 std::mem::take(saved)
             }

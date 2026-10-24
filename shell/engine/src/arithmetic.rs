@@ -540,7 +540,7 @@ async fn read(
         let s = state.borrow();
         if s.dynamic_parameter(name) {
             work.admit_storage(State::DYNAMIC_PARAMETER_BYTES)?;
-            s.parameter(name).into_owned()
+            s.read_parameter(name)?.into_owned()
         } else {
             let value = s.scalar_parameter(name).unwrap_or("");
             if value.len() > max {

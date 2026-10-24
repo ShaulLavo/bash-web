@@ -1161,7 +1161,7 @@ impl Expansion<'_> {
             } else if self.pattern_snapshots && formatted {
                 self.work.admit_storage(20)?;
             }
-            let value = state.parameter(name);
+            let value = state.read_parameter(name)?;
             if self.pattern_snapshots && !formatted {
                 self.work.admit_storage(value.len())?;
             }
@@ -1450,7 +1450,7 @@ impl Expansion<'_> {
                 self.work.admit_storage(State::DYNAMIC_PARAMETER_BYTES)?;
             }
             let value = bounded(
-                s.parameter(name),
+                s.read_parameter(name)?,
                 self.raw_remaining.min(self.work.remaining),
             )?;
             let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
@@ -2103,7 +2103,7 @@ fn parameter_snapshot(
 ) -> Result<String, Error> {
     if state.dynamic_parameter(name) {
         work.admit_storage(State::DYNAMIC_PARAMETER_BYTES)?;
-        return bounded(state.parameter(name), max);
+        return bounded(state.read_parameter(name)?, max);
     }
     let value = state.scalar_parameter(name).unwrap_or("");
     if admitted {

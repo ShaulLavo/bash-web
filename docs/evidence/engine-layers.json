@@ -2,7 +2,7 @@
   "schema": 1,
   "identity": {
     "kind": "lexical-source-scan",
-    "engineSourceSha256": "642535a2f7d353c6a3138c537624f2e72b22e90a3bb2f02a4eddb6072fa6b27c",
+    "engineSourceSha256": "e06eed12916b0ece150c69e829daee007a50e1ac15dda4aa475d983383adfcc7",
     "binaryBuild": null
   },
   "contract": {
@@ -334,6 +334,7 @@
         "shell/engine/src/state/directory_stack.rs",
         "shell/engine/src/state/getopts_tests.rs",
         "shell/engine/src/state/source_tests.rs",
+        "shell/engine/src/state/srandom.rs",
         "shell/engine/src/state/traps.rs"
       ]
     },
@@ -422,7 +423,7 @@
       "scope": "production",
       "location": {
         "path": "shell/engine/src/builtins.rs",
-        "line": 878,
+        "line": 891,
         "column": 25
       }
     },
@@ -1082,7 +1083,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/state.rs",
-        "line": 1125,
+        "line": 1132,
         "column": 63
       }
     },
@@ -1092,7 +1093,7 @@
       "scope": "testOnly",
       "location": {
         "path": "shell/engine/src/state.rs",
-        "line": 2304,
+        "line": 2329,
         "column": 9
       }
     }

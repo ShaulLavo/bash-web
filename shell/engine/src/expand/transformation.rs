@@ -91,7 +91,7 @@ impl Expansion<'_> {
         } else {
             self.work.admit_storage(s.parameter(name).len())?;
         }
-        subject.value = Some(bounded(s.parameter(name), max)?);
+        subject.value = Some(bounded(s.read_parameter(name)?, max)?);
         Ok(subject)
     }
     async fn transform(
