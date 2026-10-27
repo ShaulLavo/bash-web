@@ -1,0 +1,176 @@
+--- a/configure
++++ b/configure
+@@ -29141,7 +29141,7 @@
+ 	;;
+ (*)
+ 	case "$cf_cv_system_name" in
+-	(*mingw32*|*mingw64*|*-msvc*)
++	(*mingw32*|*mingw64*|*-msvc*|*wasi*)
+ 		;;
+ 	(*)
+ 		{ { echo "$as_me:29147: error: No termio/termios/sgtty found" >&5
+--- a/include/MKterm.h.awk.in
++++ b/include/MKterm.h.awk.in
+@@ -152,6 +152,13 @@
+ 	print  "#include <sys/ioctl.h>"
+ 	print  "#define TTY struct sgttyb"
+ 	print  ""
++	print  "#elif defined(__wasi__)"
++	print  ""
++	print  "/* WASI has no terminal-mode interface: mode calls fail with ENOTTY. */"
++	print  "#include <errno.h>"
++	print  "struct _nc_wasi_tty { int unused; };"
++	print  "#define TTY struct _nc_wasi_tty"
++	print  ""
+ 	print  "#else"
+ 	print  ""
+ 	print  "#error no termio/termios/sgtty found"
+@@ -168,6 +175,9 @@
+ 	print  "#elif @HAVE_SGTTY_H@	/* HAVE_SGTTY_H */"
+ 	print  "#define GET_TTY(fd, buf) gtty(fd, buf)"
+ 	print  "#define SET_TTY(fd, buf) stty(fd, buf)"
++	print  "#elif defined(__wasi__)"
++	print  "#define GET_TTY(fd, buf) ((void) (fd), (void) (buf), errno = ENOTTY, -1)"
++	print  "#define SET_TTY(fd, buf) ((void) (fd), (void) (buf), errno = ENOTTY, -1)"
+ 	print  "#endif"
+ 	print  ""
+ 	print  "#endif /* NCURSES_INTERNALS */"
+--- a/ncurses/curses.priv.h
++++ b/ncurses/curses.priv.h
+@@ -2596,6 +2596,8 @@
+ extern NCURSES_EXPORT(int)    _nc_console_checkmintty(int fd, LPHANDLE pMinTTY);
+ #endif
+ 
++#elif defined(__wasi__)
++#define USE_WINCONMODE 0
+ #else
+ #error unsupported driver configuration
+ #endif /* USE_WIN32CON_DRIVER */
+--- a/ncurses/tinfo/lib_baudrate.c
++++ b/ncurses/tinfo/lib_baudrate.c
+@@ -99,7 +99,7 @@
+     int actual_speed;		/* the actual speed */
+ };
+ 
+-#if !defined(USE_WIN32CON_DRIVER)
++#if !defined(USE_WIN32CON_DRIVER) && !defined(__wasi__)
+ #define DATA(number) { B##number, number }
+ 
+ static struct speed const speeds[] =
+@@ -198,6 +198,10 @@
+     /* On Windows this is a noop */
+     (void) OSpeed;
+     return (OK);
++#elif defined(__wasi__)
++    /* WASI has no line speed. */
++    (void) OSpeed;
++    return (ERR);
+ #else
+ #if !USE_REENTRANT
+     static int last_OSpeed;
+@@ -244,7 +248,7 @@
+ _nc_ospeed(int BaudRate)
+ {
+     int result = 1;
+-#if defined(USE_WIN32CON_DRIVER)
++#if defined(USE_WIN32CON_DRIVER) || defined(__wasi__)
+     (void) BaudRate;
+ #else
+     if (BaudRate >= 0) {
+@@ -271,6 +275,9 @@
+ #if defined(USE_WIN32CON_DRIVER)
+     (void) SP_PARM;
+     result = OK;
++#elif defined(__wasi__)
++    (void) SP_PARM;
++    result = ERR;
+ #else
+     /*
+      * In debugging, allow the environment symbol to override when we're
+--- a/ncurses/tinfo/lib_kernel.c
++++ b/ncurses/tinfo/lib_kernel.c
+@@ -94,7 +94,7 @@
+ 	result = termp->Ottyb.c_cc[VERASE];
+ 	if (result == _nc_vdisable())
+ 	    result = ERR;
+-#elif defined(USE_WIN32CON_DRIVER)
++#elif defined(USE_WIN32CON_DRIVER) || defined(__wasi__)
+ 	result = ERR;
+ #else
+ 	result = termp->Ottyb.sg_erase;
+@@ -131,7 +131,7 @@
+ 	result = termp->Ottyb.c_cc[VKILL];
+ 	if (result == _nc_vdisable())
+ 	    result = ERR;
+-#elif defined(USE_WIN32CON_DRIVER)
++#elif defined(USE_WIN32CON_DRIVER) || defined(__wasi__)
+ 	result = ERR;
+ #else
+ 	result = termp->Ottyb.sg_kill;
+@@ -153,6 +153,8 @@
+ {
+ #if defined(TERMIOS)
+     tcflush(fd, TCIFLUSH);
++#elif defined(__wasi__)
++    (void) fd;
+ #else /* !TERMIOS */
+     errno = 0;
+     do {
+--- a/ncurses/tinfo/lib_raw.c
++++ b/ncurses/tinfo/lib_raw.c
+@@ -98,6 +98,8 @@
+ 	buf.c_cc[VTIME] = 0;
+ #elif defined(USE_WIN32CON_DRIVER)
+ 	buf.dwFlagIn &= (unsigned long) ~CONMODE_NORAW;
++#elif defined(__wasi__)
++	/* No mode to change: _nc_set_tty_mode reports ENOTTY. */
+ #else
+ 	buf.sg_flags |= RAW;
+ #endif
+@@ -155,6 +157,8 @@
+ #elif defined(USE_WIN32CON_DRIVER)
+ 	buf.dwFlagIn |= CONMODE_NORAW;
+ 	buf.dwFlagIn &= (unsigned long) ~CONMODE_NOCBREAK;
++#elif defined(__wasi__)
++	/* No mode to change: _nc_set_tty_mode reports ENOTTY. */
+ #else
+ 	buf.sg_flags |= CBREAK;
+ #endif
+@@ -232,6 +236,8 @@
+ 	buf.c_iflag |= COOKED_INPUT;
+ #elif defined(USE_WIN32CON_DRIVER)
+ 	buf.dwFlagIn |= CONMODE_NORAW;
++#elif defined(__wasi__)
++	/* No mode to change: _nc_set_tty_mode reports ENOTTY. */
+ #else
+ 	buf.sg_flags &= ~(RAW | CBREAK);
+ #endif
+@@ -286,6 +292,8 @@
+ 	buf.c_iflag |= ICRNL;
+ #elif defined(USE_WIN32CON_DRIVER)
+ 	buf.dwFlagIn |= (CONMODE_NOCBREAK | CONMODE_NORAW);
++#elif defined(__wasi__)
++	/* No mode to change: _nc_set_tty_mode reports ENOTTY. */
+ #else
+ 	buf.sg_flags &= ~CBREAK;
+ #endif
+--- a/ncurses/tinfo/lib_ttyflags.c
++++ b/ncurses/tinfo/lib_ttyflags.c
+@@ -156,7 +156,7 @@
+ #ifdef TERMIOS
+ 	    if (termp->Ottyb.c_oflag & OFLAGS_TABS)
+ 		tab = back_tab = NULL;
+-#elif USE_NAMED_PIPES
++#elif USE_NAMED_PIPES || defined(__wasi__)
+ 	    /* noop */
+ #else
+ 	    if (termp->Ottyb.sg_flags & XTABS)
+@@ -195,7 +195,7 @@
+ 	if (_nc_get_tty_mode(&termp->Nttyb) == OK) {
+ #ifdef TERMIOS
+ 	    termp->Nttyb.c_oflag &= (unsigned) (~OFLAGS_TABS);
+-#elif USE_NAMED_PIPES
++#elif USE_NAMED_PIPES || defined(__wasi__)
+ 	    /* noop */
+ #else
+ 	    termp->Nttyb.sg_flags &= (unsigned) (~XTABS);

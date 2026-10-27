@@ -1,0 +1,411 @@
+--- a/edit.c
++++ b/edit.c
+@@ -268,6 +268,9 @@
+ 
+ 	if (pipefd == NULL)
+ 		return;
++#if !HAVE_POPEN
++	/* Without popen() no pipe is ever opened. */
++#else
+ #if OS2
+ 	/*
+ 	 * The pclose function of OS/2 emx sometimes fails.
+@@ -334,6 +337,7 @@
+ 		parg.p_int = status;
+ 		error(LM(Input_preprocessor_exited_with_status_X), &parg);
+ 	}
++#endif /* HAVE_POPEN */
+ }
+ 
+ /*
+--- a/less.h
++++ b/less.h
+@@ -575,8 +575,12 @@
+ #if _OSK_MWC32
+ #define LSIGNAL(sig,func)       os9_signal(sig,func)
+ #else
++#if LESS_WASI
++#define LSIGNAL(sig,func)       less_wasi_signal(sig,func)
++#else
+ #define LSIGNAL(sig,func)       signal(sig,func)
+ #endif
++#endif
+ 
+ #if HAVE_SIGPROCMASK
+ #if HAVE_SIGSET_T
+@@ -596,7 +600,15 @@
+ #define S_SWINTERRUPT   (1<<1)
+ #define S_STOP          (1<<2)
+ #define S_WINCH         (1<<3)
++#if LESS_WASI
++/*
++ * WASI delivers signals only when less asks for them (see os.c).
++ * The loops that poll ABORT_SIGS() are also where pending signals are taken.
++ */
++#define ABORT_SIGS()    (less_wasi_checkpoint(), (sigs & (S_INTERRUPT|S_SWINTERRUPT|S_STOP)))
++#else
+ #define ABORT_SIGS()    (sigs & (S_INTERRUPT|S_SWINTERRUPT|S_STOP))
++#endif
+ 
+ #ifdef EXIT_SUCCESS
+ #define QUIT_OK         EXIT_SUCCESS
+@@ -688,6 +700,18 @@
+ #include "xbuf.h"
+ #include "funcs.h"
+ 
++#if LESS_WASI
++#if !SECURE
++#error "LESS_WASI requires SECURE_COMPILE: WASI has no child processes or job control"
++#endif
++/* WASI signal delivery, in os.c */
++struct pollfd;
++void (*less_wasi_signal(int sig, void (*func)(int)))(int);
++void less_wasi_dispatch(void);
++void less_wasi_checkpoint(void);
++int less_wasi_poll(struct pollfd *fds, int nfds, int timeout);
++#endif
++
+ /* Functions not included in funcs.h */
+ void postoa(POSITION, char*, int);
+ void linenumtoa(LINENUM, char*, int);
+--- a/os.c
++++ b/os.c
+@@ -22,7 +22,9 @@
+ 
+ #include "less.h"
+ #include <signal.h>
++#if !LESS_WASI
+ #include <setjmp.h>
++#endif
+ #if MSDOS_COMPILER==WIN32C
+ #include <windows.h>
+ #endif
+@@ -54,6 +56,21 @@
+ static lbool any_data = FALSE;
+ #endif
+ 
++#if LESS_WASI
++/*
++ * WASI has no asynchronous signals and no setjmp/longjmp.
++ * Waffle holds a handled signal pending until less takes it with
++ * runtime_proc.signal(0, 0), and a pending signal makes poll() fail with EINTR.
++ * less_wasi_dispatch() takes pending signals and calls their handlers,
++ * at the points where iread() and iopen() would block and at ABORT_SIGS().
++ * Where upstream's intio() would LONG_JUMP to read_label or open_label,
++ * it sets read_jumped or open_jumped instead; iread() and iopen() run the
++ * same landing code when control returns to them.  Every handler calls
++ * intio() as its last statement, so returning from intio() skips nothing.
++ */
++static lbool read_jumped;
++static lbool open_jumped;
++#else
+ /*
+  * BSD setjmp() saves (and longjmp() restores) the signal mask.
+  * This costs a system call or two per setjmp(), so if possible we clear the
+@@ -76,6 +93,7 @@
+ #define JUMP_BUF               jmp_buf
+ #endif
+ #endif
++#endif /* LESS_WASI */
+ 
+ static lbool reading;
+ static lbool opening;
+@@ -87,8 +105,10 @@
+ /* Max milliseconds expected to "normally" read and display a screen of text. */
+ static int screenfill_ms = 3000;
+ 
++#if !LESS_WASI
+ static JUMP_BUF read_label;
+ static JUMP_BUF open_label;
++#endif
+ 
+ extern int sigs;
+ extern lbool ignore_eoi;
+@@ -150,7 +170,13 @@
+ 		 */
+ 		return (0);
+ 	}
++#if LESS_WASI
++	less_wasi_poll(poller, 2, timeout);
++	if (read_jumped)
++		return (READ_INTR); /* iread() lands */
++#else
+ 	poll(poller, 2, timeout);
++#endif
+ #if LESSTEST
+ 	if (!is_lesstest()) /* Check for ^X only on a real tty. */
+ #endif /*LESSTEST*/
+@@ -196,7 +222,11 @@
+ 	{
+ 		/* {{ assert LESS_IREAD_TTY }} */
+ 		struct pollfd poller[1] = { { tty, POLLIN, 0 } };
++#if LESS_WASI
++		less_wasi_poll(poller, 1, 0);
++#else
+ 		poll(poller, 1, 0);
++#endif
+ 		return ((poller[0].revents & POLLIN) != 0);
+ 	}
+ #else
+@@ -224,9 +254,39 @@
+  * A call to intio() from a signal handler will interrupt
+  * any pending iread().
+  */
++#if LESS_WASI
++/*
++ * Wait until fd is readable, where upstream blocks in read().
++ * A handled signal ends the wait as it would interrupt read().
++ * Its handler has run when less_wasi_poll() fails with EINTR.
++ * If the handler did not jump, wait again, as a restarted read() would.
++ */
++static void wasi_wait_readable(int fd)
++{
++	struct pollfd poller[1] = { { fd, POLLIN, 0 } };
++	while (!read_jumped && less_wasi_poll(poller, 1, -1) < 0 && errno == EINTR)
++		continue;
++}
++
++/*
++ * After a wait, take upstream's jump to read_label if intio() asked for it.
++ * The iread() that set read_label lands; a nested iread() returns READ_INTR
++ * to its caller, which returns to the iread() that lands.
++ */
++#define WASI_READ_JUMP() \
++	if (read_jumped) { \
++		if (!landing) return (READ_INTR); \
++		read_jumped = FALSE; \
++		goto jumped; \
++	}
++#endif
++
+ public ssize_t iread(int fd, unsigned char *buf, size_t len)
+ {
+ 	ssize_t n;
++#if LESS_WASI
++	lbool landing;
++#endif
+ 
+ start:
+ #if MSDOS_COMPILER==WIN32C
+@@ -245,8 +305,15 @@
+ 	}
+ #endif
+ #endif
++#if LESS_WASI
++	landing = !reading; /* This iread() owns read_label. */
++	if (FALSE)
++	{
++	jumped:
++#else
+ 	if (!reading && SET_JUMP(read_label))
+ 	{
++#endif
+ 		/*
+ 		 * We jumped here from intio.
+ 		 */
+@@ -301,6 +368,9 @@
+ 	if (is_tty && fd != tty && use_poll && !(quit_if_one_screen && one_screen))
+ 	{
+ 		int ret = check_poll(fd, tty);
++#if LESS_WASI
++		WASI_READ_JUMP()
++#endif
+ 		if (ret != 0)
+ 		{
+ 			if (ret == READ_INTR)
+@@ -331,6 +401,10 @@
+ 	}
+ #endif
+ #endif
++#if LESS_WASI
++	wasi_wait_readable(fd);
++	WASI_READ_JUMP()
++#endif
+ 	n = read(fd, buf, len);
+ 	reading = FALSE;
+ 
+@@ -367,8 +441,19 @@
+ public int iopen(constant char *filename, int flags)
+ {
+ 	int r;
++#if LESS_WASI
++	for (;;)
++	{
++		/* Take a signal that arrives during open(), as upstream can. */
++		opening = TRUE;
++		less_wasi_dispatch();
++		if (!open_jumped)
++			break;
++		open_jumped = FALSE;
++#else
+ 	while (!opening && SET_JUMP(open_label))
+ 	{
++#endif
+ 		opening = FALSE;
+ 		if (sigs & (S_INTERRUPT|S_SWINTERRUPT))
+ 		{
+@@ -395,11 +480,20 @@
+ {
+ 	if (opening)
+ 	{
++#if LESS_WASI
++		open_jumped = TRUE;
++		return;
++#else
+ 		LONG_JUMP(open_label, 1);
++#endif
+ 	}
+ 	if (reading)
+ 	{
++#if LESS_WASI
++		read_jumped = TRUE;
++#else
+ 		LONG_JUMP(read_label, 1);
++#endif
+ 	}
+ }
+ 
+@@ -615,3 +709,97 @@
+ #endif
+ #endif
+ }
++
++#if LESS_WASI
++/*
++ * Signal registration and delivery through Waffle's runtime_proc.signal:
++ *   signal(sig, 0|1|2) sets the default, ignore or handle disposition;
++ *   signal(0, 0) takes one pending handled signal, or returns 0.
++ * Fatal outcomes (SIGKILL, a default-fatal signal) end the process in the
++ * host before signal(0, 0) returns, so no handler can swallow them.
++ */
++__attribute__((import_module("runtime_proc"), import_name("signal")))
++int less_wasi_runtime_signal(int sig, int mode);
++
++#define WASI_NSIG 65
++
++static void (*wasi_handlers[WASI_NSIG])(int);
++static lbool wasi_dispatching;
++extern lbool quitting;
++
++static void wasi_fatal(constant char *what, int value)
++{
++	char num[INT_STRLEN_BOUND(int)+2];
++	inttoa(value, num, 10);
++	write(2, "less: ", 6);
++	write(2, what, strlen(what));
++	write(2, num, strlen(num));
++	write(2, "\n", 1);
++	if (quitting)
++		exit(QUIT_ERROR);
++	quit(QUIT_ERROR);
++}
++
++public void (*less_wasi_signal(int sig, void (*func)(int)))(int)
++{
++	void (*old)(int);
++	int r;
++
++	if (sig <= 0 || sig >= WASI_NSIG)
++		wasi_fatal("cannot set handler for signal ", sig);
++	old = wasi_handlers[sig];
++	wasi_handlers[sig] = func;
++	r = less_wasi_runtime_signal(sig, func == SIG_DFL ? 0 : func == SIG_IGN ? 1 : 2);
++	if (r < 0)
++		wasi_fatal("cannot set handler for signal ", sig);
++	return (old);
++}
++
++/*
++ * Take every pending handled signal and run its handler.
++ * Handlers run one at a time: while one runs, other signals stay pending,
++ * as if each handler blocked all signals.
++ */
++public void less_wasi_dispatch(void)
++{
++	int sig;
++
++	if (wasi_dispatching)
++		return;
++	wasi_dispatching = TRUE;
++	while ((sig = less_wasi_runtime_signal(0, 0)) != 0)
++	{
++		/* Waffle queues only signals whose disposition is handle. */
++		if (sig < 0 || sig >= WASI_NSIG ||
++		    wasi_handlers[sig] == SIG_DFL || wasi_handlers[sig] == SIG_IGN)
++			wasi_fatal("unexpected signal ", sig);
++		(*wasi_handlers[sig])(sig);
++	}
++	wasi_dispatching = FALSE;
++}
++
++/*
++ * ABORT_SIGS() sits in every loop that may run long without reading.
++ * Take pending signals there, but not on every call.
++ */
++public void less_wasi_checkpoint(void)
++{
++	static unsigned int calls;
++	if ((++calls & 0xff) == 0)
++		less_wasi_dispatch();
++}
++
++/*
++ * poll() that runs pending handlers when a handled signal interrupts it.
++ */
++public int less_wasi_poll(struct pollfd *fds, int nfds, int timeout)
++{
++	int r = poll(fds, (nfds_t) nfds, timeout);
++	if (r < 0 && errno == EINTR)
++	{
++		less_wasi_dispatch();
++		errno = EINTR;
++	}
++	return (r);
++}
++#endif /* LESS_WASI */
+--- a/screen.c
++++ b/screen.c
+@@ -63,10 +63,12 @@
+ #if HAVE_SGSTAT_H
+ #include <sgstat.h>
+ #else
++#if !LESS_WASI /* WASI has no terminal-mode header; raw_mode() uses its no-tty branch. */
+ #include <sgtty.h>
+ #endif
+ #endif
+ #endif
++#endif
+ 
+ #if HAVE_TERMINFO && !USE_TERMCAP
+ #define USE_TERMINFO 1
+--- a/search.c
++++ b/search.c
+@@ -1980,6 +1980,7 @@
+ 	cmd = ecalloc(strlen(handler) + strlen(uri_q) + 2, sizeof(char));
+ 	sprintf(cmd, "%s %s", handler, uri_q);
+ 	free(uri_q);
++#if HAVE_SYSTEM
+ 	{
+ 		constant char *exec_cmd = cmd;
+ 		constant char *done_msg = LM(link_done);
+@@ -1994,6 +1995,9 @@
+ 		 * OSC8 link, so restore it. */
+ 		osc8_linepos = save_osc8_linepos;
+ 	}
++#else
++	error(LM(Command_not_available), NULL_PARG);
++#endif
+ 	free(cmd);
+ }
+ 
+--- a/signal.c
++++ b/signal.c
+@@ -244,7 +244,7 @@
+ 		return;
+ 	sigs = 0;
+ 
+-#ifdef SIGTSTP
++#if defined(SIGTSTP) && !LESS_WASI
+ 	if (tsignals & S_STOP)
+ 	{
+ 		/*
