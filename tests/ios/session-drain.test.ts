@@ -14,7 +14,7 @@ import {
   sessionDrainList,
   sessionDrainPreparationMs,
 } from "./session-drain";
-import { ControlledDrainHost } from "./session-drain-controls";
+import { ControlledDrainHost, type DrainOperation } from "./session-drain-controls";
 import {
   originalSessionDrainCases,
   portSessionDrainAssertions,
@@ -72,6 +72,22 @@ function drive(id: string, host = new ControlledDrainHost()) {
   const entry = cases.find((item) => item.id === id);
   assert.ok(entry?.drive, `Missing ${id} callback`);
   return entry.drive(host);
+}
+
+function parityOperation(operation: DrainOperation, completedDrainTask: boolean): DrainOperation {
+  if (operation.kind === "sleep") return operation;
+  if (!completedDrainTask) return { kind: operation.kind, source: tokens(operation.source) };
+  assert.equal(operation.kind, "task");
+  const wrapped = /^await new Promise\(\(resolve\) => \{([\s\S]*)\}\);$/u.exec(operation.source);
+  assert.ok(wrapped?.[1], "D06 uses one awaited completion task");
+  const source = wrapped[1];
+  assert.equal(source.match(/resolve\(\);/gu)?.length, 1);
+  const completion = /Reflect\.set\(window, "setTimeout", timeout\);\s*resolve\(\);/u;
+  assert.match(source, completion, "D06 completes only after restoring the original timer");
+  return {
+    kind: "script",
+    source: tokens(source.replace(completion, 'Reflect.set(window, "setTimeout", timeout);')),
+  };
 }
 
 function pageControl(session: unknown, bashWeb?: unknown, bundle = pageBundle) {
@@ -156,11 +172,7 @@ describe("original session-drain inventory and expressions", () => {
       );
       const body = host.operations
         .slice(2)
-        .map((operation) =>
-          operation.kind === "sleep"
-            ? operation
-            : { kind: operation.kind, source: tokens(operation.source) },
-        );
+        .map((operation, index) => parityOperation(operation, item.id === "D06" && index === 0));
       assert.deepEqual(body, original[index]?.operations, `${item.id} expression parity`);
       assert.ok(JSON.stringify(result).length < 1024, `${item.id} keeps arrays out of reports`);
     }
@@ -215,6 +227,12 @@ describe("host assertion regressions on controlled actual values", () => {
     const host = new ControlledDrainHost();
     host.maximumDelivery = 32769;
     await assert.rejects(drive("D05", host));
+  });
+  test("D06 completes instrumentation before another driver script timer", async () => {
+    const host = new ControlledDrainHost();
+    host.driverScriptTimer = true;
+    host.deferredWrite = true;
+    await drive("D06", host);
   });
   test("D06 rejects an observer-visible retry timer rather than filtering it", async () => {
     const host = new ControlledDrainHost();

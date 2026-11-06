@@ -96,7 +96,8 @@ async function burst(host: HostCase): Promise<void> {
 }
 
 async function completedDrain(host: HostCase): Promise<void> {
-  await host.script(`const waits = [];
+  await host.task(`await new Promise((resolve) => {
+    const waits = [];
     const delays = [];
     Reflect.set(window, "drainWaits", waits);
     Reflect.set(window, "drainDelays", delays);
@@ -110,9 +111,11 @@ async function completedDrain(host: HostCase): Promise<void> {
       const result = wait(array, index, value);
       waits.push(result.async);
       Reflect.set(window, "setTimeout", timeout);
+      resolve();
       return result;
     });
-    window.sessionDrain.action("write", [42]);`);
+    window.sessionDrain.action("write", [42]);
+  });`);
   await expect.poll(() => host.script("return window.sessionDrain.output;")).toEqual([42]);
   expect(await host.script('return Reflect.get(window, "drainWaits");')).toEqual([true]);
   expect(await host.script('return Reflect.get(window, "drainDelays");')).toEqual([8]);

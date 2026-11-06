@@ -15,6 +15,8 @@ export class ControlledDrainHost implements HostCase {
   wrongTerminalBytes = false;
   extraObserverDelay = false;
   extraObserverWait = false;
+  driverScriptTimer = false;
+  deferredWrite = false;
   burstTurns = 1;
   maximumDelivery = 1000;
   setupRemaining = 60_000;
@@ -88,11 +90,22 @@ export class ControlledDrainHost implements HostCase {
   }
   async script(source: string): Promise<unknown> {
     this.operations.push({ kind: "script", source });
-    return structuredClone(runInContext(`(() => {${source}\n})()`, this.context));
+    const result = structuredClone(runInContext(`(() => {${source}\n})()`, this.context));
+    this.scheduleDriverTimer();
+    return result;
   }
   async task(source: string): Promise<void> {
     this.operations.push({ kind: "task", source });
+    if (this.driverScriptTimer) {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+        this.scheduleDriverTimer();
+      });
+    }
     await runInContext(`(async () => {${source}\n})()`, this.context);
+  }
+  private scheduleDriverTimer(): void {
+    if (this.driverScriptTimer) runInContext("window.setTimeout(() => {}, 3000);", this.context);
   }
   private load(script: unknown): void {
     this.moduleLoads++;
@@ -135,7 +148,12 @@ export class ControlledDrainHost implements HostCase {
       this.terminal(kind, bytes);
       return;
     }
-    if (kind === "write") this.write(bytes);
+    if (kind !== "write") return;
+    if (this.deferredWrite) {
+      setTimeout(() => this.write(bytes), 0);
+      return;
+    }
+    this.write(bytes);
   }
   private consume(): void {
     if (this.locked) return;
