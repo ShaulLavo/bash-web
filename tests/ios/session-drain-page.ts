@@ -100,7 +100,15 @@ export function sessionDrainPageError(event: Pick<ErrorEvent, "message">): void 
   console.error(event.message);
 }
 
+function sessionDrainPageRejection(event: PromiseRejectionEvent): void {
+  const reason: unknown = event.reason;
+  const message =
+    record(reason) && typeof reason.message === "string" ? reason.message : String(reason);
+  sessionDrainPageError({ message });
+}
+
 if (isHostedPage()) {
   window.addEventListener("error", sessionDrainPageError);
+  window.addEventListener("unhandledrejection", sessionDrainPageRejection);
   startPage(sessionDrainPage);
 }

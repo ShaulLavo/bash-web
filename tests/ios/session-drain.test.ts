@@ -26,6 +26,7 @@ const cases = sessionDrainCases();
 const pass: HostVerdict = { status: "pass", result: { assertions: "pass" } };
 const fail: HostVerdict = { status: "fail", error: "original body failure" };
 let pageBundle = "";
+let observedPageBundle = "";
 
 beforeAll(async () => {
   const result = await build({
@@ -37,6 +38,34 @@ beforeAll(async () => {
     write: false,
   });
   pageBundle = result.outputFiles[0].text;
+  const observed = await build({
+    stdin: {
+      contents: 'export * from "./tests/ios/session-drain-page";',
+      resolveDir: process.cwd(),
+      sourcefile: "drain-observer-control.ts",
+    },
+    bundle: true,
+    platform: "browser",
+    format: "iife",
+    globalName: "DrainPageControls",
+    write: false,
+    plugins: [
+      {
+        name: "observer-bootstrap-boundary",
+        setup(builder) {
+          builder.onResolve({ filter: /^waffle\/testing\/page-runner\/page$/ }, () => ({
+            path: "page-entry",
+            namespace: "observer-control",
+          }));
+          builder.onLoad({ filter: /.*/, namespace: "observer-control" }, () => ({
+            contents: "export const isHostedPage = () => true; export function startPage() {}",
+            loader: "js",
+          }));
+        },
+      },
+    ],
+  });
+  observedPageBundle = observed.outputFiles[0].text;
 });
 
 function drive(id: string, host = new ControlledDrainHost()) {
@@ -45,7 +74,7 @@ function drive(id: string, host = new ControlledDrainHost()) {
   return entry.drive(host);
 }
 
-function pageControl(session: unknown, bashWeb?: unknown) {
+function pageControl(session: unknown, bashWeb?: unknown, bundle = pageBundle) {
   const logs: unknown[][] = [];
   const listeners = new Map<string, (event: unknown) => void>();
   const context = createContext({
@@ -57,7 +86,7 @@ function pageControl(session: unknown, bashWeb?: unknown) {
     },
     console: { error: (...args: unknown[]) => logs.push(args) },
   });
-  runInContext(pageBundle, context);
+  runInContext(bundle, context);
   async function teardown(verdict: HostVerdict = pass): Promise<unknown> {
     context.verdict = verdict;
     return await runInContext(
@@ -277,6 +306,19 @@ describe("adapter setup and hook obligations", () => {
     assert.ok(record(result));
     assert.deepEqual(structuredClone(result.pageErrors), ["controlled pageerror"]);
     assert.deepEqual(page.logs[0], ["controlled pageerror"]);
+    assertAttachment(result);
+  });
+
+  test("unhandled rejection retains original pageerror logging and hook diagnostics", async () => {
+    const page = pageControl({ dispose: async () => {} }, undefined, observedPageBundle);
+    const rejection = page.listeners.get("unhandledrejection");
+    assert.equal(typeof rejection, "function");
+    if (!rejection) throw new Error("Missing unhandled rejection observer");
+    rejection({ reason: new Error("controlled unhandled rejection") });
+    const result = await page.teardown();
+    assert.ok(record(result));
+    assert.deepEqual(structuredClone(result.pageErrors), ["controlled unhandled rejection"]);
+    assert.deepEqual(page.logs[0], ["controlled unhandled rejection"]);
     assertAttachment(result);
   });
 
