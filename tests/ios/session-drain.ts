@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { build } from "esbuild";
+import { build, stop } from "esbuild";
 import type {
   Budgets,
   HostCase,
@@ -261,13 +261,21 @@ export async function sessionDrainAssets(context: PreparationContext) {
     sessionDrainPreparationMs,
   );
   const signal = AbortSignal.any([context.signal, preparation.signal]);
+  let stopping: Promise<void> | undefined;
+  const stopCompiler = () => {
+    stopping = stop();
+    void stopping.catch(() => {});
+  };
+  signal.addEventListener("abort", stopCompiler, { once: true });
   try {
     // Keep the actual compiler consumer joined after an enclosing host wait expires.
     const assets = await compileSessionDrainAssets(signal);
     if (performance.now() >= until) throw new Error("Session drain beforeAll timed out");
     return assets;
   } finally {
+    signal.removeEventListener("abort", stopCompiler);
     clearTimeout(timer);
+    await stopping;
   }
 }
 

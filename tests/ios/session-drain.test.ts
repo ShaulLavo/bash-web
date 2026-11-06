@@ -397,6 +397,15 @@ test("the result policy rejects phase, status and case identity mismatches", () 
   assert.throws(() => checkSessionDrainResult("D02", passingResult()));
 });
 
+test("preparation cancellation settles without starting fixture compilation", async () => {
+  const controller = new AbortController();
+  controller.abort(new Error("controlled preparation cancellation"));
+  await assert.rejects(
+    sessionDrainAssets({ scratch: "/unused", signal: controller.signal }),
+    /controlled preparation cancellation/,
+  );
+});
+
 test("public-entry asset compilation uses the original fixture and bundled page", async () => {
   const assets = await sessionDrainAssets({
     scratch: "/unused-no-files-are-written",
