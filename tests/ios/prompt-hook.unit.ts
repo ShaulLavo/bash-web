@@ -143,17 +143,30 @@ test("hosted inventory is exactly H01/H02 and requires the flag before resources
   assert.throws(() => allocation({ kind: "indexeddb", name: "prompt-costs-run" }, [], "run"));
 });
 
-function host(overrides: Partial<HostCase> = {}): HostCase {
-  return {
+function host(overrides: Partial<HostCase> = {}) {
+  const control = {
+    openPeerCalls: 0,
+    async openPeer(): ReturnType<HostCase["openPeer"]> {
+      control.openPeerCalls++;
+      throw new Error("Prompt hook must never open a peer");
+    },
     signal: new AbortController().signal,
     remainingMs: () => 60_000,
     allocateDatabase: async () => assert.fail("unexpected allocation"),
     task: async () => assert.fail("unexpected task"),
     script: async () => assert.fail("unexpected script"),
-    sleep: (ms) => delay(ms),
+    sleep: (ms: number) => delay(ms),
     ...overrides,
   };
+  return control satisfies HostCase;
 }
+
+test("prompt hook peer observer counts and rejects an unexpected call", async () => {
+  const control = host();
+  assert.equal(control.openPeerCalls, 0);
+  await assert.rejects(control.openPeer(), /Prompt hook must never open a peer/);
+  assert.equal(control.openPeerCalls, 1);
+});
 
 const costs = {
   lookupMemory: { median: 1, p95: 2, samples: 200 },
@@ -171,24 +184,25 @@ test("H02 waits for actual allocation before in-case compile and real task resul
   const task = Promise.withResolvers<void>();
   const sink = Promise.withResolvers<void>();
   const events = ["case-start"];
+  const control = host({
+    allocateDatabase: async (prefix) => {
+      assert.equal(prefix, "prompt-costs");
+      events.push("allocate");
+      return allocation.promise;
+    },
+    task: async (source) => {
+      assert.equal(source, promptHookModuleTask("compiled"));
+      events.push("task");
+      await task.promise;
+    },
+    script: async (source) => {
+      assert.equal(source, "return window.__promptHookResult;");
+      events.push("script");
+      return costs;
+    },
+  });
   const driving = drivePromptHook(
-    host({
-      allocateDatabase: async (prefix) => {
-        assert.equal(prefix, "prompt-costs");
-        events.push("allocate");
-        return allocation.promise;
-      },
-      task: async (source) => {
-        assert.equal(source, promptHookModuleTask("compiled"));
-        events.push("task");
-        await task.promise;
-      },
-      script: async (source) => {
-        assert.equal(source, "return window.__promptHookResult;");
-        events.push("script");
-        return costs;
-      },
-    }),
+    control,
     "H02",
     async (name, options) => {
       assert.equal(name, "prompt-hook-costs");
@@ -217,29 +231,33 @@ test("H02 waits for actual allocation before in-case compile and real task resul
   assert.equal(events.at(-1), "sink");
   sink.resolve();
   assert.equal(await driving, costs);
+  assert.equal(control.openPeerCalls, 0);
   assert.deepEqual(events, ["case-start", "allocate", "compile", "task", "script", "sink"]);
 });
 
 test("failed allocation, late compile and proof/sink rejection cannot fabricate a result", async (t) => {
   t.mock.method(console, "log", () => {});
   const primary = new Error("allocation denied");
+  const denied = host({
+    allocateDatabase: async () => {
+      throw primary;
+    },
+  });
   await assert.rejects(
     drivePromptHook(
-      host({
-        allocateDatabase: async () => {
-          throw primary;
-        },
-      }),
+      denied,
       "H02",
       async () => assert.fail(),
       async () => assert.fail(),
     ),
     (error) => error === primary,
   );
+  assert.equal(denied.openPeerCalls, 0);
   const controller = new AbortController();
   const compiling = Promise.withResolvers<string>();
+  const cancelled = host({ signal: controller.signal });
   const aborted = drivePromptHook(
-    host({ signal: controller.signal }),
+    cancelled,
     "H01",
     async () => assert.fail(),
     async (body) => {
@@ -250,6 +268,7 @@ test("failed allocation, late compile and proof/sink rejection cannot fabricate 
   controller.abort(primary);
   compiling.resolve("too late");
   await assert.rejects(aborted, (error) => error === primary);
+  assert.equal(cancelled.openPeerCalls, 0);
   const failedTask = host({
     task: async () => {
       throw primary;
@@ -264,14 +283,17 @@ test("failed allocation, late compile and proof/sink rejection cannot fabricate 
     ),
     (error) => error === primary,
   );
+  assert.equal(failedTask.openPeerCalls, 0);
+  const wrong = host({ task: async () => {}, script: async () => ({}) });
   await assert.rejects(
     drivePromptHook(
-      host({ task: async () => {}, script: async () => ({}) }),
+      wrong,
       "H01",
       async () => assert.fail(),
       async () => "fixture",
     ),
   );
+  assert.equal(wrong.openPeerCalls, 0);
   await assert.rejects(
     recordPromptHookCosts(costs, async () => {
       throw primary;
@@ -344,13 +366,13 @@ test("measurement console and actual host container preserve exact original atta
   const path = join(scratch, "result.json");
   const entry = adapter(path).inventory()[1];
   assert.ok(entry.drive);
-  await entry.drive(
-    host({
-      allocateDatabase: async () => "prompt-costs-run",
-      task: async () => {},
-      script: async () => costs,
-    }),
-  );
+  const control = host({
+    allocateDatabase: async () => "prompt-costs-run",
+    task: async () => {},
+    script: async () => costs,
+  });
+  await entry.drive(control);
+  assert.equal(control.openPeerCalls, 0);
   assert.deepEqual(messages, [[JSON.stringify(costs, null, 2)]]);
   assert.deepEqual(JSON.parse(await readFile(`${path}.attachments.json`, "utf8")), {
     attachments: [

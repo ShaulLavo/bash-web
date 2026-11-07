@@ -74,10 +74,14 @@ beforeAll(async () => {
   observedPageBundle = observed.outputFiles[0].text;
 });
 
-function drive(id: string, host = new ControlledDrainHost()) {
+async function drive(id: string, host = new ControlledDrainHost()) {
   const entry = cases.find((item) => item.id === id);
   assert.ok(entry?.drive, `Missing ${id} callback`);
-  return entry.drive(host);
+  try {
+    return await entry.drive(host);
+  } finally {
+    assert.equal(host.openPeerCalls, 0, `${id} must stay in its root document`);
+  }
 }
 
 async function parityOperation(
@@ -145,6 +149,13 @@ function assertAttachment(value: unknown): void {
   assert.equal(attachment.contentType, "application/json");
   assert.deepEqual(JSON.parse(String(attachment.body)), { unavailable: true });
 }
+
+test("session drain peer observer counts and rejects an unexpected call", async () => {
+  const host = new ControlledDrainHost();
+  assert.equal(host.openPeerCalls, 0);
+  await assert.rejects(host.openPeer(), /Memory-only session drain must not open a peer/);
+  assert.equal(host.openPeerCalls, 1);
+});
 
 describe("source parity grouping", () => {
   test("rejects arithmetic grouping that changes the complete D05 expected array", async () => {
@@ -329,6 +340,7 @@ describe("adapter setup and hook obligations", () => {
     const host = new ControlledDrainHost();
     host.setupRemaining = 0;
     await assert.rejects(installSessionDrainFixture(host), /deadline expired/);
+    assert.equal(host.openPeerCalls, 0);
     assert.equal(host.operations.length, 1);
   });
   test("D10 body disposal never suppresses the subsequent afterEach disposal", async () => {

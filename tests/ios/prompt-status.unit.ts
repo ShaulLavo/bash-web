@@ -152,16 +152,32 @@ test("assets serve only the page bootstrap and normal-produced workers and typed
   );
 });
 
-function hostControl(task: HostCase["task"], script: HostCase["script"]): HostCase {
-  return {
+function hostControl(task: HostCase["task"], script: HostCase["script"]) {
+  const control = {
+    openPeerCalls: 0,
+    async openPeer(): ReturnType<HostCase["openPeer"]> {
+      control.openPeerCalls++;
+      throw new Error("P01 must never open a peer");
+    },
     signal: new AbortController().signal,
     remainingMs: () => 60_000,
     allocateDatabase: async () => assert.fail("P01 must never allocate persistent storage"),
     task,
     script,
-    sleep: (ms) => delay(ms),
+    sleep: (ms: number) => delay(ms),
   };
+  return control satisfies HostCase;
 }
+
+test("P01 peer observer counts and rejects an unexpected call", async () => {
+  const control = hostControl(
+    async () => assert.fail("unexpected task"),
+    async () => assert.fail("unexpected script"),
+  );
+  assert.equal(control.openPeerCalls, 0);
+  await assert.rejects(control.openPeer(), /P01 must never open a peer/);
+  assert.equal(control.openPeerCalls, 1);
+});
 
 test("drive compiles inside case execution and awaits the task before reading actual receipts", async () => {
   const compiling = Promise.withResolvers<string>();
@@ -190,6 +206,7 @@ test("drive compiles inside case execution and awaits the task before reading ac
   assert.deepEqual(events, ["case-start", "compile", "task-start"]);
   task.resolve();
   assert.equal(await driving, receipts);
+  assert.equal(host.openPeerCalls, 0);
   assert.deepEqual(events, ["case-start", "compile", "task-start", "task-settled", "script"]);
 });
 
@@ -199,6 +216,7 @@ test("drive rejects wrong actual receipts and retains the original task failure"
     async () => receipts.slice(1),
   );
   await assert.rejects(drivePromptStatus(wrong, async () => "fixture"));
+  assert.equal(wrong.openPeerCalls, 0);
   const primary = new Error("original proof failed after finally");
   const failed = hostControl(
     async () => {
@@ -210,6 +228,7 @@ test("drive rejects wrong actual receipts and retains the original task failure"
     drivePromptStatus(failed, async () => "fixture"),
     (error) => error === primary,
   );
+  assert.equal(failed.openPeerCalls, 0);
 });
 
 function moduleControl() {

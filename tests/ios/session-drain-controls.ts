@@ -6,6 +6,12 @@ export type DrainOperation =
   | { kind: "sleep"; ms: number };
 
 export class ControlledDrainHost implements HostCase {
+  openPeerCalls = 0;
+  async openPeer(): ReturnType<HostCase["openPeer"]> {
+    this.openPeerCalls++;
+    throw new Error("Memory-only session drain must not open a peer");
+  }
+
   async allocateDatabase(): Promise<string> {
     throw new Error("Memory-only session drain must not allocate durable storage");
   }
