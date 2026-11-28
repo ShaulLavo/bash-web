@@ -72,7 +72,8 @@ test("descriptor paths reopen actual shared terminals without owning their lifet
 
 test("repeated separators preserve logical descriptor reopening", async ({ page }) => {
   await open(page);
-  await file(page, "fd-input", "echo FD_SOURCE\n");
+  await command(page, "printf '%s\\n' 'echo FD_SOURCE' >fd-input");
+  await ready(page);
   await command(
     page,
     'exec 4<fd-input; read -r line </dev//fd/4; echo "FD_READ:$line"; exec 4<fd-input; . /dev//fd/4; exec 4<fd-input; value=$(</dev//fd/4); echo "FD_SUB:$value"; exec 4<&-',
