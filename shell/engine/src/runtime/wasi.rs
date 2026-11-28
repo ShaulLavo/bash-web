@@ -104,8 +104,16 @@ impl support::Abi for WasiAbi {
     fn read_dir(&self, fd: u32, cookie: u64, output: &mut [u8]) -> Result<usize, i32> {
         support::Abi::read_dir(&self.0, fd, cookie, output)
     }
-    fn open(&self, path: &str, options: &OpenOptions) -> Result<u32, i32> {
-        support::Abi::open(&self.0, path, options)
+    fn open_cooperative(
+        &self,
+        path: &str,
+        options: &OpenOptions,
+        expected_alias: Option<u32>,
+    ) -> Result<CooperativeOpen<u32>, i32> {
+        support::Abi::open_cooperative(&self.0, path, options, expected_alias)
+    }
+    fn reopen_alias(&self, fd: u32, options: &OpenOptions) -> Result<u32, i32> {
+        support::Abi::reopen_alias(&self.0, fd, options)
     }
     fn read(&self, fd: u32, output: &mut [u8]) -> Result<usize, i32> {
         support::Abi::read(&self.0, fd, output)

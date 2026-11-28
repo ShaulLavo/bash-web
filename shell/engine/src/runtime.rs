@@ -3,7 +3,10 @@
 //! preview1 path_open, runtime pipes and inherited stdio share one namespace.
 use crate::{
     executor::{Cancel, Executor, JoinHandle},
-    io::{Endpoint, FdTable, FileMetadata, FileSystem, HostEndpoint, IoError, OpenOptions},
+    io::{
+        CooperativeOpen, Endpoint, FdTable, FileMetadata, FileSystem, HostEndpoint, IoError,
+        OpenOptions,
+    },
     process::{ExecRequest, GroupId, ProcessError, ProcessHost, ProcessId, SpawnRequest},
 };
 use futures::{
@@ -608,12 +611,15 @@ impl FileSystem for Runtime {
     fn pipe(&self) -> Result<(Endpoint, Endpoint), IoError> {
         self.0.support.pipe()
     }
-    fn open<'a>(
+    fn open_cooperative<'a>(
         &'a self,
         path: &'a str,
         options: &'a OpenOptions,
-    ) -> LocalBoxFuture<'a, Result<Endpoint, IoError>> {
-        self.0.support.open(path, options)
+        expected_alias: Option<u32>,
+    ) -> LocalBoxFuture<'a, Result<CooperativeOpen<Endpoint>, IoError>> {
+        self.0
+            .support
+            .open_cooperative(path, options, expected_alias)
     }
 }
 impl ProcessHost for Runtime {

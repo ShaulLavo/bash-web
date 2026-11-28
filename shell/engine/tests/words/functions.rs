@@ -336,7 +336,9 @@ fn command_query_last_option_wins_and_function_shadow_of_command_is_ordinary() {
 
 #[test]
 fn command_path_queries_use_executable_metadata_without_running_programs() {
-    use shell_engine::io::{FileKind, FileMetadata, FileSystem, IoError, OpenOptions};
+    use shell_engine::io::{
+        CooperativeOpen, FileKind, FileMetadata, FileSystem, IoError, OpenOptions,
+    };
     struct ExecutableFs(MemoryFs);
     impl FileSystem for ExecutableFs {
         fn stat<'a>(
@@ -365,12 +367,14 @@ fn command_path_queries_use_executable_metadata_without_running_programs() {
         ) -> futures::future::LocalBoxFuture<'a, Result<(), IoError>> {
             FileSystem::mkdir(&self.0, path, parents)
         }
-        fn open<'a>(
+        fn open_cooperative<'a>(
             &'a self,
             path: &'a str,
             options: &'a OpenOptions,
-        ) -> futures::future::LocalBoxFuture<'a, Result<Endpoint, IoError>> {
-            FileSystem::open(&self.0, path, options)
+            expected_alias: Option<u32>,
+        ) -> futures::future::LocalBoxFuture<'a, Result<CooperativeOpen<Endpoint>, IoError>>
+        {
+            self.0.open_cooperative(path, options, expected_alias)
         }
     }
     let ex = Executor::new();

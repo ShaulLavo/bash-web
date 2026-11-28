@@ -83,6 +83,20 @@ test("repeated separators preserve logical descriptor reopening", async ({ page 
   await ready(page);
 });
 
+test("file opens reject descriptor aliases reached through parent traversal", async ({ page }) => {
+  await open(page);
+  await command(page, "mkdir -p /tmp/guarded-parent && printf '%s\\n' 'echo FD_SOURCE' >fd-input");
+  await ready(page);
+  await command(
+    page,
+    'for parent in guarded-parent missing-parent; do path="/tmp/$parent/../../dev/fd/7"; exec 7<fd-input; read -r line <"$path"; echo "$parent:REDIR:$?"; . "$path"; echo "$parent:SOURCE:$?"; value=$(<"$path"); echo "$parent:SUB:$?"; read -r line <&7; echo "$parent:RETAINED:$line"; done; exec 7<&-',
+  );
+  for (const parent of ["guarded-parent", "missing-parent"])
+    for (const line of ["REDIR:1", "SOURCE:1", "SUB:1", "RETAINED:echo FD_SOURCE"])
+      await output(page, `${parent}:${line}`);
+  await ready(page);
+});
+
 test("file opens follow symlinks before traversing dot dot and preserve trailing slashes", async ({
   page,
 }) => {

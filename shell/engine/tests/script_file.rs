@@ -3,8 +3,8 @@ use shell_engine::{
     Limits, Session,
     executor::{Executor, JoinHandle},
     io::{
-        self, Capture, DescriptorKind, Endpoint, FileSystem, HostEndpoint, IoError, MemoryFs,
-        OpenOptions,
+        self, Capture, CooperativeOpen, DescriptorKind, Endpoint, FileSystem, HostEndpoint,
+        IoError, MemoryFs, OpenOptions,
     },
     process::InProcessHost,
 };
@@ -32,14 +32,15 @@ impl FileSystem for Fs {
     ) -> LocalBoxFuture<'a, Result<(), IoError>> {
         async move { self.inner.mkdir(path, parents) }.boxed_local()
     }
-    fn open<'a>(
+    fn open_cooperative<'a>(
         &'a self,
         path: &'a str,
         options: &'a OpenOptions,
-    ) -> LocalBoxFuture<'a, Result<Endpoint, IoError>> {
+        expected_alias: Option<u32>,
+    ) -> LocalBoxFuture<'a, Result<CooperativeOpen<Endpoint>, IoError>> {
         self.opens.set(self.opens.get() + 1);
         match self.fault {
-            Fault::None => FileSystem::open(&self.inner, path, options),
+            Fault::None => self.inner.open_cooperative(path, options, expected_alias),
             Fault::Open => async { Err(IoError::Runtime(2)) }.boxed_local(),
             Fault::PendingOpen => futures::future::pending().boxed_local(),
             Fault::Read | Fault::PendingRead => {
@@ -47,7 +48,7 @@ impl FileSystem for Fs {
                     fault: self.fault,
                     closed: self.closed.clone(),
                 }));
-                async { Ok(endpoint) }.boxed_local()
+                async { Ok(CooperativeOpen::Inode(endpoint)) }.boxed_local()
             }
         }
     }

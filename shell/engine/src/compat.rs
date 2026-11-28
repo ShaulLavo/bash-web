@@ -6,8 +6,8 @@ use shell_engine::{
     Limits, Session,
     executor::{Budget, Cancel, Executor},
     io::{
-        Directory, Endpoint, FdTable, FileKind, FileMetadata, FileSystem, IoError, MemoryFs,
-        OpenOptions, pipe,
+        CooperativeOpen, Directory, Endpoint, FdTable, FileKind, FileMetadata, FileSystem, IoError,
+        MemoryFs, OpenOptions, pipe,
     },
     process::{InProcessHost, SpawnRequest},
 };
@@ -53,9 +53,7 @@ impl ReadOnlyMount {
         resolved.push('/');
         let mut components = path.split('/').filter(|part| !part.is_empty()).peekable();
         while let Some(component) = components.next() {
-            if self.denied_directories.contains(&resolved) {
-                return Err(IoError::Runtime(2)); // WASI EACCES
-            }
+            self.check_search(&resolved)?;
             match component {
                 "." => {}
                 ".." => {
@@ -74,6 +72,13 @@ impl ReadOnlyMount {
             }
         }
         Ok(resolved)
+    }
+
+    fn check_search(&self, directory: &str) -> Result<(), IoError> {
+        if self.denied_directories.iter().any(|path| path == directory) {
+            return Err(IoError::Runtime(2)); // WASI EACCES
+        }
+        Ok(())
     }
 
     fn check_mkdir_parent(&self, path: &str) -> Result<(), IoError> {
@@ -155,19 +160,20 @@ impl FileSystem for ReadOnlyMount {
         }
         .boxed_local()
     }
-    fn open<'a>(
+    fn open_cooperative<'a>(
         &'a self,
         path: &'a str,
         options: &'a OpenOptions,
-    ) -> LocalBoxFuture<'a, Result<Endpoint, IoError>> {
+        expected_alias: Option<u32>,
+    ) -> LocalBoxFuture<'a, Result<CooperativeOpen<Endpoint>, IoError>> {
         async move {
-            let resolved = self.resolve(path)?;
-            if self.contains(&resolved)
-                && (options.write || options.create || options.truncate || options.append)
-            {
-                return Err(IoError::Runtime(69)); // WASI EROFS
-            }
-            self.inner.open(path, options)
+            self.inner.open_cooperative_with_policy(
+                path,
+                options,
+                expected_alias,
+                |directory| self.check_search(directory),
+                |destination| self.contains(destination),
+            )
         }
         .boxed_local()
     }
@@ -725,6 +731,18 @@ mod tests {
             create: true,
             ..OpenOptions::default()
         };
+        let mut fds = FdTable::default();
+        let input = mounted
+            .open("/usr/local/bin/tool", &OpenOptions::default())
+            .now_or_never()
+            .unwrap()
+            .unwrap();
+        fds.insert(7, input);
+        let reopen = shell_engine::io::open_path("/dev/fd/7", &fds, &write).unwrap();
+        assert!(matches!(
+            reopen.open(&mounted, &write).now_or_never(),
+            Some(Err(IoError::Runtime(69)))
+        ));
         for path in ["/usr-local/bin/tool", "/tmp/bin/tool", "/home/guest/tool"] {
             assert!(
                 mounted.open(path, &write).now_or_never().unwrap().is_ok(),

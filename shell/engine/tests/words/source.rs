@@ -145,13 +145,17 @@ impl shell_engine::io::FileSystem for NoexecSourceFs {
         Box::pin(async move { self.inner.mkdir(path, parents) })
     }
 
-    fn open<'a>(
+    fn open_cooperative<'a>(
         &'a self,
         path: &'a str,
         options: &'a shell_engine::io::OpenOptions,
-    ) -> futures::future::LocalBoxFuture<'a, Result<Endpoint, shell_engine::io::IoError>> {
+        expected_alias: Option<u32>,
+    ) -> futures::future::LocalBoxFuture<
+        'a,
+        Result<shell_engine::io::CooperativeOpen<Endpoint>, shell_engine::io::IoError>,
+    > {
         self.opens.set(self.opens.get() + 1);
-        Box::pin(async move { self.inner.open(path, options) })
+        shell_engine::io::FileSystem::open_cooperative(&self.inner, path, options, expected_alias)
     }
 }
 

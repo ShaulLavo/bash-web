@@ -884,7 +884,9 @@ pub(crate) async fn completion_matches(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::io::{Directory, DirectoryEntry, Endpoint, FileMetadata, MemoryFs, OpenOptions};
+    use crate::io::{
+        CooperativeOpen, Directory, DirectoryEntry, Endpoint, FileMetadata, MemoryFs, OpenOptions,
+    };
     use futures::future::LocalBoxFuture;
     use std::{
         cell::Cell,
@@ -1143,11 +1145,12 @@ mod tests {
         ) -> LocalBoxFuture<'a, Result<FileMetadata, IoError>> {
             Box::pin(async { Err(IoError::Unsupported) })
         }
-        fn open<'a>(
+        fn open_cooperative<'a>(
             &'a self,
             _path: &'a str,
             _options: &'a OpenOptions,
-        ) -> LocalBoxFuture<'a, Result<Endpoint, IoError>> {
+            _expected_alias: Option<u32>,
+        ) -> LocalBoxFuture<'a, Result<CooperativeOpen<Endpoint>, IoError>> {
             Box::pin(async { Err(IoError::Unsupported) })
         }
         fn open_dir<'a>(
