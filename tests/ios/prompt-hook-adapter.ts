@@ -7,7 +7,7 @@ import {
   type HostCase,
   type PreparationContext,
   type SuiteAdapter,
-} from "waffle/testing/page-runner";
+} from "@waffle-os/runtime/testing/page-runner";
 import {
   checkPromptHookResult,
   recordPromptHookCosts,

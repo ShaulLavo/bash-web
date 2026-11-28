@@ -1,14 +1,14 @@
 // Acceptance/demo composition. Everyday programs come from Waffle's base package.
-import { installBase } from "waffle-base";
-import { createRuntime, type Runtime, type SharedFilesystemOptions } from "waffle";
-import { withVfsImplementation } from "../node_modules/waffle/fs/vfs-internal.ts";
+import { installBase } from "@waffle-os/base";
+import { createRuntime, type Runtime, type SharedFilesystemOptions } from "@waffle-os/runtime";
+import { withVfsImplementation } from "../node_modules/@waffle-os/runtime/fs/vfs-internal.ts";
 import { mountBrowser, type BrowserRuntimeLease } from "../src/browser/main";
 import { DEFAULT_WORKSPACE } from "../src/browser/start-fresh";
 import { genericProgramLauncher } from "../src/runtime/program-launcher";
 import { installShellCommands } from "../src/shell-commands";
 import { registerTestPrograms } from "./helpers/test-programs";
 import filesystemWorkerUrl from "../.build/browser/fs-worker.js?url";
-import programWorkerUrl from "../node_modules/waffle/browser/preview1-worker.ts?worker&url";
+import programWorkerUrl from "../node_modules/@waffle-os/runtime/browser/preview1-worker.ts?worker&url";
 
 declare global {
   interface Window {
@@ -28,7 +28,8 @@ async function readSortUniqOutput(runtime: Runtime) {
 }
 
 async function prepareRg(runtime: ReturnType<typeof createRuntime>): Promise<void> {
-  const { rgFiles } = await import("../node_modules/waffle-ripgrep/tests/helpers/rg-fixtures.ts");
+  const { rgFiles } =
+    await import("../node_modules/@waffle-os/ripgrep/tests/helpers/rg-fixtures.ts");
   const directory = "/home/guest/rg-fixture";
   const encoder = new TextEncoder();
   for (const [name, text] of Object.entries(rgFiles)) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Runtime } from "waffle";
+import type { Runtime } from "@waffle-os/runtime";
 import { installShellCommands, UtilityConflictError } from "../src/index";
 import { installUtility } from "../src/utilities/install";
 

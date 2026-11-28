@@ -4,7 +4,7 @@ import {
   type HostPageRun,
   type HostVerdict,
   type PageSuite,
-} from "waffle/testing/page-runner/page";
+} from "@waffle-os/runtime/testing/page-runner/page";
 import { record, sessionDrainIds, type SessionDrainRequest } from "./session-drain-support";
 
 const pageErrors: string[] = [];

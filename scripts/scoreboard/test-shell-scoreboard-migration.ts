@@ -84,9 +84,9 @@ import { resolve } from 'node:path';
 assert.equal(process.argv[2], 'ci');
 assert.equal(process.argv[3], '--ignore-scripts');
 const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
-const pinned = lock.packages[''].dependencies.waffle;
-mkdirSync(resolve('node_modules/waffle'), { recursive: true });
-writeFileSync(resolve('node_modules/waffle/content.txt'), pinned);
+const pinned = lock.packages[''].dependencies['@waffle-os/runtime'];
+mkdirSync(resolve('node_modules/@waffle-os/runtime'), { recursive: true });
+writeFileSync(resolve('node_modules/@waffle-os/runtime/content.txt'), pinned);
 assert.equal(process.env.NPM_CONFIG_CACHE, process.env.RUNNER_TEMP + '/shared-npm-cache');
 `;
 const scorerFixture = `
@@ -330,12 +330,12 @@ printf fixture > "$1/lib/wasm32-wasip1/libc.a"
         JSON.stringify({
           name: "fixture",
           lockfileVersion: 3,
-          packages: { "": { dependencies: { waffle: "target-pinned" } } },
+          packages: { "": { dependencies: { "@waffle-os/runtime": "target-pinned" } } },
         }),
       );
       put(
         "scripts/build-node-harness.ts",
-        "import { readFileSync, writeFileSync } from 'node:fs';\nwriteFileSync('harness-observed.txt', readFileSync('node_modules/waffle/content.txt', 'utf8'));\n",
+        "import { readFileSync, writeFileSync } from 'node:fs';\nwriteFileSync('harness-observed.txt', readFileSync('node_modules/@waffle-os/runtime/content.txt', 'utf8'));\n",
       );
     }
     put(
@@ -372,10 +372,10 @@ printf fixture > "$1/lib/wasm32-wasip1/libc.a"
         JSON.stringify({
           name: "fixture",
           lockfileVersion: 3,
-          packages: { "": { dependencies: { waffle: "candidate-pinned" } } },
+          packages: { "": { dependencies: { "@waffle-os/runtime": "candidate-pinned" } } },
         }),
       );
-      put("node_modules/waffle/content.txt", "candidate-pinned");
+      put("node_modules/@waffle-os/runtime/content.txt", "candidate-pinned");
     }
     if (tarMode) {
       writeFileSync(
@@ -862,7 +862,7 @@ test("waffle target migration installs target-pinned dependencies in target scra
         ["fail", "pass"],
       );
       assert.equal(
-        readFileSync(resolve(repo, "node_modules/waffle/content.txt"), "utf8"),
+        readFileSync(resolve(repo, "node_modules/@waffle-os/runtime/content.txt"), "utf8"),
         "candidate-pinned",
       );
     },

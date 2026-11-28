@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import type { HostCase } from "waffle/testing/page-runner";
+import type { HostCase } from "@waffle-os/runtime/testing/page-runner";
 
 export function hostCaseControl(overrides: Partial<HostCase> = {}): HostCase {
   return {

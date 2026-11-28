@@ -2,7 +2,7 @@
 
 `grep` is an external WASI program. In compatibility tests, bash-web now builds and runs FreeBSD grep from Waffle's upstream builder.
 
-The browser build still pins the published `waffle-base` `0.0.23` package from `programs-v0.0.23` in `package.json`, and `sources.lock.json` keeps `wafflePrograms` at `0.0.23`.
+The browser build uses the published program-family release pinned in `package.json` and the `wafflePrograms` entry in `sources.lock.json`. Workspace build and verification scripts resolve the scoped `@waffle-os/base` and `@waffle-os/grep` family packages. Until a published program-family release ships FreeBSD grep and updates those manifests, the pinned published release carries the earlier cooperative `grep` guest.
 
 ## Current compatibility-test route
 
@@ -23,7 +23,7 @@ node --test scripts/replay/test-own-shell-freebsd-grep.ts
 
 ## Historical Bashkit-era contract
 
-The details below record the superseded Bashkit-era `waffle-grep` contract for provenance and for the `grep` guest still shipped in `waffle-base` `0.0.23`.
+The details below record the superseded Bashkit-era `waffle-grep` contract for provenance and for the earlier cooperative `grep` guest shipped before a FreeBSD grep program-family release.
 
 `grep` was a cooperative WASI program in Waffle's `waffle-grep` family. Applications installed it through `waffle-base` on the same runtime passed to `createShell`. Installation did not fetch or compile the guest. The first invocation loaded the guest once, and disposal left the caller's runtime alive.
 

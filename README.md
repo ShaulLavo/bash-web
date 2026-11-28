@@ -28,10 +28,10 @@ seq exited 127
 /usr/bin/bash: seq: command not found
 ```
 
-Run the same engine in a page. This needs a built checkout, [Waffle](https://github.com/ShaulLavo/waffle) at the version bash-web selects, installed as `waffle@npm:@waffle-os/runtime` (Waffle's API is early and can change), and `dist/fs-worker.js` served at `/fs-worker.js`. [Embed a shell in a page](docs/guides/embed-in-a-page.md#install-the-waffle-peer) has the install steps.
+Run the same engine in a page. You need a built checkout, [Waffle](https://github.com/ShaulLavo/waffle) installed as `@waffle-os/runtime` at the exact version in `sources.lock.json`, and `dist/fs-worker.js` served at `/fs-worker.js`. Follow [Embed a shell in a page](docs/guides/embed-in-a-page.md#install-the-waffle-peer) for the install steps.
 
 ```ts
-import { createRuntime } from "waffle";
+import { createRuntime } from "@waffle-os/runtime";
 import { createShell } from "bash-web";
 
 const runtime = createRuntime({

@@ -18,8 +18,8 @@ import {
   type TerminalFailure,
   type TerminalControlReceipt,
   type TerminalControlTurn,
-} from "waffle/browser/runtime-terminals";
-import type { WorkerProcessTransport } from "waffle/proc/worker-client";
+} from "@waffle-os/runtime/browser/runtime-terminals";
+import type { WorkerProcessTransport } from "@waffle-os/runtime/proc/worker-client";
 
 export interface TerminalMetadata {
   terminalContext: TerminalContext;

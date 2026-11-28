@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { test, type TestContext } from "node:test";
-import type { ProcessContext } from "waffle/proc/types";
+import type { ProcessContext } from "@waffle-os/runtime/proc/types";
 import {
   api,
   directory,

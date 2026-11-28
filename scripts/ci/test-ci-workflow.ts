@@ -705,7 +705,7 @@ test("npm prepare is the only worker build and Git consumes the family backend",
   assert.deepEqual(owners, ["prepare"]);
   const driver = readFileSync(new URL("../browser/test-git-browser.ts", import.meta.url), "utf8");
   assert.doesNotMatch(driver, /buildGit|patchGitSource/);
-  assert.match(driver, /waffle-git\/dist\/git-command\.js/);
+  assert.match(driver, /@waffle-os\/git\/dist\/git-command\.js/);
   assert.match(driver, /external: true/);
 });
 

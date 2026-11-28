@@ -9,15 +9,15 @@ import {
   pushTerminalInput,
   terminalControls,
   type TerminalResult,
-} from "waffle/browser/runtime-terminals";
-import { DescriptorTable } from "waffle/core/descriptors";
-import { claimOutcome, readOutcome } from "waffle/proc/outcome";
+} from "@waffle-os/runtime/browser/runtime-terminals";
+import { DescriptorTable } from "@waffle-os/runtime/core/descriptors";
+import { claimOutcome, readOutcome } from "@waffle-os/runtime/proc/outcome";
 import {
   createWorkerProcessTransport,
   workerProcessState,
   WorkerProcessClient,
   type WorkerProcessTransport,
-} from "waffle/proc/worker-client";
+} from "@waffle-os/runtime/proc/worker-client";
 import { SharedBridge, control } from "../bridge";
 import { createShellTerminals } from "./terminal-endpoints";
 import { createTerminalAdmission, quiesceTerminal } from "./terminal-admission";

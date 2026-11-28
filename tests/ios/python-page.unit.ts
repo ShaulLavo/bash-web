@@ -1,7 +1,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { createContext, runInContext } from "node:vm";
-import type { HostRequestCallback, HostWorker } from "waffle/testing/page-runner";
+import type { HostRequestCallback, HostWorker } from "@waffle-os/runtime/testing/page-runner";
 import { hostCaseControl } from "./host-case-control";
 import { PythonPage } from "./python-page";
 import { createPythonExpectContext } from "./python-expect";

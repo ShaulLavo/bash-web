@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createContext, runInContext } from "node:vm";
-import type { HostCase, HostPeer } from "waffle/testing/page-runner";
+import type { HostCase, HostPeer } from "@waffle-os/runtime/testing/page-runner";
 import {
   StartupPage,
   originalStartupCases,

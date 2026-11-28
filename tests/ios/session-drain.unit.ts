@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createContext, runInContext } from "node:vm";
 import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
-import type { HostVerdict } from "waffle/testing/page-runner";
+import type { HostVerdict } from "@waffle-os/runtime/testing/page-runner";
 import {
   checkSessionDrainResult,
   installSessionDrainFixture,

@@ -1,61 +1,145 @@
 # Descriptor reopening
 
-The shell translates its logical descriptor number through `Endpoint::runtime_fd`
-before Waffle opens `/dev/fd/N` or `/proc/self/fd/N`. Its private physical descriptor
-numbers are not shell fd numbers. Closed logical descriptors fail before host lookup.
-Regular host files reopen the same inode at offset zero with independent flags and
-current inode permission checks. Pipes and terminals keep their shared description.
-`<&` and `>&` remain ordinary duplication, not independent reopening.
+Redirects, input-only command substitution, `.` and `source`, and startup script files open direct logical descriptor aliases against the shell's `FdTable`.
+The shell validates the original pathname through `FileSystem::open_cooperative` before reopening the retained `Endpoint`.
+Private WASI descriptor numbers are separate from shell logical descriptor numbers, and `<&` and `>&` remain descriptor duplication in `FdTable`.
 
-Descriptor opens omit CREATE. Stream opens request read/write, stat and poll rights,
-not the seek/tell rights that regular files receive. Ordinary filesystem opens keep
-those existing rights. The production tests exercise real Waffle, not a fake ABI.
+## Direct alias validation and reopening
 
-## Retained local boundary
+`Context::open_file` in `shell/engine/src/interpreter.rs` handles file opens for redirects, `shell/engine/src/interpreter/file_substitution.rs`, and `shell/engine/src/interpreter/source.rs`.
+It calls `io::open_path` and `DescriptorOpen::open`, which `shell_engine` re-exports from `waffle_program_support::io`.
 
-`io::DescriptorOpen` distinguishes host paths from local descriptions. Native
-MemoryFs files use the owning filesystem's same-node/new-description operation,
-with independent offset and options. They are not cloned or copied into snapshots.
-Native pipes duplicate the actual local pipe. Capture/null fixtures and unexported
-here-document/here-string byte buffers keep their existing local behavior. An opaque
-host endpoint without a runtime fd returns Unsupported rather than pretending to
-reopen a file. No FileSystem or HostEndpoint contract changed.
+`io::descriptor_number` recognizes only direct absolute aliases:
 
-An unexported byte buffer still shares its cursor. After child export, the existing
-buffer machinery exposes a real host pipe, and reopening shares that pipe. Neither
-state provides Bash's large here-input regular-file reopening behavior. Short input
-controls happen to match Bash's pipes; that does not make Bytes a pipe. A separate
-known gap remains with a reproducer and a removal condition. Descriptor metadata
-predicates and lexical path normalization also retain their existing limitations;
-virtual symlink/stat and path traversal parity are not claimed.
-The old parser also accepts a leading plus in `/dev/fd/+3`, unlike Linux and
-Waffle, and `test` does not normalize `/dev//fd/3` before its descriptor lookup.
-Both behaviors differ from Bash and are not fixed.
+- `/dev/stdin`, `/dev/stdout`, and `/dev/stderr`, which map to logical descriptors `0`, `1`, and `2`.
+- `/dev/fd/N` and `/proc/self/fd/N`, where `N` consists only of ASCII digits that parse as `u32`.
 
-## Runtime pin and storage behavior
+Repeated slashes and interior `.` components before the final segment are allowed, such as `/dev//fd/3` or `/proc/self/./fd/3`.
+Paths longer than `MAX_PATH_BYTES`, 4,096 bytes, return `None`.
+Paths with a leading `+` on `N`, paths containing `..`, and paths ending in `/`, `/.`, or `/..` also return `None`.
 
-The shell pins Waffle 0.0.63, `c4111d15f28bd1db9e5c2ef5d08c6ff1e6477289`.
+When `io::open_path` matches a direct alias, it looks up the logical number in `FdTable`.
+A closed or unopened logical descriptor returns `IoError::NotFound` before any host call.
+An open logical descriptor returns `DescriptorOpen::Alias` with the original path, the logical number, and the retained `Endpoint`.
 
-- The standalone page selects FAST storage explicitly. SAFE storage preserves the typed `UNSUPPORTED_VFS` error with no fallback. A foreign IndexedDB format preserves `INVALID_VFS_FORMAT` through the visible startup error and Restart, without deleting data. OPFS stays an internal test selector.
-- The shell reads inode modes, supported access masks and the guest permission query through a four-word adapter (mode, modeSupported, access, accessSupported). Waffle, not shell inference, enforces inode access.
-- Readiness, Waiting, Restart, cancellation and disposal contracts are unchanged. Disposal rejects a save that completes afterwards.
-- Localhost networking, shared workers, opt-in local publication and cross-page guards exist in Waffle but are not enabled. The page keeps one application-created runtime and borrows it.
-- Redirects, file substitutions, `cat` and `grep` operands translate the logical fd, then use the real `path_open`. Tests cover offsets, flags, permissions, missing fds, remapping and shared streams.
+`DescriptorOpen::open` clears `create` on `OpenOptions` and calls `FileSystem::open_cooperative` with `expected_alias = Some(logical)`.
+It calls `Endpoint::reopen` on the retained endpoint only when `open_cooperative` returns `CooperativeOpen::Alias(verified)` with `verified == logical`.
+Any other result returns `IoError::BadDescriptor`.
 
-`grep` returns 2 without leaking data for an fd it cannot reopen, as Bash 5.3.15 does: `printf 'secret-stdin\n' | grep secret /dev/fd/4` prints nothing and exits 2. It reuses the typed opener of `cat` and redirects, keeps its generic I/O diagnostic, still processes later operands, gives quiet success priority over earlier errors, and preserves cancellation 130 and broken-pipe 141. No other shell-semantic file-operand open bypasses the translation. The remaining direct opens implement the filesystem or are test fixtures, and `mkdir` creates namespace entries.
+On WASI, `shell_engine::runtime::WasiAbi` delegates `open_cooperative` and `reopen_alias` to `waffle_program_support::runtime::WasiAbi`:
 
-## Provenance and verification
+1. `WasiAbi::open_cooperative` invokes `runtime_fs.path_open_cooperative` on the cached `/` preopen with `expected = logical` and zeroed `oflags`, `rights`, and `fdflags`. Waffle validates the original components against the real tree. It checks root preopen rights, real ancestor search permissions, absence of symlink expansion, absence of a trailing slash, and equality with `expectedAlias`. On match, it returns `[1, logical]` without consulting the guest descriptor table for the alias target.
+2. `RuntimeEndpoint::reopen` invokes `runtime_fs.fd_reopen_alias` on the retained host descriptor. `WasiAbi::reopen_alias` rejects `create` and invalid flag combinations, queries `fd_kind`, requests seek and tell rights only for `DescriptorKind::Regular`, and passes `O_TRUNC` and `FDFLAG_APPEND` when requested. Stream opens request read, write, stat, and poll rights only.
+3. Waffle checks the live `/` preopen and current inode permissions. Regular host files reopen the same inode at offset zero with independent flags and intersected capability rights. Pipes, terminals, sockets, and directories receive a new binding to the same open description.
 
-The Rust translation, native MemoryFs extraction, WASI rights selection and browser error display are original bash-web adapters, not copied upstream implementations. Their external contract is Waffle's `docs/host-abi.md`, `docs/vfs.md` and `docs/permissions.md` at the exact pin above. No runtime source is vendored.
+For non-alias paths, `DescriptorOpen::open` calls `FileSystem::open`, which calls `open_cooperative` with `expected_alias = None`.
+On WASI, that call passes `expected = -1` to `runtime_fs.path_open_cooperative` with `O_CREAT`, `O_TRUNC`, `FDFLAG_APPEND`, and regular seekable rights.
 
-Run `npm run build:shell`, `npm run build:node-harness`, then `node --test scripts/replay/runtime/test-own-shell-descriptors.ts scripts/replay/runtime/test-own-shell-permissions.ts`. The descriptor test is part of the blocking scoreboard recipe, and `scripts/ci/test-ci-workflow.ts` asserts its exact selection. Storage tests cover the standalone entry in Chromium and Firefox.
+## Refusal of indirect alias traversal
 
-## Measured effect
+Paths that reach a virtual descriptor name only through `..` or a symbolic link are not matched by `io::descriptor_number`.
+They enter `FileSystem::open_cooperative` with `expected_alias = None`, which passes `expected = -1` on WASI.
 
-Measured at source `d7009e1afbdc06cd29ebb52dc78c97a2326154e3`: the full replay covers all 9,221 records and changes no score. Oils stays at 1,154/1,682 scored, Brush at 1,120/1,888, Bashkit at 1,554/2,222. The gained, lost and newly failing lists are empty. See [the receipt](evidence/waffle-descriptor-reopening.json) and [Bash compatibility](bash-compatibility.md) for the replay command.
+Waffle's `resolveCooperative` walks the real filesystem components and refuses any virtual descriptor alias reached through `..`, through symlink expansion, or without a matching `expectedAlias`.
+That refusal returns `ENOTCAPABLE`, errno 76, which `waffle_program_support::runtime::io_error` maps to `IoError::BadDescriptor`.
+Missing ancestors fail with `ENOENT`, errno 44, and a trailing slash or extra path segment after an alias fails with `ENOTDIR`, errno 54.
+If a filesystem does not provide `resolveCooperative`, `runtime_fs.path_open_cooperative` fails closed with `ENOTSUP`, errno 58, rather than falling back to plain `path_open`.
 
-The frozen inventory has 16 descriptor-path cases: 10 pass, four are excluded command-dependent cases, and two fail for unrelated reasons: `oils:redirect:543` (`{var}` redirects) and `brush-suite:builtins/dot:8` (no `.` builtin).
+Native `MemoryFs::open_cooperative_with_policy` applies the same rule.
+It returns `CooperativeOpen::Alias(expected)` only when both the resolved path and the original path parse to `Some(expected)` through `descriptor_number`.
+Any alias reached with `expected_alias = None` fails with `IoError::BadDescriptor`.
 
-Integrated suites at that source: native/WASI 1,438/1,418 tests, production controls 154, scoreboard recipe 710, CI tests 105, runtime unit tests 145. Chromium and Firefox pass 234 browser cases with 16 skipped, including shared terminals, Waiting, Restart, SAFE rejection and foreign-format preservation. The eight short and large here-input observations are unchanged. Engine layers keep zero violations and 42 production and 30 test-only edges.
+## Path and component preservation
 
-Full alias removal and large here-input parity are not claimed until the local-buffer gap above is closed.
+`shell/engine/src/state.rs` prepares file-open paths with `filesystem_path` instead of lexical collapsing.
+Absolute and empty paths remain untouched, and relative paths join to `cwd` with one `/`.
+`waffle_program_support::path::join_cwd` applies the same rule in utilities.
+
+Because original components reach the filesystem intact:
+
+- `..` traverses after symbolic link resolution rather than collapsing lexically.
+- Missing or non-directory intermediate components before `..` fail instead of disappearing.
+- Trailing slashes on regular files or descriptor aliases fail with `IoError::NotDirectory`.
+- Repeated slashes and interior `.` segments in direct descriptor aliases remain intact for host validation.
+
+In `shell/engine/src/compat.rs`, `ReadOnlyMount` wraps `MemoryFs` through `open_cooperative_with_policy`.
+It enforces search-denied directories during traversal and records read-only mount origins so mutating opens and descriptor reopens fail with `IoError::Runtime(69)`, WASI `EROFS`.
+
+## Retained local boundary and test predicates
+
+`Endpoint::reopen` handles local descriptions without adding snapshots or changing `HostEndpoint` defaults:
+
+- Native `MemoryFs` files open a new description on the same inode at offset zero with independent `OpenOptions` and preserved read-only origin.
+- Native pipes duplicate the local pipe description.
+- `Capture`, `Null`, and `Bytes` endpoints return `self.clone()`.
+- An opaque `HostEndpoint` that does not override `reopen` returns `IoError::Unsupported`.
+
+An unexported `Bytes` buffer for a here-document or here-string shares its cursor across reopens.
+After child export, the buffer routes reads and `runtime_fd` through a retained host pipe, and reopening shares that pipe.
+Neither state provides Bash's large here-input regular-file reopening behavior.
+
+`test`, `[`, and `[[ ]]` in `shell/engine/src/builtins/test.rs` check `io::descriptor_number` on the raw operand before falling back to `FileSystem::stat`.
+Open logical descriptors return true for `-a` and `-e`, inspect `DescriptorKind::Pipe` for `-p`, and return status `2` for other unary predicates and binary file comparisons `-nt`, `-ot`, and `-ef`.
+Closed logical descriptors return false.
+Virtual symlink and stat metadata parity on descriptor paths are not claimed.
+Regular-file permission predicates read Waffle's four-word `runtime_fs.path_permissions_get` record, documented in [file permission predicates](file-permissions.md).
+
+## Native utilities and standalone FreeBSD grep
+
+Cooperative utilities in `waffle-coreutils` use the same `waffle-program-support` types as the shell.
+`cat` and `tail` join relative operands with `waffle_program_support::path::join_cwd` and open them through `open_path` and `DescriptorOpen::open` on `Context.filesystem`.
+`mkdir` creates namespace directories through `FileSystem::mkdir`, and `seq` reads no file operands.
+`shell/compat-fixtures/src/family.rs` registers `cat`, `mkdir`, `seq`, and `tail` on `InProcessHost` using the shared `FileSystem` and `FdTable` types directly.
+`waffle-grep` is no longer linked into `shell-compat-fixtures`.
+
+Standalone FreeBSD grep uses a separate host contract.
+Compatibility tests build `freebsd-grep.wasm` from Waffle's `packages/grep` through `npm run build:test-grep`, as documented in [Grep](grep.md).
+That guest does not import `runtime_fs.path_open_cooperative` or `runtime_fs.fd_reopen_alias`.
+It links against Waffle's patched `wasi-libc` and opens operands through standard WASI preview1 `path_open`.
+
+Under standard preview1 `path_open`, Waffle resolves `/dev/fd/N`, `/proc/self/fd/N`, `/dev/stdin`, `/dev/stdout`, and `/dev/stderr` against the child process's own WASI descriptor table.
+That table holds only the descriptors that the shell bound at spawn, with preopens placed separately.
+Unbound or closed descriptors fail with `ENOENT`.
+FreeBSD grep prints its diagnostic, exits `2`, and continues remaining operands.
+A `-q` match takes priority over earlier file errors, and cancellation status `130` and broken-pipe status `141` are preserved.
+The published `@waffle-os/base` program-family release selected in `package.json` and the `wafflePrograms` entry in `sources.lock.json` ships the earlier cooperative `grep` guest until a published program-family release ships FreeBSD grep.
+
+## Manifests, storage, and verification
+
+Repository manifests own the selected runtime, family, and Rust build inputs:
+
+- `package.json` pins `@waffle-os/runtime` in `devDependencies`, requires `"@waffle-os/runtime": "*"` in `peerDependencies`, pins the published `@waffle-os/*` family packages in `dependencies`, and declares `waffleHostInterface`.
+- `sources.lock.json` records the selected runtime archive digest under `waffle`, the required `waffle.hostInterface`, the published program-family digests under `wafflePrograms`, and the patched `wasi-libc` inputs under `wasiLibc`.
+- `shell/engine/Cargo.toml` and `shell/compat-fixtures/Cargo.toml`, locked by `shell/Cargo.lock`, pin the `waffle-program-support` and `waffle-coreutils` Git revisions used by `shell-engine`, `shell-compat-fixtures`, and `scripts/build/build-test-grep.ts`.
+
+No Waffle runtime source tree is vendored.
+The external ABI contract is Waffle's `docs/host-abi.md`, `docs/vfs.md`, and `docs/permissions.md` at the selected revision.
+
+The standalone browser page borrows one application-created Waffle runtime and does not enable localhost networking, shared workers, local publication, or cross-page guards.
+It selects FAST storage explicitly and preserves `UNSUPPORTED_VFS` for SAFE storage without fallback.
+A foreign IndexedDB format preserves `INVALID_VFS_FORMAT` through the visible startup error and Restart without deleting data, and OPFS remains an internal test selector.
+Readiness, Waiting, Restart, cancellation, and disposal contracts are unchanged, and disposal rejects a save that completes afterward.
+
+Run these checks from the repository root:
+
+```sh
+npm run test:rust
+npm run build:shell
+npm run build:node-harness
+node --test scripts/replay/runtime/test-own-shell-descriptors.ts scripts/replay/runtime/test-own-shell-permissions.ts
+npm run build:test-grep
+node --test scripts/replay/test-own-shell-freebsd-grep.ts
+```
+
+`npm run test:shell:scoreboard` discovers and runs all three replay suites.
+`tests/runtime-shell.spec.ts` covers browser shared terminals, repeated-separator logical alias reopening, refusal of aliases reached through parent traversal, and symlink, `..`, and trailing-slash preservation.
+
+## Historical measurement receipt
+
+The receipt below records the initial production-Waffle descriptor-reopening adoption at the historical pin Waffle `0.0.63`, commit `c4111d15f28bd1db9e5c2ef5d08c6ff1e6477289`, and bash-web source `d7009e1afbdc06cd29ebb52dc78c97a2326154e3`.
+
+- Full compatibility replay covered all 9,221 records with zero score change. Oils stayed at 1,154 of 1,682 scored, Brush at 1,120 of 1,888, and Bashkit at 1,554 of 2,222. The gained, lost, and newly failing lists were empty. See [the receipt](evidence/waffle-descriptor-reopening.json) and [Bash compatibility](bash-compatibility.md) for the replay command.
+- The frozen inventory contained 16 descriptor-path cases. Ten passed, four were excluded command-dependent cases, and two failed for unrelated reasons at that revision: `oils:redirect:543` for `{var}` redirects and `brush-suite:builtins/dot:8` before the `.` builtin existed.
+- Integrated suites at that historical source recorded 1,438 native tests, 1,418 WASI tests, 154 production controls, 710 scoreboard tests, 105 CI tests, and 145 runtime unit tests. Chromium and Firefox passed 234 browser cases with 16 skipped, the 8 short and large here-input observations were unchanged, and engine layers had 0 violations across 42 production and 30 test-only edges.
+
+Large here-input regular-file reopening parity remains open while local `Bytes` buffers keep their current boundary.

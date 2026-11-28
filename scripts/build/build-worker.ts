@@ -9,7 +9,7 @@ await build({
   entryPoints: {
     "shell-worker": resolve(root, "src/runtime/worker.ts"),
     // Consume Waffle's public worker entry; the application owns its served URL.
-    "fs-worker": "waffle/browser/fs-worker",
+    "fs-worker": "@waffle-os/runtime/browser/fs-worker",
   },
   outdir: resolve(root, ".build/browser"),
   bundle: true,

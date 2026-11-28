@@ -1,12 +1,15 @@
 // Original shared-terminal policy, adapted from brush-web src/runtime/browser-runtime.ts
 // and src/runtime/subprocess-broker.ts at a2a4e96. Waffle owns worker launch, admission,
 // descriptor transport, outcomes and supervision; the shell only fences its terminal ring.
-import type { GuestLauncher, ProcessService, Runtime } from "waffle";
-import type { WorkerLaunchOptions } from "waffle/browser/process-broker";
-import type { RuntimeWorkerRequest } from "waffle/browser/worker";
-import type { FilesystemIdentity } from "waffle/fs";
-import type { ProcessContext, ProcessHandle } from "waffle/proc/types";
-import { workerProcessDirectoryId, type WorkerProcessTransport } from "waffle/proc/worker-client";
+import type { GuestLauncher, ProcessService, Runtime } from "@waffle-os/runtime";
+import type { WorkerLaunchOptions } from "@waffle-os/runtime/browser/process-broker";
+import type { RuntimeWorkerRequest } from "@waffle-os/runtime/browser/worker";
+import type { FilesystemIdentity } from "@waffle-os/runtime/fs";
+import type { ProcessContext, ProcessHandle } from "@waffle-os/runtime/proc/types";
+import {
+  workerProcessDirectoryId,
+  type WorkerProcessTransport,
+} from "@waffle-os/runtime/proc/worker-client";
 import { observeGuest } from "./diagnostics";
 import type { ShellWorkerRequest } from "./worker";
 import type { TerminalMetadata } from "./terminal-producer";

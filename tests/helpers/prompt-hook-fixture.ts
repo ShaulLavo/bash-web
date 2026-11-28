@@ -1,7 +1,7 @@
 import { build } from "esbuild";
 
 const helpers = `
-import { createRuntime } from "waffle";
+import { createRuntime } from "@waffle-os/runtime";
 import { createShell, control, SharedBridge } from "./src/index";
 const runtime = createRuntime({filesystem:{workerURL:"/fs-worker.js",mode:"memory"}});
 const decoder = new TextDecoder();

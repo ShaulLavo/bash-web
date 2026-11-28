@@ -1,4 +1,4 @@
-import type { Wasi } from "waffle/core/wasi";
+import type { Wasi } from "@waffle-os/runtime/core/wasi";
 
 const names = ["access_start", "access_take", "access_cancel", "poll"] as const;
 let queryModule: WebAssembly.Module | undefined;

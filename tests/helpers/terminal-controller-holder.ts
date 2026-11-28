@@ -3,8 +3,8 @@ import {
   attachTerminal,
   createTerminalInputPolicy,
   type TerminalContext,
-} from "waffle/browser/runtime-terminals";
-import type { WorkerProcessTransport } from "waffle/proc/worker-client";
+} from "@waffle-os/runtime/browser/runtime-terminals";
+import type { WorkerProcessTransport } from "@waffle-os/runtime/proc/worker-client";
 
 const data: {
   context: TerminalContext;

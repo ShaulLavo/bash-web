@@ -1,18 +1,18 @@
 // Original adapter telemetry. These are borrowed observations, not a second process service.
-import type { ProcessService, Runtime, RuntimeSupervisor } from "waffle";
-import { ProcessErrno, ProcessError } from "waffle/proc/types";
+import type { ProcessService, Runtime, RuntimeSupervisor } from "@waffle-os/runtime";
+import { ProcessErrno, ProcessError } from "@waffle-os/runtime/proc/types";
 import {
   attachPipeController,
   type PipeController,
   type PipeEndpointHandle,
-} from "waffle/proc/pipes";
+} from "@waffle-os/runtime/proc/pipes";
 import {
   workerProcessDirectoryId,
   workerProcessSlots,
   workerProcessState,
   type WorkerProcessMessage,
   type WorkerProcessTransport,
-} from "waffle/proc/worker-client";
+} from "@waffle-os/runtime/proc/worker-client";
 import { processDirectoryCapacity, runtimePipeOptions } from "./limits";
 
 interface RootObservation {

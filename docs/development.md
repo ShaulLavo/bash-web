@@ -81,7 +81,7 @@ Do not regenerate or edit these in ordinary work. Scripts check them by digest.
 - `shell/engine/`: the async shell engine. It builds `shell-engine` (CLI and size harness) and `shell-runtime` (the browser guest).
 - `shell/compat-fixtures/`: test-only guests (`argv-py`, `printenv-py`) and `shell-cli`, the engine composed with the Waffle family crates. Never packaged.
 - `src/shell.ts`, `src/index.ts`: the public API. See [API reference](reference/api.md).
-- `src/runtime/`: adapters that connect the shell guest to Waffle and the generic program launcher used by `waffle-base`.
+- `src/runtime/`: adapters that connect the shell guest to Waffle and the generic program launcher used by `@waffle-os/base`.
 - `src/browser/`: the demo page and its terminal UI. Not part of the shell API.
 - `tests/`: Playwright acceptance tests. `tests/guest/` holds the source-built `test-guest` and `test-spin` programs ([Test guests](test-guests.md)).
 - `scripts/`: build helpers, the scoreboard, differential fuzzers, provenance checks.

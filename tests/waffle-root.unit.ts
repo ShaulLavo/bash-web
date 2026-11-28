@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSharedControlAllocator } from "waffle";
-import type { RuntimeWorkerRequest } from "waffle/browser/worker";
-import { BrowserProcessBroker } from "waffle/browser/process-broker";
+import { createSharedControlAllocator } from "@waffle-os/runtime";
+import type { RuntimeWorkerRequest } from "@waffle-os/runtime/browser/worker";
+import { BrowserProcessBroker } from "@waffle-os/runtime/browser/process-broker";
 import {
   createWorkerProcessTransport,
   workerProcessState,
   workerProcessSlots,
-} from "waffle/proc/worker-client";
-import { claimOutcome, readOutcome } from "waffle/proc/outcome";
-import { captureProcessObserver, type ProcessObservation } from "waffle/proc/observation";
-import { waitStatus } from "waffle/proc/wait-status";
+} from "@waffle-os/runtime/proc/worker-client";
+import { claimOutcome, readOutcome } from "@waffle-os/runtime/proc/outcome";
+import {
+  captureProcessObserver,
+  type ProcessObservation,
+} from "@waffle-os/runtime/proc/observation";
+import { waitStatus } from "@waffle-os/runtime/proc/wait-status";
 import { runRoot } from "../scripts/waffle-compat";
 import { captureShellWorkerStop } from "../src/runtime/native-stop";
 import { createFixtureRuntime } from "./helpers/runtime-owner";

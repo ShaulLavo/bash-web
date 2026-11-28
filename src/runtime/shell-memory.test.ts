@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pages } from "waffle";
+import { pages } from "@waffle-os/runtime";
 import { leb, name, section } from "../../tests/helpers/wasm-binary";
 import { compileShellModule } from "./shell-memory";
 

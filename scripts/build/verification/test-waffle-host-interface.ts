@@ -29,7 +29,7 @@ function fixture(context: TestContext) {
     put(path, value);
   };
   const runtimeUrl = "https://registry.example.test/@waffle-os/runtime/-/runtime-107.tgz";
-  const runtimeSpecifier = "npm:@waffle-os/runtime@107";
+  const runtimeSpecifier = "107";
   const runtimeIdentity = { url: runtimeUrl, ...identity(Buffer.from("runtime")) };
   const gitDependency =
     "git+https://github.com/example/unrelated.git#0123456789012345678901234567890123456789";
@@ -39,7 +39,7 @@ function fixture(context: TestContext) {
     url: `https://example.test/${name}.tgz`,
     waffleHostInterface: 1,
     closureDependencies: {},
-    registryDependencies: name === "waffle-git" ? { unrelated: gitDependency } : {},
+    registryDependencies: name === "@waffle-os/git" ? { unrelated: gitDependency } : {},
     artifacts: ["guest.wasm", "guest-program.json"].map((path) => ({
       path,
       ...identity(Buffer.from(path)),
@@ -51,7 +51,7 @@ function fixture(context: TestContext) {
       version: pkg.version,
       main: "index.js",
       waffleHostInterface: 1,
-      peerDependencies: { waffle: "*" },
+      peerDependencies: { "@waffle-os/runtime": "*" },
       dependencies: pkg.registryDependencies,
     });
     put(
@@ -89,24 +89,24 @@ function fixture(context: TestContext) {
   });
   put("package.json", {
     waffleHostInterface: 1,
-    peerDependencies: { waffle: "*" },
-    devDependencies: { waffle: runtimeSpecifier },
+    peerDependencies: { "@waffle-os/runtime": "*" },
+    devDependencies: { "@waffle-os/runtime": runtimeSpecifier },
   });
-  put("node_modules/waffle/package.json", {
+  put("node_modules/@waffle-os/runtime/package.json", {
     name: "@waffle-os/runtime",
     version: "107",
     main: "index.js",
     waffleHostInterface: 1,
   });
-  put("node_modules/waffle/index.js", "");
+  put("node_modules/@waffle-os/runtime/index.js", "");
   put("package-lock.json", {
     packages: Object.fromEntries(
-      [["node_modules/waffle", { resolved: runtimeUrl }]].concat(
+      [["node_modules/@waffle-os/runtime", { resolved: runtimeUrl }]].concat(
         packages.map((pkg) => [`node_modules/${pkg.name}`, { resolved: pkg.url }]),
       ),
     ),
   });
-  put("bun.lock", `"waffle": ["@waffle-os/runtime@107", "", {}, "sha512-fixture"]`);
+  put("bun.lock", `"@waffle-os/runtime": ["@waffle-os/runtime@107", "", {}, "sha512-fixture"]`);
   return { root, put, change, bytes, runtimeUrl, gitDependency, release };
 }
 
@@ -138,7 +138,12 @@ test("wildcard peers share one physical runtime and preserve unrelated Git edges
   assert.equal(result.artifactCount, 16);
 });
 
-for (const name of ["waffle", "waffle-base", "@waffle/python", "waffle-git"]) {
+for (const name of [
+  "@waffle-os/runtime",
+  "@waffle-os/base",
+  "@waffle-os/python",
+  "@waffle-os/git",
+]) {
   test(`${name} missing or mismatched metadata fails without importing family code`, (context) => {
     const f = fixture(context);
     const path = `node_modules/${name}/package.json`;
@@ -155,12 +160,12 @@ for (const name of ["waffle", "waffle-base", "@waffle/python", "waffle-git"]) {
 
 test("a nested runtime fails even with matching metadata and one claimed lock entry", (context) => {
   const f = fixture(context);
-  f.put("node_modules/waffle-base/node_modules/waffle/package.json", {
+  f.put("node_modules/@waffle-os/base/node_modules/@waffle-os/runtime/package.json", {
     name: "@waffle-os/runtime",
     main: "index.js",
     waffleHostInterface: 1,
   });
-  f.put("node_modules/waffle-base/node_modules/waffle/index.js", "");
+  f.put("node_modules/@waffle-os/base/node_modules/@waffle-os/runtime/index.js", "");
   assert.throws(() => verifyInstalledWaffle(f.root), /duplicate physical runtime/);
 });
 
@@ -168,16 +173,16 @@ test("both package locks reject extra runtime entries", (context) => {
   const f = fixture(context);
   f.change("package-lock.json", (lock) => {
     Object.assign(Object(lock.packages), {
-      "node_modules/waffle-base/node_modules/waffle": { resolved: f.runtimeUrl },
+      "node_modules/@waffle-os/base/node_modules/@waffle-os/runtime": { resolved: f.runtimeUrl },
     });
   });
   assert.throws(() => verifyInstalledWaffle(f.root), /one npm runtime/);
   f.change("package-lock.json", (lock) => {
-    delete Object(lock.packages)["node_modules/waffle-base/node_modules/waffle"];
+    delete Object(lock.packages)["node_modules/@waffle-os/base/node_modules/@waffle-os/runtime"];
   });
   f.put(
     "bun.lock",
-    `"waffle": ["@waffle-os/runtime@107"]\n"waffle-base/waffle": ["@waffle-os/runtime@107"]`,
+    `"@waffle-os/runtime": ["@waffle-os/runtime@107"]\n"@waffle-os/base/@waffle-os/runtime": ["@waffle-os/runtime@107"]`,
   );
   assert.throws(() => verifyInstalledWaffle(f.root), /one Bun runtime/);
 });
@@ -185,7 +190,7 @@ test("both package locks reject extra runtime entries", (context) => {
 for (const path of ["guest.wasm", "guest-program.json"]) {
   test(`changed ${path} is rejected independently of host compatibility`, (context) => {
     const f = fixture(context);
-    f.put(`node_modules/waffle-coreutils/${path}`, "changed bytes");
+    f.put(`node_modules/@waffle-os/coreutils/${path}`, "changed bytes");
     assert.throws(() => verifyInstalledPrograms(f.root, f.bytes), /mismatch/);
   });
 }
@@ -227,29 +232,29 @@ test("a same-interface runtime update does not require a family rebind", (contex
   f.change("sources.lock.json", (sources) => {
     Object.assign(Object(sources.waffle), {
       version: "108",
-      specifier: "npm:@waffle-os/runtime@108",
+      specifier: "108",
       tarball: "https://registry.example.test/@waffle-os/runtime/-/runtime-108.tgz",
       archiveBytes: 8,
       archiveSha256: "c".repeat(64),
     });
   });
-  f.change("node_modules/waffle/package.json", (pkg) => {
+  f.change("node_modules/@waffle-os/runtime/package.json", (pkg) => {
     pkg.version = "108";
   });
   f.change("package.json", (pkg) => {
-    pkg.devDependencies = { waffle: "npm:@waffle-os/runtime@108" };
+    pkg.devDependencies = { "@waffle-os/runtime": "108" };
   });
   f.change("package-lock.json", (lock) => {
     Object.assign(Object(lock.packages), {
-      "node_modules/waffle": {
+      "node_modules/@waffle-os/runtime": {
         resolved: "https://registry.example.test/@waffle-os/runtime/-/runtime-108.tgz",
       },
     });
   });
-  f.put("bun.lock", '"waffle": ["@waffle-os/runtime@108"]');
+  f.put("bun.lock", '"@waffle-os/runtime": ["@waffle-os/runtime@108"]');
   assert.equal(verifyInstalledPrograms(f.root, f.bytes).artifactCount, 16);
   assert.equal(
-    readFileSync(resolve(f.root, "node_modules/waffle-base/package.json"), "utf8").includes(
+    readFileSync(resolve(f.root, "node_modules/@waffle-os/base/package.json"), "utf8").includes(
       '"version":"15"',
     ),
     true,
@@ -279,16 +284,16 @@ test("release metadata cannot infer compatibility from an older schema or a runt
   );
 });
 
-for (const path of ["package.json", "node_modules/waffle-base/package.json"]) {
+for (const path of ["package.json", "node_modules/@waffle-os/base/package.json"]) {
   test(`${path} cannot publish a runtime dependency or optional peer`, (context) => {
     const f = fixture(context);
     f.change(path, (pkg) => {
-      pkg.optionalDependencies = { waffle: f.runtimeUrl };
+      pkg.optionalDependencies = { "@waffle-os/runtime": f.runtimeUrl };
     });
     assert.throws(() => verifyInstalledWaffle(f.root), /forbidden Waffle/);
     f.change(path, (pkg) => {
       delete pkg.optionalDependencies;
-      pkg.peerDependenciesMeta = { waffle: { optional: true } };
+      pkg.peerDependenciesMeta = { "@waffle-os/runtime": { optional: true } };
     });
     assert.throws(() => verifyInstalledWaffle(f.root), /peer is required/);
   });
@@ -296,7 +301,7 @@ for (const path of ["package.json", "node_modules/waffle-base/package.json"]) {
 
 test("unrelated Git edges and the pinned release manifest cannot change", (context) => {
   const f = fixture(context);
-  f.change("node_modules/waffle-git/package.json", (pkg) => {
+  f.change("node_modules/@waffle-os/git/package.json", (pkg) => {
     pkg.dependencies = { unrelated: "changed" };
   });
   assert.throws(() => verifyInstalledPrograms(f.root, f.bytes), /changed dependency edges/);

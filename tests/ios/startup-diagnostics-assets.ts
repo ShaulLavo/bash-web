@@ -1,7 +1,7 @@
 import { build } from "esbuild";
 import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { PreparationContext } from "waffle/testing/page-runner";
+import type { PreparationContext } from "@waffle-os/runtime/testing/page-runner";
 
 export interface StartupDemo {
   entry: string;

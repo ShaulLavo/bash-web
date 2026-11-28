@@ -1,7 +1,7 @@
 // Public bun-wasm exports an async installer and worker. This fixture stays disabled
 // until its Bun package, shared Waffle commit, and matching receipted guest are verified.
 // No Bun implementation or internal ABI is copied into this repository.
-import { createRuntime, type Runtime } from "waffle";
+import { createRuntime, type Runtime } from "@waffle-os/runtime";
 import type { BrowserRuntimeLease } from "../../src/browser/main";
 
 export type InstallBunAdapters = (

@@ -264,7 +264,7 @@ export function packCiArtifacts(root: string, directory: string) {
     const staged = resolve(release, `wasm32-wasip1/release/${name}.wasm`);
     const source =
       name === "env" && !existsSync(staged)
-        ? resolve(root, "node_modules/waffle-coreutils/dist/env.wasm")
+        ? resolve(root, "node_modules/@waffle-os/coreutils/dist/env.wasm")
         : staged;
     copy(source, resolve(directory, `${name}.wasm`));
   }

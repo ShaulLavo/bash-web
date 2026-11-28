@@ -36,7 +36,6 @@ release_source_revision() {
   printf '%s\n' "$direct"
 }
 
-# The runtime is published to npm as @waffle-os/runtime and installed under the `waffle` alias.
 update_runtime() {
   local tag version current_version revision specifier tarball archive_sha archive_bytes builder_sha patch_sha tmp
   tag=$(latest_release_tag ShaulLavo/waffle '@waffle-os/runtime@')
@@ -47,7 +46,7 @@ update_runtime() {
   fi
 
   revision=$(release_source_revision https://github.com/ShaulLavo/waffle.git "$tag") || return
-  specifier="npm:@waffle-os/runtime@${version}"
+  specifier="$version"
   tarball="https://registry.npmjs.org/@waffle-os/runtime/-/runtime-${version}.tgz"
   curl --fail --location --silent --show-error "$tarball" > "$scratch/runtime.tgz"
   node scripts/build/check-waffle-release.ts runtime "$scratch/runtime.tgz" "$version"
@@ -60,7 +59,9 @@ update_runtime() {
     "https://raw.githubusercontent.com/ShaulLavo/waffle/${revision}/packages/waffle/patches/wasi-libc/preopen-scan.patch" |
     sha256sum | cut -d ' ' -f 1)
 
-  sed -i "s|$(jq -r '.waffle.specifier' sources.lock.json)|${specifier}|g" package.json
+  jq --arg version "$version" '.devDependencies["@waffle-os/runtime"] = $version' \
+    package.json > "$scratch/package.json"
+  mv "$scratch/package.json" package.json
   tmp=$(mktemp)
   jq --arg version "$version" --arg tag "$tag" --arg revision "$revision" \
     --arg specifier "$specifier" --arg tarball "$tarball" --arg archive_sha "$archive_sha" \
@@ -83,12 +84,10 @@ update_runtime() {
 }
 
 update_programs() {
-  local current_tag tag version current_version
-  current_tag=$(grep -oE 'programs-v[0-9]+\.[0-9]+\.[0-9]+' package.json | sed -n '1p' || true)
-  [[ -n "$current_tag" ]] || return 0
+  local tag version current_version
   tag=$(latest_release_tag ShaulLavo/waffle programs-v)
   version=${tag#programs-v}
-  current_version=${current_tag#programs-v}
+  current_version=$(jq -r '.wafflePrograms.version' sources.lock.json)
   [[ "$version" == "$current_version" ]] && return 0
   local manifest_url manifest_sha manifest_bytes tmp
   manifest_url="https://github.com/ShaulLavo/waffle/releases/download/${tag}/program-release.json"
@@ -109,7 +108,12 @@ update_programs() {
      | .wafflePrograms.releaseManifest = {url: $url, bytes: $bytes, sha256: $sha256}
      | .wafflePrograms.runtime = ($release[0].runtime | {url, bytes, sha256})' sources.lock.json > "$tmp"
   mv "$tmp" sources.lock.json
-  sed -E -i "s|programs-v${current_version}|${tag}|g; s|(waffle-[[:alnum:]-]+-)${current_version}(\.tgz)|\1${version}\2|g" package.json
+  jq --arg version "$version" --slurpfile release "$scratch/program-release.json" '
+    .dependencies |= with_entries(
+      .key as $package
+      | if any($release[0].packages[]; .name == $package) then .value = $version else . end
+    )' package.json > "$scratch/package.json"
+  mv "$scratch/package.json" package.json
 }
 
 update_native_waffle() {
@@ -130,9 +134,5 @@ update_runtime
 update_programs
 bash .github/scripts/update-hotkeys.sh
 update_native_waffle
-# Move the version-specific script grant with the runtime pin.
-tmp=$(mktemp)
-jq --arg version "$(jq -r '.waffle.version' sources.lock.json)"   '.allowScripts |= with_entries(if (.key | startswith("waffle@")) then .key = ("waffle@" + $version) else . end)' package.json > "$tmp"
-mv "$tmp" package.json
 npm install --package-lock-only --ignore-scripts --force
 bun install --lockfile-only --ignore-scripts

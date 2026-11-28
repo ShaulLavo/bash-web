@@ -1,4 +1,4 @@
-import { declareModuleMemory, pages, type MemoryDeclaration } from "waffle";
+import { declareModuleMemory, pages, type MemoryDeclaration } from "@waffle-os/runtime";
 
 // The standalone shell producer owns one defined, private, capped memory. Waffle's
 // public declaration writer records it for child launches but returns no root list.

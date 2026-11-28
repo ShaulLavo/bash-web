@@ -1,4 +1,4 @@
-import type { RuntimeStartupStage } from "waffle";
+import type { RuntimeStartupStage } from "@waffle-os/runtime";
 
 // Keep runtime transport milestones distinct from the awaits they actually complete.
 const runtimeStartupStages = [

@@ -1,4 +1,4 @@
-import { createRuntime } from "waffle";
+import { createRuntime } from "@waffle-os/runtime";
 import { createShell, SharedBridge, control } from "../../src/index";
 import { createPrompt, defaultPromptConfig, WorkBudget } from "../../src/prompt/index";
 import { TurnFilesystem } from "../../src/prompt/fs";

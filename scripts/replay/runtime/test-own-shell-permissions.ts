@@ -11,8 +11,8 @@ import {
 import { runRoot } from "../../waffle-compat.ts";
 import { familyWasmPath } from "../../build/family-assets.ts";
 import type * as Api from "../../build/waffle-node-api.ts";
-import type { Runtime } from "waffle";
-import type { FilesystemClient } from "waffle/fs/client";
+import type { Runtime } from "@waffle-os/runtime";
+import type { FilesystemClient } from "@waffle-os/runtime/fs/client";
 
 const waffle = (await import(
   new URL("../../../.build/node/api.mjs", import.meta.url).href
@@ -25,7 +25,7 @@ const guest = resolve(
 const testApiBundle = await build({
   stdin: {
     contents:
-      'export { Wasi } from "waffle/core"; export { FilesystemClient } from "waffle/fs/client";',
+      'export { Wasi } from "@waffle-os/runtime/core"; export { FilesystemClient } from "@waffle-os/runtime/fs/client";',
     resolveDir: import.meta.dirname,
   },
   bundle: true,
@@ -37,8 +37,8 @@ const testApiBundle = await build({
 const testApi = (await import(
   "data:text/javascript;base64," +
     Buffer.from(testApiBundle.outputFiles[0].contents).toString("base64")
-)) as Pick<typeof import("waffle/core"), "Wasi"> &
-  Pick<typeof import("waffle/fs/client"), "FilesystemClient">;
+)) as Pick<typeof import("@waffle-os/runtime/core"), "Wasi"> &
+  Pick<typeof import("@waffle-os/runtime/fs/client"), "FilesystemClient">;
 
 async function withRuntime(body: (runtime: Runtime, fs: FilesystemClient) => Promise<void>) {
   installNodeWorkers();

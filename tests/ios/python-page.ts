@@ -1,4 +1,4 @@
-import type { HostCase, HostWorker } from "waffle/testing/page-runner";
+import type { HostCase, HostWorker } from "@waffle-os/runtime/testing/page-runner";
 import { PythonEvaluation } from "./python-evaluation";
 import { pythonWaitTask } from "./python-wait";
 

@@ -5,8 +5,8 @@ import { installNodeWorkers, stopNodeWorkers } from "../../build/node-worker-hos
 import { fixture } from "../own-shell-runner-fixture.ts";
 import { runRoot } from "../../waffle-compat.ts";
 import type * as Api from "../../build/waffle-node-api.ts";
-import type { Runtime } from "waffle";
-import type { RuntimeWorkerMessage } from "waffle/browser/worker";
+import type { Runtime } from "@waffle-os/runtime";
+import type { RuntimeWorkerMessage } from "@waffle-os/runtime/browser/worker";
 
 const waffle = (await import(
   new URL("../../../.build/node/api.mjs", import.meta.url).href

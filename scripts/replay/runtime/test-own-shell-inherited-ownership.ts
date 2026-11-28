@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { test } from "node:test";
-import type { PipeEndpoint } from "waffle/proc/pipes";
+import type { PipeEndpoint } from "@waffle-os/runtime/proc/pipes";
 import type * as Api from "../../build/waffle-node-api.ts";
 
 const {

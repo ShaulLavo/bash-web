@@ -2,7 +2,7 @@
 // Its bounded bridge endpoints originated in bun-wasm web/src/runtime-terminals.ts at
 // 8d3d416aa9cb23718ed3487a33d0b06e8e373672. Waffle owns descriptor transport; only the
 // shared-terminal stream policy lives here; token codecs stay in Waffle.
-import type { Stream } from "waffle/core";
+import type { Stream } from "@waffle-os/runtime/core";
 import { SharedBridge, control } from "../bridge";
 import { attachTerminal, createTerminalAdmission, terminalSection } from "./terminal-admission";
 

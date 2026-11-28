@@ -14,7 +14,7 @@ import {
 import { dirname, extname, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import type { PreparationContext, RunOptions } from "waffle/testing/page-runner";
+import type { PreparationContext, RunOptions } from "@waffle-os/runtime/testing/page-runner";
 import { preparedPythonAssets, validatePythonAssetManifest } from "./python-assets";
 
 const preparedRoot = resolve(process.env.BASH_WEB_PYTHON_PREPARED_ROOT ?? "dist");
@@ -93,8 +93,8 @@ test("loads all eight actual prepared roots and all 2,650 released payload rows 
 }, 30_000);
 
 test("records the selected installed .23 interpreter and manifest raw identities", async () => {
-  assert.equal(prepared.source.package, "@waffle/python");
-  assert.equal(prepared.source.version, "0.0.23");
+  assert.equal(prepared.source.package, "@waffle-os/python");
+  assert.equal(prepared.source.version, "0.0.24");
   assert.equal(prepared.source.interpreter.bytes, 6_671_815);
   assert.equal(
     prepared.source.interpreter.sha256,
@@ -106,7 +106,7 @@ test("records the selected installed .23 interpreter and manifest raw identities
     "98d84f8c3645e471794a7537304af0aedac881b2485907211bc4d3d1a55d8c3c",
   );
   const installedRoot = await realpath(
-    resolve(dirname(fileURLToPath(import.meta.resolve("@waffle/python/payload"))), "../assets"),
+    resolve(dirname(fileURLToPath(import.meta.resolve("@waffle-os/python/payload"))), "../assets"),
   );
   const selected = [
     { name: "python.wasm", identity: prepared.source.interpreter },

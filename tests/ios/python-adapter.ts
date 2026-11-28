@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { isAbsolute, resolve } from "node:path";
-import type { HostCase, SuiteAdapter, SuiteCase } from "waffle/testing/page-runner";
+import type { HostCase, SuiteAdapter, SuiteCase } from "@waffle-os/runtime/testing/page-runner";
 import { pythonHostedPage, pythonHostAssets } from "./python-bootstrap";
 import { pythonCaseInventory, type PythonRequest } from "./python-contract";
 import { PythonMeasurement } from "./python-measurement";

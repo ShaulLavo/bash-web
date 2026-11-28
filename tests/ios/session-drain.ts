@@ -6,7 +6,7 @@ import type {
   PreparationContext,
   SuiteAdapter,
   SuiteCase,
-} from "waffle/testing/page-runner";
+} from "@waffle-os/runtime/testing/page-runner";
 import { prepareSessionDrainFixture } from "../helpers/session-drain-fixture";
 import {
   finiteNumber,

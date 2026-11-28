@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { Worker } from "node:worker_threads";
-import type { BrowserProcessBroker } from "waffle/browser/process-broker";
+import type { BrowserProcessBroker } from "@waffle-os/runtime/browser/process-broker";
 import { createFixtureBroker } from "../../tests/helpers/runtime-owner";
-import type { RootPreparationCompletion, RootDescendantPreparation } from "waffle";
+import type { RootPreparationCompletion, RootDescendantPreparation } from "@waffle-os/runtime";
 import {
   attachTerminal,
   attachTerminalInput,
@@ -13,22 +13,22 @@ import {
   claimTerminalAuthority,
   terminalControls,
   type TerminalMember,
-} from "waffle/browser/runtime-terminals";
-import { DescriptorTable } from "waffle/core/descriptors";
-import { createFilesystemIdentity, revokeFilesystem } from "waffle/fs/protocol";
-import { ProcessIdentityAllocator } from "waffle/proc/identity";
-import { ExecutableRegistry } from "waffle/proc/registry";
-import { ProcessTable } from "waffle/proc/table";
-import { requestSignal } from "waffle/proc/signals";
-import { claimOutcome, readOutcome } from "waffle/proc/outcome";
-import type { ProcessContext } from "waffle/proc/types";
+} from "@waffle-os/runtime/browser/runtime-terminals";
+import { DescriptorTable } from "@waffle-os/runtime/core/descriptors";
+import { createFilesystemIdentity, revokeFilesystem } from "@waffle-os/runtime/fs/protocol";
+import { ProcessIdentityAllocator } from "@waffle-os/runtime/proc/identity";
+import { ExecutableRegistry } from "@waffle-os/runtime/proc/registry";
+import { ProcessTable } from "@waffle-os/runtime/proc/table";
+import { requestSignal } from "@waffle-os/runtime/proc/signals";
+import { claimOutcome, readOutcome } from "@waffle-os/runtime/proc/outcome";
+import type { ProcessContext } from "@waffle-os/runtime/proc/types";
 import {
   createWorkerProcessTransport,
   workerProcessState,
   WorkerProcessClient,
   type WorkerProcessMessage,
   type WorkerProcessTransport,
-} from "waffle/proc/worker-client";
+} from "@waffle-os/runtime/proc/worker-client";
 import { SharedBridge, control } from "../bridge";
 import { createTerminalController } from "./terminal-controller";
 import { TerminalOperationError, terminalValue } from "./terminal-producer";

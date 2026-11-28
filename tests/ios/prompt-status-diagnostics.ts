@@ -1,4 +1,4 @@
-import type { HostVerdict } from "waffle/testing/page-runner/page";
+import type { HostVerdict } from "@waffle-os/runtime/testing/page-runner/page";
 
 async function snapshotBrowserStartup(): Promise<unknown> {
   try {

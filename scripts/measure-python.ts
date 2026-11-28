@@ -1,5 +1,5 @@
-import { createRuntime, type ProcessService, type Runtime } from "waffle";
-import { installPython } from "@waffle/python/install";
+import { createRuntime, type ProcessService, type Runtime } from "@waffle-os/runtime";
+import { installPython } from "@waffle-os/python/install";
 import { createShell, type Shell } from "../src/shell.ts";
 import { genericProgramLauncher } from "../src/runtime/program-launcher.ts";
 import {

@@ -1,9 +1,9 @@
-import { parsePythonPayloadManifest } from "@waffle/python/payload";
+import { parsePythonPayloadManifest } from "@waffle-os/python/payload";
 import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { PreparationContext, RunOptions } from "waffle/testing/page-runner";
+import type { PreparationContext, RunOptions } from "@waffle-os/runtime/testing/page-runner";
 
 const runtimeRoots = [
   "python-tests.html",
@@ -95,15 +95,15 @@ async function readAsset(root: string, url: string, signal: AbortSignal) {
 }
 
 async function selectedPython(signal: AbortSignal) {
-  const entry = import.meta.resolve("@waffle/python/payload");
+  const entry = import.meta.resolve("@waffle-os/python/payload");
   const root = dirname(fileURLToPath(new URL("../package.json", entry)));
   const value: unknown = JSON.parse(
     await readFile(resolve(root, "package.json"), { encoding: "utf8", signal }),
   );
   if (!value || typeof value !== "object" || !("name" in value) || !("version" in value))
     throw new Error("Missing selected Python package identity");
-  if (value.name !== "@waffle/python" || value.version !== "0.0.23")
-    throw new Error("Expected selected installed @waffle/python 0.0.23");
+  if (value.name !== "@waffle-os/python" || value.version !== "0.0.24")
+    throw new Error("Expected selected installed @waffle-os/python 0.0.24");
   if (!("waffleHostInterface" in value) || value.waffleHostInterface !== 3)
     throw new Error("Expected Python host interface 3");
   return { root: await realpath(resolve(root, "assets")), version: value.version };
@@ -118,7 +118,7 @@ async function verifySelected(
 ) {
   checkDigest(prepared.digest, expected, url);
   const selected = await readAsset(selectedRoot, url, signal);
-  checkDigest(selected.digest, expected, `selected @waffle/python${url}`);
+  checkDigest(selected.digest, expected, `selected @waffle-os/python${url}`);
   if (!prepared.bytes.equals(selected.bytes))
     throw new Error(`Prepared Python bytes differ from selected install: ${url}`);
   return { file: resolve(selectedRoot, `.${url}`), ...selected.digest };
@@ -172,7 +172,7 @@ export async function preparedPythonAssets(context: PreparationContext, root = r
     inventory,
     payloadBytes,
     source: {
-      package: "@waffle/python",
+      package: "@waffle-os/python",
       version: selected.version,
       interpreter: interpreterSource,
       manifest: manifestSource,

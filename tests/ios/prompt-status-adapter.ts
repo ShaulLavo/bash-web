@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { HostCase, SuiteAdapter } from "waffle/testing/page-runner";
+import type { HostCase, SuiteAdapter } from "@waffle-os/runtime/testing/page-runner";
 import { checkPromptStatusReceipts } from "../helpers/prompt-status-receipts.ts";
 import { compilePromptStatusFixture } from "../helpers/prompt-status-fixture.ts";
 import { promptStatusCase, type PromptStatusRequest } from "./prompt-status-contract.ts";

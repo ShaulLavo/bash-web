@@ -80,16 +80,15 @@ export function prepareWaffleBuildInputs(root: string, download: Download = down
   const release = waffleRelease(root);
   const pkg = json(resolve(root, "package.json"));
   assert.equal(
-    object(pkg.devDependencies).waffle,
+    object(pkg.devDependencies)["@waffle-os/runtime"],
     release.specifier,
     "Waffle release pin mismatch",
   );
   assertPackageHostInterface(pkg, release.hostInterface, "bash-web");
   assertRuntimePeer(pkg, "bash-web");
-  const installed = resolve(root, "node_modules/waffle");
+  const installed = resolve(root, "node_modules/@waffle-os/runtime");
   const metadata = json(resolve(installed, "package.json"));
   assertPackageHostInterface(metadata, release.hostInterface, "installed Waffle");
-  // Installed under the `waffle` alias; the package keeps its published name.
   assert.equal(metadata.name, "@waffle-os/runtime");
   assert.equal(metadata.version, release.version, "Installed Waffle release mismatch");
   assert.equal(

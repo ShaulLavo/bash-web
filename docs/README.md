@@ -6,7 +6,7 @@ Start at the [README](../README.md) for what bash-web is. This page maps the res
 
 - [Getting started](getting-started.md): Build the engine and run your first scripts
 - [Embed a shell in a page](guides/embed-in-a-page.md): Run a script or an interactive shell in the browser
-- [Install program families](guides/install-utilities.md): Install coreutils, findutils, grep, sed, and ripgrep through `waffle-base`
+- [Install program families](guides/install-utilities.md): Install coreutils, findutils, grep, sed, and ripgrep through `@waffle-os/base`
 - [Troubleshooting](troubleshooting.md): Fix `command not found`, isolation errors, missing assets
 
 ## Understand
@@ -20,7 +20,7 @@ Start at the [README](../README.md) for what bash-web is. This page maps the res
 
 ## Look up
 
-- [API reference](reference/api.md): `createShell`, `Shell`, `SharedBridge`, shell registration, and `waffle-base` composition
+- [API reference](reference/api.md): `createShell`, `Shell`, `SharedBridge`, shell registration, and `@waffle-os/base` composition
 - [Browser sessions](session.md): Typed terminal sessions, input queues, submission, prompt receipts, and disposal
 - [Process startup errors](spawn-errors.md): Original Waffle failure causes with bounded diagnostics
 - [Process image replacement](exec.md): Explicit exec and eligible final external commands

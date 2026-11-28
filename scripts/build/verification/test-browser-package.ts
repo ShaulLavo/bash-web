@@ -44,11 +44,11 @@ const bunLock = await readFile(resolve(root, "bun.lock"), "utf8");
 test("browser entry uses a placement-only Waffle peer and an exact development install", () => {
   const peerDependencies = record(pkg.peerDependencies);
   const devDependencies = record(pkg.devDependencies);
-  const peer = text(peerDependencies.waffle);
+  const peer = text(peerDependencies["@waffle-os/runtime"]);
   const version = text(sourceWaffle.version);
   assert.equal(peer, "*");
-  const pin = text(devDependencies.waffle);
-  assert.equal(pin, `npm:@waffle-os/runtime@${version}`);
+  const pin = text(devDependencies["@waffle-os/runtime"]);
+  assert.equal(pin, version);
   assert.equal(sourceWaffle.specifier, pin);
   assertPackageHostInterface(
     pkg,
@@ -58,26 +58,25 @@ test("browser entry uses a placement-only Waffle peer and an exact development i
   assert.match(text(sourceWaffle.revision), /^[0-9a-f]{40}$/);
   assert.match(text(sourceWaffle.archiveSha256), /^[0-9a-f]{64}$/);
   const peerMetadata = optionalRecord(pkg.peerDependenciesMeta);
-  const waffleMetadata = optionalRecord(peerMetadata?.waffle);
+  const waffleMetadata = optionalRecord(peerMetadata?.["@waffle-os/runtime"]);
   assert.notEqual(waffleMetadata?.optional, true);
   const packages = record(lock.packages);
   const rootPackage = record(packages[""]);
-  assert.equal(record(rootPackage.peerDependencies).waffle, peer);
-  assert.equal(record(rootPackage.devDependencies).waffle, pin);
-  const lockedWaffle = record(packages["node_modules/waffle"]);
+  assert.equal(record(rootPackage.peerDependencies)["@waffle-os/runtime"], peer);
+  assert.equal(record(rootPackage.devDependencies)["@waffle-os/runtime"], pin);
+  const lockedWaffle = record(packages["node_modules/@waffle-os/runtime"]);
   const resolved = lockedWaffle.resolved;
   assert.equal(resolved, sourceWaffle.tarball);
-  assert.equal(lockedWaffle.name, "@waffle-os/runtime");
   const integrity = text(lockedWaffle.integrity);
   assert.match(integrity, /^sha512-/);
   assert.ok(bunLock.includes(integrity));
   assert.equal(lockedWaffle.version, sourceWaffle.version);
-  assert.ok(!strings(pkg.trustedDependencies).includes("waffle"));
+  assert.ok(!strings(pkg.trustedDependencies).includes("@waffle-os/runtime"));
   assert.ok(bunLock.includes(pin));
   assert.ok(bunLock.includes('"trustedDependencies"'));
   assert.ok(
     Object.keys(optionalRecord(pkg.allowScripts) ?? {}).every(
-      (name) => !name.startsWith("waffle@"),
+      (name) => !name.startsWith("@waffle-os/runtime@"),
     ),
   );
   const exports = record(pkg.exports);
@@ -89,7 +88,7 @@ test("browser entry uses a placement-only Waffle peer and an exact development i
 });
 
 test("the installed Waffle package declares the accepted source and export paths", async () => {
-  const installed = await readJson("node_modules/waffle/package.json");
+  const installed = await readJson("node_modules/@waffle-os/runtime/package.json");
   assert.equal(installed.version, sourceWaffle.version);
   assertPackageHostInterface(
     installed,

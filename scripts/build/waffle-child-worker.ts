@@ -1,4 +1,8 @@
-import { bootstrap, preview1Executor, type RuntimeWorkerRequest } from "waffle/browser/worker";
+import {
+  bootstrap,
+  preview1Executor,
+  type RuntimeWorkerRequest,
+} from "@waffle-os/runtime/browser/worker";
 import { shellTerminalImports } from "../../src/runtime/guest-imports";
 
 const host = globalThis as unknown as {

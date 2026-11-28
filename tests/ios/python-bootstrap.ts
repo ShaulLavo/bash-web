@@ -1,6 +1,6 @@
 import { build } from "esbuild";
 import { resolve } from "node:path";
-import type { HostedPage, PreparationContext } from "waffle/testing/page-runner";
+import type { HostedPage, PreparationContext } from "@waffle-os/runtime/testing/page-runner";
 import { preparedPythonAssets } from "./python-assets";
 
 export const pythonHostedPage: HostedPage = {

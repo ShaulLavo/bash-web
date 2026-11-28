@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import type { Runtime, RuntimeConsumer } from "waffle";
-import { ProcessIdentityAllocator } from "waffle/proc/identity";
+import type { Runtime, RuntimeConsumer } from "@waffle-os/runtime";
+import { ProcessIdentityAllocator } from "@waffle-os/runtime/proc/identity";
 import {
   connectFilesystemIdentity,
   createFilesystemIdentity,
   reapFilesystem,
-} from "waffle/fs/protocol";
+} from "@waffle-os/runtime/fs/protocol";
 import { BrowserSession } from "bash-web/session";
 import { acquireBrowserRuntime } from "./runtime";
 

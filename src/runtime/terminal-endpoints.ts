@@ -4,8 +4,8 @@ import {
   createTerminalInputPolicy,
   terminalControls,
   type TerminalMode,
-} from "waffle/browser/runtime-terminals";
-import type { RuntimeWorkerRequest } from "waffle/browser/worker";
+} from "@waffle-os/runtime/browser/runtime-terminals";
+import type { RuntimeWorkerRequest } from "@waffle-os/runtime/browser/worker";
 import { SharedBridge, control } from "../bridge";
 import { createBridgeTerminal } from "./runtime-terminals";
 import type { TerminalAdmission } from "./terminal-admission";

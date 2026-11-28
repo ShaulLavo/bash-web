@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
-import { nativeMain, writeResult, type SuiteAdapter } from "waffle/testing/page-runner";
+import { nativeMain, writeResult, type SuiteAdapter } from "@waffle-os/runtime/testing/page-runner";
 
 export interface HostAttachment {
   caseId: string;

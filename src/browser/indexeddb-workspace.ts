@@ -1,4 +1,4 @@
-import type { IndexedDBStorage } from "waffle/fs/indexeddb";
+import type { IndexedDBStorage } from "@waffle-os/runtime/fs/indexeddb";
 
 /** The VfsError codes along an error's cause chain. Errors cross the filesystem worker as VfsError. */
 export function vfsCodes(error: unknown): string[] {
@@ -111,7 +111,7 @@ async function inspect(workspace: string): Promise<"missing" | "readable" | "unr
   let storage: IndexedDBStorage | undefined;
   try {
     if (!(await looksLikeWorkspace(database))) return "missing";
-    const { IndexedDBStorage: Storage } = await import("waffle/fs/indexeddb");
+    const { IndexedDBStorage: Storage } = await import("@waffle-os/runtime/fs/indexeddb");
     storage = Storage.readOnlyConnection(database, () => Promise.resolve()).storage;
     await storage.load();
     return "readable";

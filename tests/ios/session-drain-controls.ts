@@ -1,5 +1,5 @@
 import { createContext, runInContext, type Context } from "node:vm";
-import type { HostCase } from "waffle/testing/page-runner";
+import type { HostCase } from "@waffle-os/runtime/testing/page-runner";
 
 export type DrainOperation =
   | { kind: "script" | "task"; source: string }

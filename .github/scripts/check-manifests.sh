@@ -3,18 +3,21 @@ set -euo pipefail
 
 normalize() {
   jq -S '
+    def scoped_waffle:
+      test("^@waffle-os/(runtime|base|coreutils|findutils|grep|ripgrep|sed|python|git)\\z");
+    def exact_version:
+      test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\z");
+    def owned_archive:
+      test("^((github:ShaulLavo/(tree-sitter-x|tree-sitter-md)#|git\\+https://github.com/ShaulLavo/(bash-web|waffle)\\.git#|https://github.com/ShaulLavo/(waffle|bash-web|ghostty-webgpu|singapore|hotkeys|fregat|bubli)/releases/download/)[^[:space:]]+)\\z");
     def pins:
       with_entries(
-        if (.value | type) == "string" and
-          (.value | test("^((github:ShaulLavo/(tree-sitter-x|tree-sitter-md)#|git\\+https://github.com/ShaulLavo/(bash-web|waffle)\\.git#|https://github.com/ShaulLavo/(waffle|bash-web|ghostty-webgpu|singapore|hotkeys|fregat|bubli)/releases/download/)[^[:space:]]+|npm:@waffle-os/runtime@(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))\\z"))
+        if (.value | type) != "string" then .
+        elif ((.key | scoped_waffle) and (.value | exact_version)) or (.value | owned_archive)
         then .value = "<owned-package-pin>" else . end);
     def section($name): if has($name) then .[$name] |= pins else . end;
     section("dependencies") | section("devDependencies") | section("peerDependencies") |
     section("optionalDependencies") | section("overrides") |
-    if (.workspaces | type) == "object" and (.workspaces | has("catalog")) then .workspaces.catalog |= pins else . end |
-    if has("allowScripts") then .allowScripts |= with_entries(
-      if (.key | test("^waffle@[0-9]+\\.[0-9]+\\.[0-9]+$")) then .key = "waffle@<pin>" else . end)
-    else . end
+    if (.workspaces | type) == "object" and (.workspaces | has("catalog")) then .workspaces.catalog |= pins else . end
   '
 }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createTerminalInput } from "waffle/browser/runtime-terminals";
+import { createTerminalInput } from "@waffle-os/runtime/browser/runtime-terminals";
 import { createTerminalTasks } from "./terminal-control-tasks";
 import { terminalValue } from "./terminal-producer";
 

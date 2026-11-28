@@ -1,13 +1,13 @@
-import type { Runtime } from "waffle";
+import type { Runtime } from "@waffle-os/runtime";
 import { setImmediate } from "node:timers/promises";
-import { DescriptorTable, type Stream } from "waffle/core/descriptors";
-import { createRuntimeTerminalCodec } from "waffle/browser/runtime-terminals";
-import { createWorkerPipeCodec } from "waffle/proc/worker-pipes";
+import { DescriptorTable, type Stream } from "@waffle-os/runtime/core/descriptors";
+import { createRuntimeTerminalCodec } from "@waffle-os/runtime/browser/runtime-terminals";
+import { createWorkerPipeCodec } from "@waffle-os/runtime/proc/worker-pipes";
 import {
   createWorkerProcessTransport,
   WorkerProcessClient,
   type WorkerProcessMessage,
-} from "waffle/proc/worker-client";
+} from "@waffle-os/runtime/proc/worker-client";
 
 type Service = Awaited<ReturnType<Runtime["processes"]>>;
 type Supervisor = Awaited<ReturnType<Service["ready"]>>;

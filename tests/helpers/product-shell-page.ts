@@ -3,9 +3,9 @@ import "@singapore-editor/core/style.css";
 import { Terminal } from "ghostty-public";
 import terminalWasm from "ghostty-public/ghostty-vt.wasm?url";
 import terminalBridge from "ghostty-public/bridge.wasm?url";
-import { BrowserSession } from "bash-web-public/session";
-import { createShell } from "bash-web-public";
-import { createRuntime } from "waffle";
+import { createRuntime } from "@waffle-os/runtime";
+import { BrowserSession } from "../../src/session.ts";
+import { createShell } from "../../src/index.ts";
 
 declare global {
   interface Window {

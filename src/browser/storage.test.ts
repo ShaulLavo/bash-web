@@ -6,11 +6,11 @@ import {
   type Runtime,
   type SharedFilesystemOptions,
   type SharedFilesystemState,
-} from "waffle";
-import { FilesystemError, type FilesystemConnection } from "waffle/fs/protocol";
-import { FilesystemService } from "waffle/fs/service";
-import { withVfsImplementation } from "../../node_modules/waffle/fs/vfs-internal.ts";
-import { MemoryBackend } from "waffle/fs/backend";
+} from "@waffle-os/runtime";
+import { FilesystemError, type FilesystemConnection } from "@waffle-os/runtime/fs/protocol";
+import { FilesystemService } from "@waffle-os/runtime/fs/service";
+import { withVfsImplementation } from "../../node_modules/@waffle-os/runtime/fs/vfs-internal.ts";
+import { MemoryBackend } from "@waffle-os/runtime/fs/backend";
 import { BrowserSession } from "bash-web/session";
 import { acquireBrowserRuntime, type BrowserHostOptions } from "./runtime";
 import { createStartupDiagnostics } from "../runtime/startup-diagnostics";

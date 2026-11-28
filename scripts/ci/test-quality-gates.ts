@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
-import type { ProgramPackage } from "waffle/programs";
+import type { ProgramPackage } from "@waffle-os/runtime/programs";
 import {
   assertBaselineShrinks,
   duplicateArgs,

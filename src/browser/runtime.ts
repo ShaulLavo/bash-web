@@ -1,4 +1,4 @@
-import { createRuntime, VfsError, type Runtime, type VfsMode } from "waffle";
+import { createRuntime, VfsError, type Runtime, type VfsMode } from "@waffle-os/runtime";
 import type { StartupObserver } from "../runtime/startup-diagnostics";
 import type { StorageStartup } from "../runtime/storage";
 import { DEFAULT_WORKSPACE } from "./start-fresh";

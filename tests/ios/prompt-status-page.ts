@@ -1,4 +1,4 @@
-import { startPage } from "waffle/testing/page-runner/page";
+import { startPage } from "@waffle-os/runtime/testing/page-runner/page";
 import { promptStatusCase, type PromptStatusRequest } from "./prompt-status-contract.ts";
 import { promptStatusDiagnostics } from "./prompt-status-diagnostics.ts";
 
