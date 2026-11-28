@@ -52,6 +52,7 @@ fn mkdir_parents_existing_files_and_failures() {
 }
 
 #[test]
+#[cfg(not(target_os = "wasi"))]
 fn standalone_mkdir_checks_read_only_components_before_parent_traversal() {
     let result = std::process::Command::new(env!("CARGO_BIN_EXE_shell-cli"))
         .env_clear()
