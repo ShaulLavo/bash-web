@@ -59,10 +59,13 @@ beforeAll(async () => {
       {
         name: "observer-bootstrap-boundary",
         setup(builder) {
-          builder.onResolve({ filter: /^waffle\/testing\/page-runner\/page$/ }, () => ({
-            path: "page-entry",
-            namespace: "observer-control",
-          }));
+          builder.onResolve(
+            { filter: /^@waffle-os\/runtime\/testing\/page-runner\/page$/ },
+            () => ({
+              path: "page-entry",
+              namespace: "observer-control",
+            }),
+          );
           builder.onLoad({ filter: /.*/, namespace: "observer-control" }, () => ({
             contents: "export const isHostedPage = () => true; export function startPage() {}",
             loader: "js",

@@ -11,10 +11,10 @@ const originalHashes = [
     "tests/helpers/python-cases.ts",
     "734b1c42b0dfca45fa23f85fe3887fa017201b230fbc19b6c4b2f43e8ded66fb",
   ],
-  ["scripts/measure-python.ts", "465b6b256e6d9a389ac1ea12f99ccb1e114f8c1ca2846262f1ef5d3c72bf9b94"],
+  ["scripts/measure-python.ts", "aa39d12ee63978ae710a6aa56a969d8c29ba12ecbc2218c9686380dc4d2d24f8"],
   [
     "scripts/test-own-shell-python.ts",
-    "732f35c6ce76404b47e3084a2c6a2ee7e60027ea990dbc123c0112f761c6e346",
+    "356e238b4d39783c0711f910147ac1d0ca5e8f2c44eaaedff8347690d98be2be",
   ],
 ];
 

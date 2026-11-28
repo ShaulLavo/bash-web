@@ -92,17 +92,20 @@ Cooperative utilities in `waffle-coreutils` use the same `waffle-program-support
 `shell/compat-fixtures/src/family.rs` registers `cat`, `mkdir`, `seq`, and `tail` on `InProcessHost` using the shared `FileSystem` and `FdTable` types directly.
 `waffle-grep` is no longer linked into `shell-compat-fixtures`.
 
-Standalone FreeBSD grep uses a separate host contract.
-Compatibility tests build `freebsd-grep.wasm` from Waffle's `packages/grep` through `npm run build:test-grep`, as documented in [Grep](grep.md).
-That guest does not import `runtime_fs.path_open_cooperative` or `runtime_fs.fd_reopen_alias`.
-It links against Waffle's patched `wasi-libc` and opens operands through standard WASI preview1 `path_open`.
+Standalone FreeBSD `grep` uses a separate host contract.
+It does not import `runtime_fs.path_open_cooperative` or `runtime_fs.fd_reopen_alias`.
+Instead, it links against Waffle's patched `wasi-libc` and opens operands through standard WASI Preview 1 `path_open`, importing only `wasi_snapshot_preview1.*` functions and `runtime_proc.cwd`.
 
-Under standard preview1 `path_open`, Waffle resolves `/dev/fd/N`, `/proc/self/fd/N`, `/dev/stdin`, `/dev/stdout`, and `/dev/stderr` against the child process's own WASI descriptor table.
+Under standard WASI Preview 1 `path_open`, Waffle resolves `/dev/fd/N`, `/proc/self/fd/N`, `/dev/stdin`, `/dev/stdout`, and `/dev/stderr` against the child process's own WASI descriptor table.
 That table holds only the descriptors that the shell bound at spawn, with preopens placed separately.
 Unbound or closed descriptors fail with `ENOENT`.
-FreeBSD grep prints its diagnostic, exits `2`, and continues remaining operands.
-A `-q` match takes priority over earlier file errors, and cancellation status `130` and broken-pipe status `141` are preserved.
-The published `@waffle-os/base` program-family release selected in `package.json` and the `wafflePrograms` entry in `sources.lock.json` ships the earlier cooperative `grep` guest until a published program-family release ships FreeBSD grep.
+FreeBSD `grep` prints its diagnostic, exits `2`, and continues remaining operands.
+A `-q` match takes priority over earlier file errors, and cancellation status `130` and broken-pipe status `141` remain intact.
+
+Two distinct FreeBSD `grep` binaries share this Preview 1 contract:
+
+- The published `@waffle-os/base` `0.0.24` release pinned in `package.json` pulls in `@waffle-os/grep` `0.0.24`, which ships `node_modules/@waffle-os/grep/dist/grep.wasm`. `wafflePrograms.guests.grep` in `sources.lock.json` verifies that 125,493-byte optimized, name-stripped binary from Waffle commit `f5ad810702aa7193d32e941572ef78b89a5650c3` with SHA-256 `adab758d75e84a1791a3ba9e0e1fa88813abc2e4592ac92f04272833242dfd4a`. Its symbol proof records only standard `wasi-libc` symbols and zero `waffle_program_support::runtime::wasi::*` symbols.
+- `npm run build:test-grep` builds bash-web's compatibility-test fixture `freebsd-grep.wasm` separately from Waffle's `packages/grep` at the `waffle-program-support` Git pin in `shell/Cargo.toml`, commit `64829ba1378a210aa564dd93d4c5d8897d2cebfd`. That fixture keeps the linked guest before release optimization and name stripping, as documented in [Grep](grep.md).
 
 ## Manifests, storage, and verification
 

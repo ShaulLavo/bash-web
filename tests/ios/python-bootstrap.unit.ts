@@ -16,10 +16,13 @@ async function bootstrap(close: () => Promise<void>) {
       {
         name: "owned-page-module-control",
         setup(builder) {
-          builder.onResolve({ filter: /^waffle\/testing\/page-runner\/page$/ }, () => ({
-            path: "page",
-            namespace: "control",
-          }));
+          builder.onResolve(
+            { filter: /^@waffle-os\/runtime\/testing\/page-runner\/page$/ },
+            () => ({
+              path: "page",
+              namespace: "control",
+            }),
+          );
           builder.onLoad({ filter: /.*/, namespace: "control" }, () => ({
             contents:
               "export const isHostedPage=()=>true; export const cleanupStorage=async ledger=>ledger; export const startPage=value=>capture(value)",
