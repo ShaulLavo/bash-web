@@ -84,6 +84,25 @@ impl ReadOnlyMount {
             Err(error) => Err(error),
         }
     }
+
+    fn check_mkdir_destination(
+        &self,
+        path: &str,
+        resolved: &str,
+        parents: bool,
+    ) -> Result<(), IoError> {
+        if !self.contains(resolved) {
+            return Ok(());
+        }
+        // The original path may still contain writable directories that mkdir -p will create.
+        let existing = if parents { resolved } else { path };
+        match self.inner.stat(existing, true) {
+            Ok(metadata) if parents && metadata.kind == FileKind::Directory => Ok(()),
+            Ok(_) => Err(IoError::AlreadyExists),
+            Err(_) => Err(IoError::Runtime(69)), // WASI EROFS
+        }
+    }
+
     fn contains(&self, path: &str) -> bool {
         path == self.root
             || path
@@ -104,15 +123,8 @@ impl FileSystem for ReadOnlyMount {
             } else {
                 self.resolve(path)?
             };
-            if self.contains(&resolved) {
-                match self.inner.stat(path, true) {
-                    Ok(metadata) if metadata.kind == FileKind::Directory && parents => Ok(()),
-                    Ok(_) => Err(IoError::AlreadyExists),
-                    Err(_) => Err(IoError::Runtime(69)), // WASI EROFS
-                }
-            } else {
-                self.inner.mkdir(path, parents)
-            }
+            self.check_mkdir_destination(path, &resolved, parents)?;
+            self.inner.mkdir(path, parents)
         }
         .boxed_local()
     }

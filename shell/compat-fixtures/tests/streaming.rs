@@ -62,7 +62,8 @@ fn standalone_mkdir_checks_read_only_components_before_parent_traversal() {
             "-c",
             "mkdir -p /usr/new/../../tmp/blocked; echo status:$?; \
              test ! -e /tmp/blocked && test ! -e /usr/new && \
-             mkdir -p /usr/bin/../../tmp/allowed && test -d /tmp/allowed",
+             mkdir -p /usr/bin/../../tmp/allowed && test -d /tmp/allowed && \
+             mkdir -p /tmp/intermediate/../../usr/bin && test -d /tmp/intermediate",
         ])
         .output()
         .unwrap();
