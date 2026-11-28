@@ -30,13 +30,13 @@ const server = createServer(async (request, response) => {
 try {
   await mkdir(directory, { recursive: true });
   await copyFile(
-    "node_modules/waffle-git/dist/git-command.js",
+    "node_modules/@waffle-os/git/dist/git-command.js",
     resolve(directory, "git-command.js"),
   );
   await build({
     entryPoints: {
       "git-tests": "tests/helpers/git-consumer.ts",
-      "fs-worker": "waffle/browser/fs-worker",
+      "fs-worker": "@waffle-os/runtime/browser/fs-worker",
     },
     outdir: directory,
     bundle: true,

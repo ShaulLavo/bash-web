@@ -1,12 +1,12 @@
 import type { TestContext } from "node:test";
-import { createRuntime, type RuntimeOptions } from "waffle";
-import { MemoryBackend } from "waffle/fs/backend";
-import type { FilesystemConnection } from "waffle/fs/protocol";
-import { FilesystemService } from "waffle/fs/service";
+import { createRuntime, type RuntimeOptions } from "@waffle-os/runtime";
+import { MemoryBackend } from "@waffle-os/runtime/fs/backend";
+import type { FilesystemConnection } from "@waffle-os/runtime/fs/protocol";
+import { FilesystemService } from "@waffle-os/runtime/fs/service";
 import {
   BrowserProcessBroker,
   type BrowserProcessBrokerOptions,
-} from "waffle/browser/process-broker";
+} from "@waffle-os/runtime/browser/process-broker";
 
 // Only the browser Worker boundary is local. The runtime, reservation ledger,
 // filesystem protocol and process broker keep their public ownership paths.

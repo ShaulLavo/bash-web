@@ -3,7 +3,12 @@ import { transform } from "esbuild";
 import { readFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { runInNewContext } from "node:vm";
-import type { Budgets, HeldAssetRequest, HostCase, SuiteAdapter } from "waffle/testing/page-runner";
+import type {
+  Budgets,
+  HeldAssetRequest,
+  HostCase,
+  SuiteAdapter,
+} from "@waffle-os/runtime/testing/page-runner";
 import {
   storageBudget,
   waitForShellReady,

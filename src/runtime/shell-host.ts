@@ -2,17 +2,17 @@
 // Root launch/outcome fencing originally follows bun-wasm web/src/runner.ts at
 // 8d3d416aa9cb23718ed3487a33d0b06e8e373672. This adapter no longer creates an FS,
 // broker or supervisor: the supplied Waffle Runtime is their sole page owner.
-import type { MemoryDeclaration, ProcessService, Runtime } from "waffle";
+import type { MemoryDeclaration, ProcessService, Runtime } from "@waffle-os/runtime";
 import { compileShellModule } from "./shell-memory";
 import { captureShellWorkerStop } from "./native-stop";
 import { markStartup, type StartupObserver } from "./startup-diagnostics";
-import { claimOutcome, readOutcome } from "waffle/proc/outcome";
-import { waitStatus } from "waffle/proc/wait-status";
+import { claimOutcome, readOutcome } from "@waffle-os/runtime/proc/outcome";
+import { waitStatus } from "@waffle-os/runtime/proc/wait-status";
 import {
   createWorkerProcessTransport,
   workerProcessSlots,
   workerProcessState,
-} from "waffle/proc/worker-client";
+} from "@waffle-os/runtime/proc/worker-client";
 import { SharedBridge, control } from "../bridge";
 import type { RuntimeExit, RuntimeProcess, ShellOptions } from "../shell";
 import {

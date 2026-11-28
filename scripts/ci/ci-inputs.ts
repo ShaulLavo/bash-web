@@ -27,7 +27,7 @@ export function nativeInputs(
   scripts: unknown = {},
   dependencies = "",
 ) {
-  if (typeof waffle !== "string" || !/^npm:@waffle-os\/runtime@\d+\.\d+\.\d+$/.test(waffle))
+  if (typeof waffle !== "string" || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(waffle))
     throw new Error("Expected the pinned Waffle build dependency");
   return JSON.stringify([
     entries.filter((entry) => nativePaths.test(entry.split("\t")[1])),
@@ -51,7 +51,7 @@ export function ciInputs(revision: string, root = resolve(import.meta.dirname, "
     native: hash(
       nativeInputs(
         entries,
-        object(pkg.devDependencies).waffle,
+        object(pkg.devDependencies)["@waffle-os/runtime"],
         object(pkg.scripts),
         hash(dependencyInputs(lock)),
       ),

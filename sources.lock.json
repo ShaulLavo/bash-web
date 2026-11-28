@@ -70,34 +70,34 @@
   },
   "waffle": {
     "repository": "https://github.com/ShaulLavo/waffle",
-    "revision": "be2e58bebc094d5185f24f45ed2b7be27d985f30",
+    "revision": "64829ba1378a210aa564dd93d4c5d8897d2cebfd",
     "package": "@waffle-os/runtime",
-    "version": "0.0.156",
-    "specifier": "npm:@waffle-os/runtime@0.0.156",
-    "tarball": "https://registry.npmjs.org/@waffle-os/runtime/-/runtime-0.0.156.tgz",
+    "version": "0.0.160",
+    "specifier": "0.0.160",
+    "tarball": "https://registry.npmjs.org/@waffle-os/runtime/-/runtime-0.0.160.tgz",
     "license": "MIT",
     "descriptorAdapter": "Original local Rust logical-to-physical fd translation and WASI path_open flags/rights adapter, from docs/host-abi.md at the selected revision. No copied runtime implementation. Native MemoryFs uses its own same-node/new-description operation; unexported buffers retain their explicit boundary. See docs/descriptor-reopening.md and plan 004.",
     "permissionAdapter": "Original local Rust adapter from runtime_fs.path_permissions_get documentation at the selected revision. No copied upstream implementation. Preserve the four-word supported-mode/access contract; query metadata without opening payloads. Test-only storage conformance imports fs/vfs-internal.ts from the same pinned source module as SharedFilesystem; product composition stays default FAST and the frozen runner stays public memory.",
     "strategy": "Exact selected host-interface integer required by the JavaScript shell adapter and every installed family; wildcard peer controls placement only. The exact selected runtime archive remains the development dependency for browser builds and tests. One application-created runtime per page owns shared services. No runtime source tree is vendored. Waffle reports runtime_proc startup failures only through typed parent outcomes and full host diagnostics, without child-stdio bytes even before adapter entry. Host-root reporting stays unchanged. Waffle owns lowest-free preopen placement and the single wasi-libc scanner patch; every locally built WASI guest final-links the patched sysroot.",
-    "archiveSha256": "bdafaf7a3d442f6f40e214c29d871d6389ba63ca7873b2777e3ca2c3ef406352",
+    "archiveSha256": "ed5da306bc832cf4c2e4c35fea0640291f47a10576f7c39331e46aad157179b8",
     "buildInputs": {
       "packagePath": "packages/waffle",
       "builderSha256": "b24092a79e1f0d22b12b8eb5615be7229f0331d3b0da2d472aa385984f550e0e",
       "patchSha256": "856730a158d7fdaa08a787c572883a57baaf09a4d967b366c9d198a9c98de302"
     },
     "hostInterface": 3,
-    "archiveBytes": 1967015,
-    "tag": "@waffle-os/runtime@0.0.156"
+    "archiveBytes": 2035760,
+    "tag": "@waffle-os/runtime@0.0.160"
   },
   "wafflePrograms": {
-    "version": "0.0.23",
-    "revision": "3050f69d810fe7c851e487135517698b5dfd93e5",
+    "version": "0.0.24",
+    "revision": "f5ad810702aa7193d32e941572ef78b89a5650c3",
     "provenance": "Function indices from the exact named optimized outputs in the published derivations. Capture verifies the named hashes, reruns scanner and memory checks, and proves that removing only name custom sections yields the released bytes exactly. Final SHA-256 binds these symbols to unchanged executable bytes. Historical local guest provenance is unchanged.",
     "guests": {
       "env": {
-        "sha256": "190da917392cfb6ae7264fec05b1cfdb05b053f3938d76ceb66dd6175c63169e",
-        "namedSha256": "4ff7d9c906b323ff647b90358ba42409e7ccd8ccab8ee4a669ed8ed7270129d0",
-        "nameOffset": 455000,
+        "sha256": "c6f4c3a1cbc399927f7db735230fef5e72e632824b5e48155ea260f0b9516c35",
+        "namedSha256": "619267aa919e64ec56f10260804c2b07a397b9933093d764f0af6f3460c4c93e",
+        "nameOffset": 455187,
         "symbols": {
           "__wasilibc_ensure_environ": 1281,
           "__wasi_fd_close": 1282,
@@ -115,8 +115,8 @@
         }
       },
       "clear": {
-        "sha256": "e08504c4ade7ebe6d07f2c52c5ef621d48cb0d1e3ed525b0b99e8db8e3ebc5c6",
-        "namedSha256": "5194d4942e32731ed884509d428189141b2fbf97ea100b7e0c2ea7e725e7ae75",
+        "sha256": "72ab3d9c9ac5f05db593786b08aa016b9100b13ac5bd8ce2ac51c17cc9c9c5f4",
+        "namedSha256": "29050969d7225b85ba8807df4498ac9bc397fee78259ff0d0412b205828d1e21",
         "nameOffset": 41312,
         "symbols": {
           "__wasi_fd_write": 101,
@@ -124,34 +124,38 @@
         }
       },
       "cat": {
-        "sha256": "d857924213ac1541b439f37e1d7fdcae3c03a7f423a48c8175c47d28e8b29fa1",
-        "namedSha256": "eb84a2dde4152ba8a03aa140304b3c3bc7c82aaec80d70137b02a0a78b5541ec",
-        "nameOffset": 115367,
+        "sha256": "246c53d88390479b316a25f90b74ee5b66b354b6c6e4b47be08b099cb053a2d7",
+        "namedSha256": "64fec1c8a603b026eeb4b83943bb87551cabc73f5b899872abbc4b4a3bf1498c",
+        "nameOffset": 124758,
         "symbols": {
           "waffle_program_support::runtime::wasi::proc_inherited_fd": 0,
-          "waffle_program_support::runtime::wasi::fd_prestat_get": 1,
-          "waffle_program_support::runtime::wasi::fd_prestat_dir_name": 2,
-          "waffle_program_support::runtime::wasi::proc_signal": 3,
+          "waffle_program_support::runtime::wasi::proc_signal": 1,
+          "waffle_program_support::runtime::wasi::fd_prestat_get": 3,
+          "waffle_program_support::runtime::wasi::fd_prestat_dir_name": 4,
           "waffle_program_support::runtime::wasi::proc_interrupted": 5,
-          "waffle_program_support::runtime::wasi::proc_dup": 6,
-          "waffle_program_support::runtime::wasi::path_open": 7,
-          "waffle_program_support::runtime::wasi::proc_fd_kind": 8,
-          "waffle_program_support::runtime::wasi::proc_pipe": 9,
-          "waffle_program_support::runtime::wasi::proc_poll": 10,
-          "waffle_program_support::runtime::wasi::proc_read": 11,
-          "waffle_program_support::runtime::wasi::fd_close": 12,
-          "waffle_program_support::runtime::wasi::path_create_directory": 13,
-          "waffle_program_support::runtime::wasi::path_filestat_get": 14,
-          "waffle_program_support::runtime::wasi::proc_write": 15,
-          "__wasilibc_ensure_environ": 362,
-          "__wasi_fd_write": 363,
-          "__wasi_proc_exit": 364
+          "waffle_program_support::runtime::wasi::fs_fd_reopen_alias": 6,
+          "waffle_program_support::runtime::wasi::proc_fd_kind": 7,
+          "waffle_program_support::runtime::wasi::fs_path_open_cooperative": 8,
+          "waffle_program_support::runtime::wasi::proc_dup": 9,
+          "waffle_program_support::runtime::wasi::proc_pipe": 10,
+          "waffle_program_support::runtime::wasi::proc_poll": 11,
+          "waffle_program_support::runtime::wasi::proc_read": 12,
+          "waffle_program_support::runtime::wasi::path_filestat_get": 13,
+          "waffle_program_support::runtime::wasi::fs_path_permissions_get": 14,
+          "waffle_program_support::runtime::wasi::fd_close": 15,
+          "waffle_program_support::runtime::wasi::path_create_directory": 16,
+          "waffle_program_support::runtime::wasi::proc_write": 17,
+          "waffle_program_support::runtime::wasi::fd_readdir": 18,
+          "waffle_program_support::runtime::wasi::valid_open_options": 376,
+          "__wasilibc_ensure_environ": 393,
+          "__wasi_fd_write": 394,
+          "__wasi_proc_exit": 395
         }
       },
       "echo": {
-        "sha256": "ec62dbab5aaceeb7d7138121532a38668e3f6f7161e3262717bee4307c70b885",
-        "namedSha256": "3d72181a5db84130c4b7f4164ffd89f94a4a0e69960dd913c0a0600717f479e5",
-        "nameOffset": 311276,
+        "sha256": "a402cf78c0ee6e9c9a3df2a4f4da58581b397a6f96e4872e5cdc139749d0bd9a",
+        "namedSha256": "f70ca68efb22bb4f0852560dedd5c3d271bed1f84689b0d979ebc3f4df2aafa7",
+        "nameOffset": 311397,
         "symbols": {
           "__wasi_fd_close": 850,
           "__wasi_fd_fdstat_get": 851,
@@ -166,9 +170,9 @@
         }
       },
       "cut": {
-        "sha256": "bfa751a39176224ca2e2cd5986e6941c9863ebe5e2c17dc1d1778e192a7a6cd1",
-        "namedSha256": "c7461780503de4c7dce8e69139d5b227068d088954d914b09c125cadda825e87",
-        "nameOffset": 450691,
+        "sha256": "dfda1d2fc1fbbb7fd1c3f8f91952dcb4a2766c20c8f248767ccdd4bfe37b45da",
+        "namedSha256": "9262ecfe1c9c929198f166d785fd8cd76f7c7c21dcc55024c27decf99e18f2fe",
+        "nameOffset": 450897,
         "symbols": {
           "__wasi_fd_close": 1212,
           "__wasi_fd_fdstat_get": 1213,
@@ -185,9 +189,9 @@
         }
       },
       "tr": {
-        "sha256": "2a083f96c9965381a7b012428f6d98efbc87da48e38b37007634c24143c9318b",
-        "namedSha256": "265ebcd2550e23101cd9fbd4e9919ae4cebfacb8708eb07f29aa2dfe6ff5514d",
-        "nameOffset": 436150,
+        "sha256": "671e706707127f8f543d5cdbfbb3da58d54c1b86b1018e50fccfe1f1c93016d9",
+        "namedSha256": "a9a974e396d00065d1f439576585b80276f76d13e555a15745201c36a0ed79a2",
+        "nameOffset": 436341,
         "symbols": {
           "__wasi_fd_close": 1227,
           "__wasi_fd_fdstat_get": 1228,
@@ -202,9 +206,9 @@
         }
       },
       "head": {
-        "sha256": "5da7d09c86b85f19b25891e952034154d9a414f732c476857690c2a414fe8cbe",
-        "namedSha256": "019ad01426492190f486b85428d40f235361c870d55caa65487a5d69042d1290",
-        "nameOffset": 435408,
+        "sha256": "76ddfe19c6ac6d05bbe51cbd3bd0077d67f5d1dc8d7bd0aae0b40b90981da211",
+        "namedSha256": "80ca08d4c2c781f485bf41e2a743a1f2d24c6fa40b68582f3c742c2e71ecd08b",
+        "nameOffset": 435574,
         "symbols": {
           "__wasi_fd_close": 1214,
           "__wasi_fd_fdstat_get": 1215,
@@ -222,9 +226,9 @@
         }
       },
       "nl": {
-        "sha256": "3cabb66e78fe37bf2aca3f885f08ba955385e00c9774c175cae9db68d336ca84",
-        "namedSha256": "066c5e246c5e440a7faadb7734cdb559b0d23f6fd44548ee0ad670026549ebde",
-        "nameOffset": 1167895,
+        "sha256": "b1e679af365172c436b57c1579ae4e7825a20408d57a897beb0fa87290b0ef69",
+        "namedSha256": "30a7cff3169d0ec578e596297871e9b4542c69e04205c8c6c4f12faf810a3675",
+        "nameOffset": 1168167,
         "symbols": {
           "__wasi_fd_close": 2423,
           "__wasi_fd_fdstat_get": 2424,
@@ -241,18 +245,18 @@
         }
       },
       "which": {
-        "sha256": "81f20cc86bb97cbf3c57d8341dcb7850ed48ed491fb04d13f7311538f2e2be9e",
-        "namedSha256": "e488edc4fa9f8a375600841d2ae4f559ffa5341177e321483e39859286002d04",
-        "nameOffset": 54278,
+        "sha256": "0d24698ab3bff177fd87c5799e94c57364315bea62e850ffa035f3e4a0d43b0a",
+        "namedSha256": "40855a427cd1dec0df00c3dc81b6ce506f70f85014eb669fc0f85c4e8747f00d",
+        "nameOffset": 54285,
         "symbols": {
           "__wasi_fd_write": 136,
           "__wasi_proc_exit": 137
         }
       },
       "ls": {
-        "sha256": "7018432c0574036b5aeed84ed4d44708084c7fbf479f3930b3cc27a16a9fe666",
-        "namedSha256": "9e5f2362565b425aac45c90ed2225f157250f87ca679ae1d7e15f3756626fff9",
-        "nameOffset": 2242208,
+        "sha256": "ae40f4b3fa26588ae9e5dd31cb845bceadaefb1c454d364e3a5c0b83415f641a",
+        "namedSha256": "235c2aa3a6852e3d4e8e63859ced22be5d389bfda7409611b030efa51740fa18",
+        "nameOffset": 2242598,
         "symbols": {
           "__wasi_fd_close": 2443,
           "__wasi_fd_fdstat_get": 2444,
@@ -272,59 +276,67 @@
         }
       },
       "mkdir": {
-        "sha256": "7d4d70cc3482f8557e67874884129233d7185d354b467d503e26ec47c0ba1309",
-        "namedSha256": "2e61f36efa90e9a34f09236956e44c427c9ceb97da847a3ca0d64e1734aa0967",
-        "nameOffset": 112001,
+        "sha256": "e9da3b4f2d4601b641ac130b13fcfbc2ba6e982c65c18e00e6971121f8f0b0d1",
+        "namedSha256": "b7811d17de263716bf4faf21adf661ebedbf7b63b3d3d1719f04c6ba0b5e87de",
+        "nameOffset": 119228,
         "symbols": {
           "waffle_program_support::runtime::wasi::proc_inherited_fd": 0,
-          "waffle_program_support::runtime::wasi::fd_prestat_get": 1,
-          "waffle_program_support::runtime::wasi::fd_prestat_dir_name": 2,
-          "waffle_program_support::runtime::wasi::proc_signal": 3,
+          "waffle_program_support::runtime::wasi::proc_signal": 1,
+          "waffle_program_support::runtime::wasi::fd_prestat_get": 3,
+          "waffle_program_support::runtime::wasi::fd_prestat_dir_name": 4,
           "waffle_program_support::runtime::wasi::proc_interrupted": 5,
-          "waffle_program_support::runtime::wasi::proc_dup": 6,
-          "waffle_program_support::runtime::wasi::path_open": 7,
-          "waffle_program_support::runtime::wasi::proc_fd_kind": 8,
-          "waffle_program_support::runtime::wasi::proc_pipe": 9,
-          "waffle_program_support::runtime::wasi::proc_poll": 10,
-          "waffle_program_support::runtime::wasi::proc_read": 11,
-          "waffle_program_support::runtime::wasi::fd_close": 12,
-          "waffle_program_support::runtime::wasi::path_create_directory": 13,
-          "waffle_program_support::runtime::wasi::path_filestat_get": 14,
-          "waffle_program_support::runtime::wasi::proc_write": 15,
-          "__wasilibc_ensure_environ": 348,
-          "__wasi_fd_write": 349,
-          "__wasi_proc_exit": 350
+          "waffle_program_support::runtime::wasi::fs_fd_reopen_alias": 6,
+          "waffle_program_support::runtime::wasi::proc_fd_kind": 7,
+          "waffle_program_support::runtime::wasi::fs_path_open_cooperative": 8,
+          "waffle_program_support::runtime::wasi::proc_dup": 9,
+          "waffle_program_support::runtime::wasi::proc_pipe": 10,
+          "waffle_program_support::runtime::wasi::proc_poll": 11,
+          "waffle_program_support::runtime::wasi::proc_read": 12,
+          "waffle_program_support::runtime::wasi::path_filestat_get": 13,
+          "waffle_program_support::runtime::wasi::fs_path_permissions_get": 14,
+          "waffle_program_support::runtime::wasi::fd_close": 15,
+          "waffle_program_support::runtime::wasi::path_create_directory": 16,
+          "waffle_program_support::runtime::wasi::proc_write": 17,
+          "waffle_program_support::runtime::wasi::fd_readdir": 18,
+          "waffle_program_support::runtime::wasi::valid_open_options": 361,
+          "__wasilibc_ensure_environ": 378,
+          "__wasi_fd_write": 379,
+          "__wasi_proc_exit": 380
         }
       },
       "seq": {
-        "sha256": "1f1c7e0b0f7e88fdebcdfd7494c906a4b210824a4447ce65aa47cf506e2a733e",
-        "namedSha256": "f28ca8da9c799bb8ef648f1cb9c57b34ca0e35833944602c8c0a7b70bbc04919",
-        "nameOffset": 108203,
+        "sha256": "3184c1aa5994d8b7e5af5fd20c0f2cb51a00f800cf611954b10f88bb5a0a706b",
+        "namedSha256": "7d188b513643f2c519e6899fdb3a2c575b6f60068e373c09bcf757fe3ca9aece",
+        "nameOffset": 116634,
         "symbols": {
           "waffle_program_support::runtime::wasi::proc_inherited_fd": 0,
-          "waffle_program_support::runtime::wasi::fd_prestat_get": 1,
-          "waffle_program_support::runtime::wasi::fd_prestat_dir_name": 2,
-          "waffle_program_support::runtime::wasi::proc_signal": 3,
+          "waffle_program_support::runtime::wasi::proc_signal": 1,
+          "waffle_program_support::runtime::wasi::fd_prestat_get": 3,
+          "waffle_program_support::runtime::wasi::fd_prestat_dir_name": 4,
           "waffle_program_support::runtime::wasi::proc_interrupted": 5,
-          "waffle_program_support::runtime::wasi::proc_dup": 6,
-          "waffle_program_support::runtime::wasi::path_open": 7,
-          "waffle_program_support::runtime::wasi::proc_fd_kind": 8,
-          "waffle_program_support::runtime::wasi::proc_pipe": 9,
-          "waffle_program_support::runtime::wasi::proc_poll": 10,
-          "waffle_program_support::runtime::wasi::proc_read": 11,
-          "waffle_program_support::runtime::wasi::fd_close": 12,
-          "waffle_program_support::runtime::wasi::path_create_directory": 13,
-          "waffle_program_support::runtime::wasi::path_filestat_get": 14,
-          "waffle_program_support::runtime::wasi::proc_write": 15,
-          "__wasilibc_ensure_environ": 335,
-          "__wasi_fd_write": 336,
-          "__wasi_proc_exit": 337
+          "waffle_program_support::runtime::wasi::fs_fd_reopen_alias": 6,
+          "waffle_program_support::runtime::wasi::proc_fd_kind": 7,
+          "waffle_program_support::runtime::wasi::fs_path_open_cooperative": 8,
+          "waffle_program_support::runtime::wasi::proc_dup": 9,
+          "waffle_program_support::runtime::wasi::proc_pipe": 10,
+          "waffle_program_support::runtime::wasi::proc_poll": 11,
+          "waffle_program_support::runtime::wasi::proc_read": 12,
+          "waffle_program_support::runtime::wasi::path_filestat_get": 13,
+          "waffle_program_support::runtime::wasi::fs_path_permissions_get": 14,
+          "waffle_program_support::runtime::wasi::fd_close": 15,
+          "waffle_program_support::runtime::wasi::path_create_directory": 16,
+          "waffle_program_support::runtime::wasi::proc_write": 17,
+          "waffle_program_support::runtime::wasi::fd_readdir": 18,
+          "waffle_program_support::runtime::wasi::valid_open_options": 352,
+          "__wasilibc_ensure_environ": 369,
+          "__wasi_fd_write": 370,
+          "__wasi_proc_exit": 371
         }
       },
       "sort": {
-        "sha256": "decf9c4d6e426d77b642848f7e896484e6f27a35f2c63a45a901f88e07bff73d",
-        "namedSha256": "1bdf5a9248f1b7a6e7b9be5ef5c568b7ec9ab8cc63d6abcdbfea9600b0d53685",
-        "nameOffset": 2435815,
+        "sha256": "118cd4c542993aa275c193227b32b88d9d1ab34f746c6daac388e23fb98a0dc1",
+        "namedSha256": "918e4b937073f5c8a30bc31e8e29ad177a45db4816bcdf8b47544f7f5a91c996",
+        "nameOffset": 2436108,
         "symbols": {
           "__wasi_fd_close": 2248,
           "__wasi_fd_fdstat_get": 2249,
@@ -347,34 +359,38 @@
         }
       },
       "tail": {
-        "sha256": "e97439a2a74696fe9d0852a39754e03ce7ce3c394f0a82616dbc30583f14f377",
-        "namedSha256": "c898830aabe47c62b8372219cc16a8c3aefd0faa1c03a916dcedfda7fcf95f73",
-        "nameOffset": 121192,
+        "sha256": "38f2600d8b84b10fc818f4b691da39965f257e445caafdfda8541113a963bea4",
+        "namedSha256": "52f7b41b699e60400b25b60258ebff81520ae15a147631a08c73c0fac7a4c72c",
+        "nameOffset": 130616,
         "symbols": {
           "waffle_program_support::runtime::wasi::proc_inherited_fd": 0,
-          "waffle_program_support::runtime::wasi::fd_prestat_get": 1,
-          "waffle_program_support::runtime::wasi::fd_prestat_dir_name": 2,
-          "waffle_program_support::runtime::wasi::proc_signal": 3,
+          "waffle_program_support::runtime::wasi::proc_signal": 1,
+          "waffle_program_support::runtime::wasi::fd_prestat_get": 3,
+          "waffle_program_support::runtime::wasi::fd_prestat_dir_name": 4,
           "waffle_program_support::runtime::wasi::proc_interrupted": 5,
-          "waffle_program_support::runtime::wasi::proc_dup": 6,
-          "waffle_program_support::runtime::wasi::path_open": 7,
-          "waffle_program_support::runtime::wasi::proc_fd_kind": 8,
-          "waffle_program_support::runtime::wasi::proc_pipe": 9,
-          "waffle_program_support::runtime::wasi::proc_poll": 10,
-          "waffle_program_support::runtime::wasi::proc_read": 11,
-          "waffle_program_support::runtime::wasi::fd_close": 12,
-          "waffle_program_support::runtime::wasi::path_create_directory": 13,
-          "waffle_program_support::runtime::wasi::path_filestat_get": 14,
-          "waffle_program_support::runtime::wasi::proc_write": 15,
-          "__wasilibc_ensure_environ": 382,
-          "__wasi_fd_write": 383,
-          "__wasi_proc_exit": 384
+          "waffle_program_support::runtime::wasi::fs_fd_reopen_alias": 6,
+          "waffle_program_support::runtime::wasi::proc_fd_kind": 7,
+          "waffle_program_support::runtime::wasi::fs_path_open_cooperative": 8,
+          "waffle_program_support::runtime::wasi::proc_dup": 9,
+          "waffle_program_support::runtime::wasi::proc_pipe": 10,
+          "waffle_program_support::runtime::wasi::proc_poll": 11,
+          "waffle_program_support::runtime::wasi::proc_read": 12,
+          "waffle_program_support::runtime::wasi::path_filestat_get": 13,
+          "waffle_program_support::runtime::wasi::fs_path_permissions_get": 14,
+          "waffle_program_support::runtime::wasi::fd_close": 15,
+          "waffle_program_support::runtime::wasi::path_create_directory": 16,
+          "waffle_program_support::runtime::wasi::proc_write": 17,
+          "waffle_program_support::runtime::wasi::fd_readdir": 18,
+          "waffle_program_support::runtime::wasi::valid_open_options": 399,
+          "__wasilibc_ensure_environ": 416,
+          "__wasi_fd_write": 417,
+          "__wasi_proc_exit": 418
         }
       },
       "uniq": {
-        "sha256": "9100696bcbf229e9929902a0d96d301183a7f4b6aa43b4c580529380c04b9f07",
-        "namedSha256": "18b5e0f267ade39f0abd57e11765e462088c98686a4dc9c9609b113a723f5839",
-        "nameOffset": 429672,
+        "sha256": "e07c497015c0fb6d4101d9cb7ae15d3459a2a1d56cb7e42b3fa989e402f76ae8",
+        "namedSha256": "35017948a9ccfce01510774f372a0596a004efec00411ff8b10c06c7ae74f5a9",
+        "nameOffset": 429865,
         "symbols": {
           "__wasi_fd_close": 1219,
           "__wasi_fd_fdstat_get": 1220,
@@ -392,9 +408,9 @@
         }
       },
       "wc": {
-        "sha256": "8c96a40b25f8ca287e551354426e412218b8c6b3507c51aed8f7a9da78f041e2",
-        "namedSha256": "320e4ca0a029682fa03bf7359847f1097ee286229ffb17914ebba456bdfbd066",
-        "nameOffset": 479618,
+        "sha256": "44b359eb7b82f770849adedc2b363ab280155ddcc2b7f34d410e005090209c1e",
+        "namedSha256": "27fe369bf41d9a2bb9cb52361f6965bad4ffc43692094f860711875134409628",
+        "nameOffset": 479813,
         "symbols": {
           "__wasi_fd_close": 1365,
           "__wasi_fd_fdstat_get": 1366,
@@ -411,9 +427,9 @@
         }
       },
       "touch": {
-        "sha256": "459d77fe30c42d7239996f7a1d380246d7f0c273ce4eefdce734216a008a93ff",
-        "namedSha256": "b6b50e9fa40d6f87f6bc2171acc4f8d077d52cca24bd1b64332fef535654cd45",
-        "nameOffset": 924093,
+        "sha256": "ed4783bd9f9b2a3dbe1783c710828f9e4c947462630ad3c74014a8bd0efd3cfa",
+        "namedSha256": "cbb89e3ae69c197e03730a11f06cde52992d667a9113d8b14ce3e409a40a10db",
+        "nameOffset": 924372,
         "symbols": {
           "__wasi_fd_close": 1781,
           "__wasi_fd_fdstat_get": 1782,
@@ -434,9 +450,9 @@
         }
       },
       "rm": {
-        "sha256": "51632e4f26c45708d39dda972a09e0bb25d0d4fb153bbad3c181b99b84041991",
-        "namedSha256": "a45b5f30b814b00a62f6c704a6f0e4cee69d1f5dcfafabd3fb1d6b88332385a1",
-        "nameOffset": 524899,
+        "sha256": "44696485e5e158237213d50457116d024b3feb3e6b4ce7a4692853ecb16585af",
+        "namedSha256": "4ceaf05d16687a27ce6c985cbac1c7446517711c657c105d144ee87dc1b621e8",
+        "nameOffset": 525137,
         "symbols": {
           "__wasi_fd_close": 1436,
           "__wasi_fd_fdstat_get": 1437,
@@ -457,9 +473,9 @@
         }
       },
       "cp": {
-        "sha256": "07ab0e905329799371c27ae4ad28edefe947b165263339a6f8595a8a10951a03",
-        "namedSha256": "f98a115307374e423325f0cd88d27875a8d89f02c198acd06a7030bd693f7fdc",
-        "nameOffset": 603370,
+        "sha256": "6f532e22a05a39a5b2e2b450b73f51cde44290e464e8c37846547e0cce0f4f85",
+        "namedSha256": "29278720e0439ea58ce241beb60067134e9d03f4238028cf627ec285997beb33",
+        "nameOffset": 603617,
         "symbols": {
           "__wasi_fd_close": 1537,
           "__wasi_fd_fdstat_get": 1538,
@@ -484,9 +500,9 @@
         }
       },
       "mv": {
-        "sha256": "3b109f62012170f60486111492a42ef3e8743c7059d64cdf06c751b4623b0aea",
-        "namedSha256": "2aa9f9da4d74a51c52153a7c22520e76628d7155567af35d687d75c977f29229",
-        "nameOffset": 530113,
+        "sha256": "d97ff0290aa7455676ba4f290263a6a75150ccdf7cb1c26e677f3d8a08e3e4a5",
+        "namedSha256": "5334daac61d73c51f731e05fa62d4dd03a47a0b7314a6a67d8c0ef3445d5a7a0",
+        "nameOffset": 530354,
         "symbols": {
           "__wasi_fd_close": 1425,
           "__wasi_fd_fdstat_get": 1426,
@@ -506,32 +522,233 @@
           "__wasilibc_find_relpath": 1454
         }
       },
-      "find": {
-        "sha256": "878f233db8a96b477ab41fbd2f720fb6385fe133ba9d0e4784683e7a2cca44d2",
-        "namedSha256": "49229980d6b44a456d7bbd3a1b43bb83b08f9308c8449bad503b3c5c70680bfc",
-        "nameOffset": 2047831,
+      "date": {
+        "sha256": "0b5178f3e29ac54075a8f9a5a9602811847dc27911c82dcfb5eb70cd3b7efcf7",
+        "namedSha256": "ac6d05b395c7bdc470e228558b110c37f96179d1207d2f476239e151e875247b",
+        "nameOffset": 1024988,
         "symbols": {
-          "__wasi_fd_close": 3104,
-          "__wasi_fd_fdstat_get": 3105,
-          "__wasi_fd_filestat_get": 3106,
-          "__wasi_fd_prestat_get": 3107,
-          "__wasi_fd_prestat_dir_name": 3108,
-          "__wasi_fd_read": 3109,
-          "__wasi_fd_readdir": 3110,
-          "__wasi_fd_seek": 3111,
-          "__wasi_fd_write": 3112,
-          "__wasi_proc_exit": 3113,
-          "__wasilibc_nocwd_openat_nomode": 3114,
-          "__wasilibc_nocwd_fstatat": 3115,
-          "__wasilibc_find_relpath_alloc": 3118,
-          "__wasilibc_populate_preopens": 3128,
-          "__wasilibc_find_relpath": 3129
+          "__wasi_fd_close": 1994,
+          "__wasi_fd_fdstat_get": 1995,
+          "__wasi_fd_filestat_get": 1996,
+          "__wasi_fd_prestat_get": 1997,
+          "__wasi_fd_prestat_dir_name": 1998,
+          "__wasi_fd_read": 1999,
+          "__wasi_fd_readdir": 2000,
+          "__wasi_fd_seek": 2001,
+          "__wasi_fd_write": 2002,
+          "__wasi_proc_exit": 2003,
+          "__wasilibc_nocwd_openat_nomode": 2004,
+          "__wasilibc_nocwd_fstatat": 2005,
+          "__wasilibc_find_relpath_alloc": 2008,
+          "__wasilibc_populate_preopens": 2015,
+          "__wasilibc_find_relpath": 2016
+        }
+      },
+      "b2sum": {
+        "sha256": "adfb5b50a5dd3959ecb40bc99762e1adf42a04081b2e159d61de51f1338d9ecf",
+        "namedSha256": "a413277234c9e497e11a185195499210dfea528c1e324d9e5aed4c0b99f9fdd3",
+        "nameOffset": 1240118,
+        "symbols": {
+          "__wasi_fd_close": 1436,
+          "__wasi_fd_fdstat_get": 1437,
+          "__wasi_fd_filestat_get": 1438,
+          "__wasi_fd_prestat_get": 1439,
+          "__wasi_fd_prestat_dir_name": 1440,
+          "__wasi_fd_read": 1441,
+          "__wasi_fd_seek": 1442,
+          "__wasi_fd_write": 1443,
+          "__wasi_proc_exit": 1444,
+          "__wasilibc_nocwd_fstatat": 1445,
+          "__wasilibc_find_relpath_alloc": 1447,
+          "__wasilibc_populate_preopens": 1452,
+          "__wasilibc_find_relpath": 1453
+        }
+      },
+      "cksum": {
+        "sha256": "9986e6c20e057ff5d728da51f360db4571e50f52609c39fa2ef670d033dcbedb",
+        "namedSha256": "03f5fb5525fb4076aae4149311809c26107fc53919c776288f7cd446649e24a6",
+        "nameOffset": 1257296,
+        "symbols": {
+          "__wasi_fd_close": 1481,
+          "__wasi_fd_fdstat_get": 1482,
+          "__wasi_fd_filestat_get": 1483,
+          "__wasi_fd_prestat_get": 1484,
+          "__wasi_fd_prestat_dir_name": 1485,
+          "__wasi_fd_read": 1486,
+          "__wasi_fd_seek": 1487,
+          "__wasi_fd_write": 1488,
+          "__wasi_proc_exit": 1489,
+          "__wasilibc_nocwd_fstatat": 1490,
+          "__wasilibc_find_relpath_alloc": 1492,
+          "__wasilibc_populate_preopens": 1497,
+          "__wasilibc_find_relpath": 1498
+        }
+      },
+      "md5sum": {
+        "sha256": "ecb8d99ccdad665d9d3b275ded24225064ace1edad27df995c671e7e9d45144c",
+        "namedSha256": "b52759434b75445d78dec7b20e77d16c6cd902e4e2cc812dce465210dbaf8455",
+        "nameOffset": 1238219,
+        "symbols": {
+          "__wasi_fd_close": 1433,
+          "__wasi_fd_fdstat_get": 1434,
+          "__wasi_fd_filestat_get": 1435,
+          "__wasi_fd_prestat_get": 1436,
+          "__wasi_fd_prestat_dir_name": 1437,
+          "__wasi_fd_read": 1438,
+          "__wasi_fd_seek": 1439,
+          "__wasi_fd_write": 1440,
+          "__wasi_proc_exit": 1441,
+          "__wasilibc_nocwd_fstatat": 1442,
+          "__wasilibc_find_relpath_alloc": 1444,
+          "__wasilibc_populate_preopens": 1449,
+          "__wasilibc_find_relpath": 1450
+        }
+      },
+      "sha1sum": {
+        "sha256": "a9d1ccaf662fcd4077a23abbe8514a0f55c5f16247a8d9b136a25ec6833683c0",
+        "namedSha256": "65d6650a006866542578598df1ebb725a8767a9749c1fa601c41cfc784b2ed91",
+        "nameOffset": 1238222,
+        "symbols": {
+          "__wasi_fd_close": 1433,
+          "__wasi_fd_fdstat_get": 1434,
+          "__wasi_fd_filestat_get": 1435,
+          "__wasi_fd_prestat_get": 1436,
+          "__wasi_fd_prestat_dir_name": 1437,
+          "__wasi_fd_read": 1438,
+          "__wasi_fd_seek": 1439,
+          "__wasi_fd_write": 1440,
+          "__wasi_proc_exit": 1441,
+          "__wasilibc_nocwd_fstatat": 1442,
+          "__wasilibc_find_relpath_alloc": 1444,
+          "__wasilibc_populate_preopens": 1449,
+          "__wasilibc_find_relpath": 1450
+        }
+      },
+      "sha224sum": {
+        "sha256": "4d97734b5a93c3743bfb0a5e7216b46e5793e8910ce29aa2326619e70f70bc6d",
+        "namedSha256": "f85b77ff8b4dab66f4aabec2c5dcd84b195d61aa6974f745e494e43cfa9fbbab",
+        "nameOffset": 1238245,
+        "symbols": {
+          "__wasi_fd_close": 1433,
+          "__wasi_fd_fdstat_get": 1434,
+          "__wasi_fd_filestat_get": 1435,
+          "__wasi_fd_prestat_get": 1436,
+          "__wasi_fd_prestat_dir_name": 1437,
+          "__wasi_fd_read": 1438,
+          "__wasi_fd_seek": 1439,
+          "__wasi_fd_write": 1440,
+          "__wasi_proc_exit": 1441,
+          "__wasilibc_nocwd_fstatat": 1442,
+          "__wasilibc_find_relpath_alloc": 1444,
+          "__wasilibc_populate_preopens": 1449,
+          "__wasilibc_find_relpath": 1450
+        }
+      },
+      "sha256sum": {
+        "sha256": "41dac8bec4e5e38686b37a59b49bb8a36ed6556a4ac50bdf166ea0b601e3e977",
+        "namedSha256": "6af5cc3e547c2fcb8f30de0a43ece147e60217d2d80d6231f96033a5b7ce842e",
+        "nameOffset": 1238247,
+        "symbols": {
+          "__wasi_fd_close": 1433,
+          "__wasi_fd_fdstat_get": 1434,
+          "__wasi_fd_filestat_get": 1435,
+          "__wasi_fd_prestat_get": 1436,
+          "__wasi_fd_prestat_dir_name": 1437,
+          "__wasi_fd_read": 1438,
+          "__wasi_fd_seek": 1439,
+          "__wasi_fd_write": 1440,
+          "__wasi_proc_exit": 1441,
+          "__wasilibc_nocwd_fstatat": 1442,
+          "__wasilibc_find_relpath_alloc": 1444,
+          "__wasilibc_populate_preopens": 1449,
+          "__wasilibc_find_relpath": 1450
+        }
+      },
+      "sha384sum": {
+        "sha256": "a6307bcafeb9ab5ab2920935152c453c9b9c11b69849dc9aafcb73b2e31e468a",
+        "namedSha256": "1b140874f5450da67fcfcaace68493be702f62f347341334730a85c1ebd67b12",
+        "nameOffset": 1238247,
+        "symbols": {
+          "__wasi_fd_close": 1433,
+          "__wasi_fd_fdstat_get": 1434,
+          "__wasi_fd_filestat_get": 1435,
+          "__wasi_fd_prestat_get": 1436,
+          "__wasi_fd_prestat_dir_name": 1437,
+          "__wasi_fd_read": 1438,
+          "__wasi_fd_seek": 1439,
+          "__wasi_fd_write": 1440,
+          "__wasi_proc_exit": 1441,
+          "__wasilibc_nocwd_fstatat": 1442,
+          "__wasilibc_find_relpath_alloc": 1444,
+          "__wasilibc_populate_preopens": 1449,
+          "__wasilibc_find_relpath": 1450
+        }
+      },
+      "sha512sum": {
+        "sha256": "efdb4127ffb451053f7c4c59b512b8b1ceb41f2b8d838546e0d79be1196a13d0",
+        "namedSha256": "4fb1cb743b5744d306664b6f92581d7b7e48f46efb4769a258fd2c18f9640c15",
+        "nameOffset": 1238247,
+        "symbols": {
+          "__wasi_fd_close": 1433,
+          "__wasi_fd_fdstat_get": 1434,
+          "__wasi_fd_filestat_get": 1435,
+          "__wasi_fd_prestat_get": 1436,
+          "__wasi_fd_prestat_dir_name": 1437,
+          "__wasi_fd_read": 1438,
+          "__wasi_fd_seek": 1439,
+          "__wasi_fd_write": 1440,
+          "__wasi_proc_exit": 1441,
+          "__wasilibc_nocwd_fstatat": 1442,
+          "__wasilibc_find_relpath_alloc": 1444,
+          "__wasilibc_populate_preopens": 1449,
+          "__wasilibc_find_relpath": 1450
+        }
+      },
+      "sum": {
+        "sha256": "9ff080ea92112be7f28140577e485ec435eee6674306a1e42179dc61738c6917",
+        "namedSha256": "01d995799dfbd12d3bc312bfe16149c7f88e753276ef4372922ee6701fd9a373",
+        "nameOffset": 388712,
+        "symbols": {
+          "__wasi_fd_close": 1045,
+          "__wasi_fd_fdstat_get": 1046,
+          "__wasi_fd_filestat_get": 1047,
+          "__wasi_fd_prestat_get": 1048,
+          "__wasi_fd_prestat_dir_name": 1049,
+          "__wasi_fd_read": 1050,
+          "__wasi_fd_write": 1051,
+          "__wasi_proc_exit": 1052,
+          "__wasilibc_nocwd_fstatat": 1053,
+          "__wasilibc_find_relpath_alloc": 1055,
+          "__wasilibc_populate_preopens": 1060,
+          "__wasilibc_find_relpath": 1061
+        }
+      },
+      "find": {
+        "sha256": "19725d4462568ba2b3ae60232bc694a8809e337468f7148edce70deb6be99252",
+        "namedSha256": "106031c7cd7708a2f2f385010d3dd2b6c462ca37f43003e303c00284b3d87f65",
+        "nameOffset": 2038074,
+        "symbols": {
+          "__wasi_fd_close": 3070,
+          "__wasi_fd_fdstat_get": 3071,
+          "__wasi_fd_filestat_get": 3072,
+          "__wasi_fd_prestat_get": 3073,
+          "__wasi_fd_prestat_dir_name": 3074,
+          "__wasi_fd_read": 3075,
+          "__wasi_fd_readdir": 3076,
+          "__wasi_fd_seek": 3077,
+          "__wasi_fd_write": 3078,
+          "__wasi_proc_exit": 3079,
+          "__wasilibc_nocwd_openat_nomode": 3080,
+          "__wasilibc_nocwd_fstatat": 3081,
+          "__wasilibc_find_relpath_alloc": 3084,
+          "__wasilibc_populate_preopens": 3094,
+          "__wasilibc_find_relpath": 3095
         }
       },
       "xargs": {
-        "sha256": "c5d696fbeac24f7b638d8612bfc0e6dbcc58ce34ba6e5ef22551b0fdd0d26154",
-        "namedSha256": "725639ff66b71f35f976a7805b74b8ba9b8ec3fb2c6b3333855a4dc5e7072cdb",
-        "nameOffset": 285086,
+        "sha256": "563de2ea099432e4c6d2de43b4c70720e2fff63d70a9df825fe9908597e200e3",
+        "namedSha256": "5f8837d7bb530c32c490d97d49e8c4eb927a05325591710728a8895eaf4b3969",
+        "nameOffset": 285221,
         "symbols": {
           "__wasilibc_ensure_environ": 871,
           "__wasi_fd_close": 872,
@@ -551,34 +768,31 @@
         }
       },
       "grep": {
-        "sha256": "99fd9bd48e90765273a55de35c5f8b5e89b37d69035f39ef7a5c2da67737c236",
-        "namedSha256": "56131b71b8e770692f6eb69cbcb6d3420657baea4de13e00d860f0eafedc9aac",
-        "nameOffset": 882119,
+        "sha256": "adab758d75e84a1791a3ba9e0e1fa88813abc2e4592ac92f04272833242dfd4a",
+        "namedSha256": "8f35bc6634235a5bf6c1517d816cd80a03d60313ccf56773a8eb05d4ba70a37c",
+        "nameOffset": 125161,
         "symbols": {
-          "waffle_program_support::runtime::wasi::proc_inherited_fd": 0,
-          "waffle_program_support::runtime::wasi::fd_prestat_get": 1,
-          "waffle_program_support::runtime::wasi::fd_prestat_dir_name": 2,
-          "waffle_program_support::runtime::wasi::proc_signal": 3,
-          "waffle_program_support::runtime::wasi::proc_interrupted": 6,
-          "waffle_program_support::runtime::wasi::proc_dup": 7,
-          "waffle_program_support::runtime::wasi::path_open": 8,
-          "waffle_program_support::runtime::wasi::proc_fd_kind": 9,
-          "waffle_program_support::runtime::wasi::proc_pipe": 10,
-          "waffle_program_support::runtime::wasi::proc_poll": 11,
-          "waffle_program_support::runtime::wasi::proc_read": 12,
-          "waffle_program_support::runtime::wasi::fd_close": 13,
-          "waffle_program_support::runtime::wasi::path_create_directory": 14,
-          "waffle_program_support::runtime::wasi::path_filestat_get": 15,
-          "waffle_program_support::runtime::wasi::proc_write": 16,
-          "__wasilibc_ensure_environ": 1666,
-          "__wasi_fd_write": 1667,
-          "__wasi_proc_exit": 1668
+          "__wasi_fd_close": 51,
+          "__wasi_fd_fdstat_get": 52,
+          "__wasi_fd_fdstat_set_flags": 53,
+          "__wasi_fd_filestat_get": 54,
+          "__wasi_fd_prestat_get": 55,
+          "__wasi_fd_prestat_dir_name": 56,
+          "__wasi_fd_read": 57,
+          "__wasi_fd_readdir": 58,
+          "__wasi_fd_seek": 59,
+          "__wasi_fd_write": 60,
+          "__wasilibc_nocwd_openat_nomode": 61,
+          "__wasilibc_nocwd_fstatat": 64,
+          "__wasilibc_find_relpath_alloc": 66,
+          "__wasilibc_populate_preopens": 71,
+          "__wasilibc_find_relpath": 72
         }
       },
       "rg": {
-        "sha256": "352626409ff7ade5b5c9627f9d7cf92694c08821aaa9ff141c81325b59efba2c",
-        "namedSha256": "19c79f41259afc4065c6591d428ec3938e8e37a1321c8c490cc3f9bc134a9966",
-        "nameOffset": 1984199,
+        "sha256": "682fd898d4fdfb503dc7555201501f0686268789b072e9bacbe967cb33e186ac",
+        "namedSha256": "674cbec8031f8ac143a985acd4b2e1794ac7264e7638467c9f1c578ac0e2cf88",
+        "nameOffset": 1984849,
         "symbols": {
           "__wasi_fd_close": 4031,
           "__wasi_fd_fdstat_get": 4032,
@@ -599,9 +813,9 @@
         }
       },
       "sed": {
-        "sha256": "29e910b446e2db1b25d9cf2a78a46eabbb1cba94a857765c72e27819afcb4331",
-        "namedSha256": "53bdfdfe9ba8545d8d70e2f3c63c48b12a6379780318bc7b558ec5434f75004b",
-        "nameOffset": 1368709,
+        "sha256": "c0c5388289672e45a94211a43a2d0887aeb0b33b4bd561c82740285111889789",
+        "namedSha256": "e5ec0c316ea734a81e4afeaf5d39fdfeb0f0b28005fc666c541748846cabf5e8",
+        "nameOffset": 1369131,
         "symbols": {
           "__wasi_fd_close": 2941,
           "__wasi_fd_fdstat_get": 2942,
@@ -618,14 +832,14 @@
       }
     },
     "releaseManifest": {
-      "url": "https://github.com/ShaulLavo/waffle/releases/download/programs-v0.0.23/program-release.json",
-      "bytes": 617759,
-      "sha256": "a46f8abe50d270a07ca6038080a33f2df0672d695b91323c6e7f8f771c37edf4"
+      "url": "https://github.com/ShaulLavo/waffle/releases/download/programs-v0.0.24/program-release.json",
+      "bytes": 621846,
+      "sha256": "263c30330ed41fa18c829fa6e4b862e681fbd222f0b88e33772d54c46a648a49"
     },
     "runtime": {
-      "url": "https://github.com/ShaulLavo/waffle/releases/download/waffle-v0.0.140/waffle-0.0.140.tgz",
-      "bytes": 4134295,
-      "sha256": "f586e2d2800f44da57e043ba1e9925761fd69f26e1de1446d479ad37e5fba12c"
+      "url": "https://registry.npmjs.org/@waffle-os/runtime/-/runtime-0.0.160.tgz",
+      "bytes": 2035760,
+      "sha256": "ed5da306bc832cf4c2e4c35fea0640291f47a10576f7c39331e46aad157179b8"
     }
   },
   "wasiLibc": {
@@ -635,8 +849,8 @@
     "upstreamPath": "libc-bottom-half/sources/preopens.c",
     "sdk": "wasi-sdk 34.0",
     "patchOwner": "waffle",
-    "patchPath": ".build/waffle-inputs/be2e58bebc094d5185f24f45ed2b7be27d985f30/packages/waffle/patches/wasi-libc/preopen-scan.patch",
-    "builder": ".build/waffle-inputs/be2e58bebc094d5185f24f45ed2b7be27d985f30/packages/waffle/scripts/build-wasi-libc.sh",
+    "patchPath": ".build/waffle-inputs/64829ba1378a210aa564dd93d4c5d8897d2cebfd/packages/waffle/patches/wasi-libc/preopen-scan.patch",
+    "builder": ".build/waffle-inputs/64829ba1378a210aa564dd93d4c5d8897d2cebfd/packages/waffle/scripts/build-wasi-libc.sh",
     "changes": "After prestat BADF, query fdstat: continue past an open non-preopen, stop at a genuinely absent fd, preserve fatal handling of other errors. Every local WASI guest uses the owned patched sysroot at final link; Rust self-contained libc is disabled.",
     "documentation": "docs/wasi-libc.md"
   },

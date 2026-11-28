@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
-import type { HostCase, HostVerdict } from "waffle/testing/page-runner";
+import type { HostCase, HostVerdict } from "@waffle-os/runtime/testing/page-runner";
 import { hostCaseControl } from "./host-case-control.ts";
 import {
   drivePromptStatus,

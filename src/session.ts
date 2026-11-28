@@ -8,7 +8,7 @@ import {
   type ShellPrompt,
 } from "./index";
 import { control } from "./bridge";
-import type { SharedFilesystemState } from "waffle";
+import type { SharedFilesystemState } from "@waffle-os/runtime";
 import { waitForStorage, type StorageStartup } from "./runtime/storage";
 
 export type SessionState = "starting" | "ready" | "running" | "exited" | "failed";

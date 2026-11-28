@@ -74,6 +74,8 @@ struct Fake {
 impl Fake {
     fn new(executor: Executor) -> Rc<Self> {
         let (stdout, output) = io::capture(4 * 1024 * 1024);
+        let fs = MemoryFs::new(4 * 1024 * 1024);
+        fs.mkdir("/dev", true).unwrap();
         Rc::new(Self {
             executor,
             fds: RefCell::new(BTreeMap::from([
@@ -123,7 +125,7 @@ impl Fake {
             parse_gate: Cancel::new(),
             eof_ack: Cancel::new(),
             descendant_gate: Cancel::new(),
-            fs: MemoryFs::new(4 * 1024 * 1024),
+            fs,
             output,
         })
     }
@@ -210,6 +212,19 @@ impl Fake {
         let used = fake_wasi_page(&entries, cookie, output)?;
         self.readdir_calls.borrow_mut().push((fd, cookie, used));
         Ok(used)
+    }
+}
+
+fn open_errno(error: IoError) -> i32 {
+    match error {
+        IoError::BadDescriptor => 76,
+        IoError::NotDirectory => 54,
+        IoError::AlreadyExists => 20,
+        IoError::Unsupported => 58,
+        IoError::InvalidPath => 28,
+        IoError::LimitExceeded => 48,
+        IoError::Runtime(errno) => errno,
+        _ => 44,
     }
 }
 
@@ -302,19 +317,27 @@ impl support::Abi for Fake {
         output[16..20].copy_from_slice(&(length as u32).to_le_bytes());
         Ok(24 + length)
     }
-    fn open(&self, path: &str, options: &OpenOptions) -> Result<u32, i32> {
-        let Some(fd) = io::descriptor_number(path) else {
-            return Ok(self.fd(self.fs.open(path, options).map_err(|_| 44)?));
-        };
-        let mut fds = FdTable::default();
-        fds.insert(fd, self.fds.borrow().get(&fd).cloned().ok_or(44)?);
-        let endpoint = io::open_path(path, &fds, options)
-            .map_err(|_| 44)?
-            .open(&self.fs, options)
+    fn open_cooperative(
+        &self,
+        path: &str,
+        options: &OpenOptions,
+        expected_alias: Option<u32>,
+    ) -> Result<CooperativeOpen<u32>, i32> {
+        let opening = self
+            .fs
+            .open_cooperative(path, options, expected_alias)
             .now_or_never()
-            .unwrap()
-            .map_err(|_| 44)?;
-        Ok(self.fd(endpoint))
+            .expect("MemoryFs opens synchronously")
+            .map_err(open_errno)?;
+        Ok(match opening {
+            CooperativeOpen::Inode(endpoint) => CooperativeOpen::Inode(self.fd(endpoint)),
+            CooperativeOpen::Alias(logical) => CooperativeOpen::Alias(logical),
+        })
+    }
+    fn reopen_alias(&self, fd: u32, options: &OpenOptions) -> Result<u32, i32> {
+        let endpoint = self.fds.borrow().get(&fd).cloned().ok_or(8)?;
+        let reopened = endpoint.reopen(options).map_err(open_errno)?;
+        Ok(self.fd(reopened))
     }
     fn read(&self, fd: u32, output: &mut [u8]) -> Result<usize, i32> {
         self.reads.borrow_mut().push((fd, output.len()));

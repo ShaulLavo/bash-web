@@ -1,4 +1,8 @@
-import type { Runtime, SharedFilesystemState, SharedFilesystemStateObserver } from "waffle";
+import type {
+  Runtime,
+  SharedFilesystemState,
+  SharedFilesystemStateObserver,
+} from "@waffle-os/runtime";
 import { markStartup, type StartupObserver } from "./startup-diagnostics.ts";
 
 type Listener = (state: SharedFilesystemState) => void;

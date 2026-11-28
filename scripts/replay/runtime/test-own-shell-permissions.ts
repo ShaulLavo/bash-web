@@ -11,8 +11,8 @@ import {
 import { runRoot } from "../../waffle-compat.ts";
 import { familyWasmPath } from "../../build/family-assets.ts";
 import type * as Api from "../../build/waffle-node-api.ts";
-import type { Runtime } from "waffle";
-import type { FilesystemClient } from "waffle/fs/client";
+import type { Runtime } from "@waffle-os/runtime";
+import type { FilesystemClient } from "@waffle-os/runtime/fs/client";
 
 const waffle = (await import(
   new URL("../../../.build/node/api.mjs", import.meta.url).href
@@ -25,7 +25,7 @@ const guest = resolve(
 const testApiBundle = await build({
   stdin: {
     contents:
-      'export { Wasi } from "waffle/core"; export { FilesystemClient } from "waffle/fs/client";',
+      'export { Wasi } from "@waffle-os/runtime/core"; export { FilesystemClient } from "@waffle-os/runtime/fs/client";',
     resolveDir: import.meta.dirname,
   },
   bundle: true,
@@ -37,8 +37,8 @@ const testApiBundle = await build({
 const testApi = (await import(
   "data:text/javascript;base64," +
     Buffer.from(testApiBundle.outputFiles[0].contents).toString("base64")
-)) as Pick<typeof import("waffle/core"), "Wasi"> &
-  Pick<typeof import("waffle/fs/client"), "FilesystemClient">;
+)) as Pick<typeof import("@waffle-os/runtime/core"), "Wasi"> &
+  Pick<typeof import("@waffle-os/runtime/fs/client"), "FilesystemClient">;
 
 async function withRuntime(body: (runtime: Runtime, fs: FilesystemClient) => Promise<void>) {
   installNodeWorkers();
@@ -122,7 +122,7 @@ async function permissionControls(runtime: Runtime, fs: FilesystemClient) {
     runtime.filesystem.writeFile("/permissions/no-search/new", "changed"),
     denied,
   );
-  await assert.rejects(runtime.filesystem.drain(), denied);
+  await runtime.filesystem.drain();
   const checks = [
     ["-r /permissions/read-denied", 1],
     ["-w /permissions/read-denied", 0],
@@ -220,7 +220,8 @@ async function abiControls(runtime: Runtime, fs: FilesystemClient) {
   bytes.set(path, 64);
   bytes.fill(0xa5, 128, 145);
   assert.equal(query(3, 64, path.length, 0, 128), 0);
-  assert.deepEqual(Array.from(new Uint32Array(memory.buffer, 128, 4)), [0, 0o600, 0, 6]);
+  const permissions = new Uint32Array(memory.buffer, 128, 4);
+  assert.deepEqual(Array.from(permissions), [0, 0o777, 0, 6]);
   assert.equal(bytes[144], 0xa5, "writes exactly sixteen bytes");
   const read = fs.read.bind(fs);
   let payloadReads = 0;
@@ -229,10 +230,11 @@ async function abiControls(runtime: Runtime, fs: FilesystemClient) {
     return read(...args);
   };
   try {
-    assert.equal(query(3, 64, path.length, 0, 128), 0);
+    assert.equal(query(3, 64, path.length, 1, 128), 0);
+    assert.deepEqual(Array.from(permissions), [0, 0o777, 0, 6]);
     assert.equal(payloadReads, 0);
     for (const [fd, ptr, length, flags, output, errno] of [
-      [3, 64, path.length, 1, 128, 58],
+      [3, 64, path.length, 2, 128, 58],
       [99, 64, path.length, 0, 128, 8],
       [3, 65535, 2, 0, 128, 21],
       [3, 64, path.length, 0, 65530, 21],

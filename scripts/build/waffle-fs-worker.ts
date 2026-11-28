@@ -1,4 +1,4 @@
-import { installFilesystemWorker, MemoryBackend, VfsError } from "waffle/fs";
+import { installFilesystemWorker, MemoryBackend, VfsError } from "@waffle-os/runtime/fs";
 
 interface FilesystemScope {
   onmessage: ((event: MessageEvent) => void) | null;

@@ -11,9 +11,8 @@ publish.workspace = true
 # native test bridge to Waffle's program families. Never packaged.
 [dependencies]
 shell-engine = { path = "../engine" }
-waffle-program-support = { git = "https://github.com/ShaulLavo/waffle", rev = "be2e58bebc094d5185f24f45ed2b7be27d985f30" }
-waffle-coreutils = { git = "https://github.com/ShaulLavo/waffle", rev = "be2e58bebc094d5185f24f45ed2b7be27d985f30" }
-waffle-grep = { git = "https://github.com/ShaulLavo/waffle", rev = "be2e58bebc094d5185f24f45ed2b7be27d985f30" }
+waffle-program-support = { git = "https://github.com/ShaulLavo/waffle", rev = "64829ba1378a210aa564dd93d4c5d8897d2cebfd" }
+waffle-coreutils = { git = "https://github.com/ShaulLavo/waffle", rev = "64829ba1378a210aa564dd93d4c5d8897d2cebfd" }
 futures.workspace = true
 serde.workspace = true
 serde_json = "1"

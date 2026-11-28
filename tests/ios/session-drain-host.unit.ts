@@ -3,8 +3,12 @@ import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runPageSuite, writeResult, type SuiteResult } from "waffle/testing/page-runner";
-import { PlaywrightDriver } from "waffle/testing/page-runner/playwright";
+import {
+  runPageSuite,
+  writeResult,
+  type SuiteResult,
+} from "@waffle-os/runtime/testing/page-runner";
+import { PlaywrightDriver } from "@waffle-os/runtime/testing/page-runner/playwright";
 import { finalizeHostDiagnostics } from "./host-diagnostic-delivery.ts";
 import { installSessionDrainFixture, sessionDrainAdapter } from "./session-drain.ts";
 import { record, selectSessionDrainDiagnostic, sessionDrainIds } from "./session-drain-support.ts";

@@ -11,7 +11,7 @@ await build({
     root: "scripts/build/waffle-root-worker.ts",
     child: "scripts/build/waffle-child-worker.ts",
     shell: "src/runtime/worker.ts",
-    preview1: "waffle/browser/preview1-worker",
+    preview1: "@waffle-os/runtime/browser/preview1-worker",
     fs: "scripts/build/waffle-fs-worker.ts",
     thread: "scripts/build/node-worker-thread.ts",
   },

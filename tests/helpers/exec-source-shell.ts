@@ -1,4 +1,4 @@
-import type { Runtime } from "waffle";
+import type { Runtime } from "@waffle-os/runtime";
 
 export async function registerExecSourceShell(runtime: Runtime): Promise<void> {
   const response = await fetch(new URL("programs/shell-engine.wasm", document.baseURI));

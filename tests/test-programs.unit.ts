@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import type { Runtime } from "waffle";
+import type { Runtime } from "@waffle-os/runtime";
 import { registerTestPrograms } from "./helpers/test-programs";
 
 function fixture(context: TestContext) {

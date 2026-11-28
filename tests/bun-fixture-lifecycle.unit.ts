@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import type { Runtime } from "waffle";
-import { createFilesystemIdentity, type FilesystemConnection } from "waffle/fs/protocol";
+import type { Runtime } from "@waffle-os/runtime";
+import {
+  createFilesystemIdentity,
+  type FilesystemConnection,
+} from "@waffle-os/runtime/fs/protocol";
 import { createBunRuntimeLease, type InstallBunAdapters } from "./helpers/bun-fixture";
 
 function browserOwner(context: TestContext) {

@@ -45,7 +45,10 @@ test("the reset takes the lock names Waffle's IndexedDB owners use", () => {
   // The names are Waffle internals; this fails when a Waffle update renames either one.
   const [maintenance, writer] = workspaceLockNames("${name}");
   const source = (file: string) =>
-    readFileSync(new URL(`../../node_modules/waffle/fs/${file}`, import.meta.url), "utf8");
+    readFileSync(
+      new URL(`../../node_modules/@waffle-os/runtime/fs/${file}`, import.meta.url),
+      "utf8",
+    );
   assert.ok(source("storage-maintenance.ts").includes(maintenance), maintenance);
   assert.ok(source("indexeddb.ts").includes(writer), writer);
   assert.ok(source("idle-owner.ts").includes(writer), writer);

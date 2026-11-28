@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { test, type TestContext } from "node:test";
 import { resolve } from "node:path";
 import { build } from "esbuild";
-import type { Runtime } from "waffle";
+import type { Runtime } from "@waffle-os/runtime";
 import type { PromptProvider } from "bash-web";
 import type { BrowserSession, SessionOptions, SessionState } from "bash-web/session";
 import type { Shell, ShellOptions, RuntimeExit } from "../../src/shell.ts";

@@ -3,11 +3,9 @@ import "@singapore-editor/core/style.css";
 import { Terminal } from "ghostty-public";
 import terminalWasm from "ghostty-public/ghostty-vt.wasm?url";
 import terminalBridge from "ghostty-public/bridge.wasm?url";
-import { BrowserSession } from "bash-web-public/session";
-import { createShell } from "bash-web-public";
-import { createRuntime } from "waffle";
-import shellWorker from "../../node_modules/bash-web-public/dist/shell-worker.js?url";
-import filesystemWorker from "../../node_modules/bash-web-public/dist/fs-worker.js?url";
+import { createRuntime } from "@waffle-os/runtime";
+import { BrowserSession } from "../../src/session.ts";
+import { createShell } from "../../src/index.ts";
 
 declare global {
   interface Window {
@@ -24,7 +22,7 @@ function element(id: string) {
 function mount() {
   const status = element("status");
   const runtime = createRuntime({
-    filesystem: { mode: "memory", workerURL: filesystemWorker },
+    filesystem: { mode: "memory", workerURL: "/fs-worker.js" },
   });
   const editor = new Editor(element("editor"), {
     defaultText: "",
@@ -45,7 +43,7 @@ function mount() {
     runtime,
     cwd: "/workspace",
     wasmUrl: "/product-shell/shell-engine.wasm",
-    workerUrl: shellWorker,
+    workerUrl: "/shell-worker.js",
     env: { PS1: "integration$ ", TERM: "xterm-256color" },
   };
 

@@ -1,11 +1,11 @@
 // Original telemetry lifecycle regressions. Diagnostics borrow pipe state without owning it.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import type { ProcessService, Runtime } from "waffle";
-import { DescriptorTable } from "waffle/core/descriptors";
-import { claimOutcome } from "waffle/proc/outcome";
-import { PipeController } from "waffle/proc/pipes";
-import { ProcessErrno, ProcessError } from "waffle/proc/types";
+import type { ProcessService, Runtime } from "@waffle-os/runtime";
+import { DescriptorTable } from "@waffle-os/runtime/core/descriptors";
+import { claimOutcome } from "@waffle-os/runtime/proc/outcome";
+import { PipeController } from "@waffle-os/runtime/proc/pipes";
+import { ProcessErrno, ProcessError } from "@waffle-os/runtime/proc/types";
 import {
   confirmWorkerProcessJob,
   createWorkerProcessTransport,
@@ -13,7 +13,7 @@ import {
   workerProcessDirectoryId,
   workerProcessState,
   type WorkerProcessTransport,
-} from "waffle/proc/worker-client";
+} from "@waffle-os/runtime/proc/worker-client";
 import {
   observeGuest,
   observeProcessMessage,

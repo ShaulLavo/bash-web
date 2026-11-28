@@ -16,7 +16,7 @@ export function waffleBuildFixture(root: string, builder: string, patch: string)
     hostInterface: 1,
     revision: hash(builder + patch).slice(0, 40),
     version: "0.0.91",
-    specifier: "npm:@waffle-os/runtime@0.0.91",
+    specifier: "0.0.91",
     tarball: "https://registry.npmjs.org/@waffle-os/runtime/-/runtime-0.0.91.tgz",
     buildInputs: {
       packagePath: "packages/waffle",
@@ -33,13 +33,13 @@ export function waffleBuildFixture(root: string, builder: string, patch: string)
     "package.json",
     JSON.stringify({
       waffleHostInterface: waffle.hostInterface,
-      devDependencies: { waffle: waffle.specifier },
-      peerDependencies: { waffle: "*" },
+      devDependencies: { "@waffle-os/runtime": waffle.specifier },
+      peerDependencies: { "@waffle-os/runtime": "*" },
     }),
   );
   put("sources.lock.json", JSON.stringify({ waffle }));
   put(
-    "node_modules/waffle/package.json",
+    "node_modules/@waffle-os/runtime/package.json",
     JSON.stringify({
       name: "@waffle-os/runtime",
       waffleHostInterface: waffle.hostInterface,
@@ -48,10 +48,10 @@ export function waffleBuildFixture(root: string, builder: string, patch: string)
     }),
   );
   put(
-    "node_modules/waffle/program-build-tools.mjs",
-    `export * from ${JSON.stringify(import.meta.resolve("waffle/program-build-tools"))};\n`,
+    "node_modules/@waffle-os/runtime/program-build-tools.mjs",
+    `export * from ${JSON.stringify(import.meta.resolve("@waffle-os/runtime/program-build-tools"))};\n`,
   );
-  put("node_modules/waffle/scripts/build-wasi-libc.sh", builder);
+  put("node_modules/@waffle-os/runtime/scripts/build-wasi-libc.sh", builder);
   const staged = `.build/waffle-inputs/${waffle.revision}/packages/waffle`;
   put(`${staged}/scripts/build-wasi-libc.sh`, builder);
   put(`${staged}/patches/wasi-libc/preopen-scan.patch`, patch);

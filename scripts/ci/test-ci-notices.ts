@@ -57,19 +57,19 @@ function receipt(directory: string, text: string) {
 function browserInputs(consumer: string) {
   for (const [directory, label] of [
     [".sources/ghostty-webgpu", "Ghostty"],
-    ["node_modules/waffle", "Waffle"],
+    ["node_modules/@waffle-os/runtime", "Waffle"],
     ["node_modules/@fregat/hotkeys", "Hotkeys"],
     ["node_modules/remix", "Remix"],
-    ["node_modules/waffle-coreutils", "Coreutils"],
-    ["node_modules/waffle-findutils", "Findutils"],
-    ["node_modules/waffle-grep", "Grep"],
-    ["node_modules/waffle-sed", "Sed"],
-    ["node_modules/waffle-ripgrep", "Ripgrep"],
+    ["node_modules/@waffle-os/coreutils", "Coreutils"],
+    ["node_modules/@waffle-os/findutils", "Findutils"],
+    ["node_modules/@waffle-os/grep", "Grep"],
+    ["node_modules/@waffle-os/sed", "Sed"],
+    ["node_modules/@waffle-os/ripgrep", "Ripgrep"],
   ]) {
     put(consumer, `${directory}/LICENSE`, `${label} license ©\n`);
     put(consumer, `${directory}/licenses/extra.txt`, `${label} extra notice\n`);
   }
-  put(consumer, "node_modules/waffle-ripgrep/dist/rg.NOTICES.txt", "Ripgrep license notice\n");
+  put(consumer, "node_modules/@waffle-os/ripgrep/dist/rg.NOTICES.txt", "Ripgrep license notice\n");
   mkdirSync(resolve(consumer, "scripts/build"), { recursive: true });
   copyFileSync(
     resolve(root, "scripts/build/browser-notices.ts"),

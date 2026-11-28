@@ -1,18 +1,18 @@
 // Original integration probe for the exact typed outcomes consumed by shell-runtime's ABI.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DescriptorTable } from "waffle/core/descriptors";
-import type { FileSystem } from "waffle/core/filesystem";
-import { ProcessABI } from "waffle/proc/abi";
-import { claimOutcome } from "waffle/proc/outcome";
-import { controlStore } from "waffle/proc/control";
-import type { ProcessExit } from "waffle/proc/types";
+import { DescriptorTable } from "@waffle-os/runtime/core/descriptors";
+import type { FileSystem } from "@waffle-os/runtime/core/filesystem";
+import { ProcessABI } from "@waffle-os/runtime/proc/abi";
+import { claimOutcome } from "@waffle-os/runtime/proc/outcome";
+import { controlStore } from "@waffle-os/runtime/proc/control";
+import type { ProcessExit } from "@waffle-os/runtime/proc/types";
 import {
   confirmWorkerProcessJob,
   createWorkerProcessTransport,
   WorkerProcessClient,
   workerProcessState,
-} from "waffle/proc/worker-client";
+} from "@waffle-os/runtime/proc/worker-client";
 
 const outcomes: {
   name: string;

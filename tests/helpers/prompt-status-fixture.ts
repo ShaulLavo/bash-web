@@ -5,8 +5,8 @@ export async function compilePromptStatusFixture(): Promise<string> {
     stdin: {
       resolveDir: process.cwd(),
       contents: `
-import { createRuntime } from "waffle";
-import { installPrograms } from "waffle/programs";
+import { createRuntime } from "@waffle-os/runtime";
+import { installPrograms } from "@waffle-os/runtime/programs";
 import { guestLauncher } from "./src/runtime/worker-launcher";
 import { signalStatusGuest } from "./tests/helpers/signal-status-guest";
 import { createShell, control } from "./src/index";

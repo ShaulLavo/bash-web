@@ -2,16 +2,16 @@
 // only browser workers and the page's already-owned service capabilities are stubbed.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import type { ProcessService, Runtime, RuntimeConsumer } from "waffle";
+import type { ProcessService, Runtime, RuntimeConsumer } from "@waffle-os/runtime";
 import {
   type ProcessController,
   type RuntimeRootOptions,
   type WorkerLaunchOptions,
-} from "waffle/browser/process-broker";
-import { createProcessIdentity } from "waffle/browser/process-context";
-import { ExecutableRegistry } from "waffle/proc/registry";
-import { ProcessTable } from "waffle/proc/table";
-import type { ChildExitEvent, ProcessContext } from "waffle/proc/types";
+} from "@waffle-os/runtime/browser/process-broker";
+import { createProcessIdentity } from "@waffle-os/runtime/browser/process-context";
+import { ExecutableRegistry } from "@waffle-os/runtime/proc/registry";
+import { ProcessTable } from "@waffle-os/runtime/proc/table";
+import type { ChildExitEvent, ProcessContext } from "@waffle-os/runtime/proc/types";
 import type { ShellWorkerRequest } from "./worker";
 import {
   connectFilesystemIdentity,
@@ -20,17 +20,17 @@ import {
   revokeFilesystem,
   reapFilesystem,
   type FilesystemIdentity,
-} from "waffle/fs/protocol";
-import { ProcessIdentityAllocator } from "waffle/proc/identity";
-import { DescriptorTable } from "waffle/core/descriptors";
-import { claimOutcome } from "waffle/proc/outcome";
+} from "@waffle-os/runtime/fs/protocol";
+import { ProcessIdentityAllocator } from "@waffle-os/runtime/proc/identity";
+import { DescriptorTable } from "@waffle-os/runtime/core/descriptors";
+import { claimOutcome } from "@waffle-os/runtime/proc/outcome";
 import { SharedBridge, control, OUTPUT_CAPACITY } from "../bridge";
 import {
   createWorkerProcessTransport,
   WorkerProcessClient,
   workerProcessState,
   type WorkerProcessTransport,
-} from "waffle/proc/worker-client";
+} from "@waffle-os/runtime/proc/worker-client";
 import { createFixtureBroker } from "../../tests/helpers/runtime-owner";
 import { createShell } from "../shell";
 import { runtimeSnapshot } from "./diagnostics";

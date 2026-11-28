@@ -16,7 +16,7 @@ import {
   type StartupObserver,
   type StartupSnapshot,
 } from "../runtime/startup-diagnostics";
-import { VfsError, type Runtime, type SharedFilesystemState } from "waffle";
+import { VfsError, type Runtime, type SharedFilesystemState } from "@waffle-os/runtime";
 import { createStorageStartup, waitForStorage } from "../runtime/storage";
 import { acquireBrowserRuntime, type BrowserHostOptions } from "./runtime";
 import { START_FRESH_MESSAGES, startFresh, unreadableWorkspace } from "./start-fresh";

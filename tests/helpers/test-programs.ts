@@ -1,5 +1,5 @@
 // Original acceptance composition. Test guests use the same adapter and Runtime as the shell.
-import type { Runtime } from "waffle";
+import type { Runtime } from "@waffle-os/runtime";
 import { markStartup, type StartupObserver } from "../../src/runtime/startup-diagnostics";
 import { registerShell } from "../../src/runtime/shell-host";
 

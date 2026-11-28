@@ -8,7 +8,7 @@ use crate::{
     io::{self, Endpoint, FdTable, FileSystem, OpenOptions},
     parse::{self, ParseFailure},
     process::{ChildExit, GroupId, ProcessError, ProcessGroup, ProcessHost, SpawnRequest},
-    state::{FunctionFrame, PrefixFrame, SharedState, State, StoredFunction, absolute},
+    state::{FunctionFrame, PrefixFrame, SharedState, State, StoredFunction, filesystem_path},
 };
 use futures::{FutureExt, future::join_all};
 use shell_parser::parser::*;
@@ -403,6 +403,19 @@ impl Context {
     }
     pub(crate) fn fs(&self) -> &dyn FileSystem {
         self.core.fs.as_ref()
+    }
+
+    async fn open_file(
+        &self,
+        path: &str,
+        fds: &Descriptors,
+        options: &OpenOptions,
+    ) -> Result<Endpoint, io::IoError> {
+        let opening = io::open_path(path, &fds.borrow(), options)?;
+        self.cancel
+            .run(opening.open(self.fs(), options))
+            .await
+            .map_err(|_| io::IoError::Cancelled)?
     }
     pub(crate) fn sleep_until(&self, deadline: std::time::Instant) -> crate::executor::Sleep {
         self.core.executor.sleep_until(deadline)
@@ -5231,7 +5244,7 @@ async fn redirects(
             | RedirectKind::Append
             | RedirectKind::OutputBoth
             | RedirectKind::ReadWrite => {
-                let path = absolute(&state.borrow().cwd, &target);
+                let path = filesystem_path(&state.borrow().cwd, &target);
                 let read_write = redirect.kind == RedirectKind::ReadWrite;
                 let options = OpenOptions {
                     read: input,
@@ -5243,13 +5256,9 @@ async fn redirects(
                     ),
                     append: redirect.kind == RedirectKind::Append,
                 };
-                let opening = io::open_path(&path, &fds.borrow(), &options)
-                    .map_err(|error| error.status())?;
                 let endpoint = context
-                    .cancel
-                    .run(opening.open(context.fs(), &options))
+                    .open_file(&path, &fds, &options)
                     .await
-                    .map_err(|_| 130)?
                     .map_err(|error| error.status())?;
                 if redirect.kind == RedirectKind::OutputBoth {
                     fds.borrow_mut().insert(2, endpoint.clone());
@@ -5857,12 +5866,9 @@ mod residual_review_tests {
                     }
                     .boxed_local()
                 });
-            let session = Session::new(
-                executor.clone(),
-                host.clone(),
-                Rc::new(MemoryFs::new(65536)),
-                limits,
-            );
+            let fs = MemoryFs::new(65536);
+            fs.mkdir("/dev", true).unwrap();
+            let session = Session::new(executor.clone(), host.clone(), Rc::new(fs), limits);
             let (out, output) = io::capture(65536);
             let mut fds = FdTable::default();
             fds.insert(0, Endpoint::null());

@@ -1,5 +1,9 @@
-import { cleanupStorage, isHostedPage, startPage } from "waffle/testing/page-runner/page";
-import type { HostVerdict } from "waffle/testing/page-runner/page";
+import {
+  cleanupStorage,
+  isHostedPage,
+  startPage,
+} from "@waffle-os/runtime/testing/page-runner/page";
+import type { HostVerdict } from "@waffle-os/runtime/testing/page-runner/page";
 import { promptStatusDiagnostics } from "./prompt-status-diagnostics";
 
 declare const __startupLabels: readonly string[];

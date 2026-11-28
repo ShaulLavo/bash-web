@@ -1,6 +1,6 @@
 // Adapted from brush-web src/shell.ts at a2a4e96. The public facade accepts Waffle's
 // exact Runtime, not a shell-specific runtime interface or a second service owner.
-import type { Runtime } from "waffle";
+import type { Runtime } from "@waffle-os/runtime";
 import type { StartupObserver } from "./runtime/startup-diagnostics";
 import { SharedBridge, type ShellPrompt } from "./bridge";
 import type { PromptProvider } from "./prompt-hook";

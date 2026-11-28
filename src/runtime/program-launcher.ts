@@ -1,4 +1,4 @@
-import type { GuestLauncher } from "waffle";
+import type { GuestLauncher } from "@waffle-os/runtime";
 
 /** Caller composition for Waffle's generic preview1 worker, not a shell adapter. */
 export function genericProgramLauncher(workerUrl: string | URL): GuestLauncher {

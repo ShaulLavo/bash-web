@@ -8,7 +8,7 @@ import {
   type WorkerExecutor,
   type RuntimeWorkerRequest,
   type RuntimeWorkerMessage,
-} from "waffle/browser/worker";
+} from "@waffle-os/runtime/browser/worker";
 import { SharedBridge, control } from "../bridge";
 import { createExecutableQuery } from "./executable-query";
 import { shellTerminalImports } from "./guest-imports";

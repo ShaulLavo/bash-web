@@ -1,4 +1,8 @@
-import { cleanupStorage, isHostedPage, startPage } from "waffle/testing/page-runner/page";
+import {
+  cleanupStorage,
+  isHostedPage,
+  startPage,
+} from "@waffle-os/runtime/testing/page-runner/page";
 import { pythonCaseInventory, type PythonRequest } from "./python-contract";
 
 import type {} from "../../scripts/measure-python";

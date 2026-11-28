@@ -1,6 +1,6 @@
 // Original installer: exposes this package's shell guest as ordinary executables so other
 // programs on the same Waffle Runtime (for example Bun's package scripts) can run `sh -c`.
-import type { Runtime } from "waffle";
+import type { Runtime } from "@waffle-os/runtime";
 import { registerShell } from "./runtime/shell-host";
 import { installUtility, type UtilityInstallation } from "./utilities/install";
 export { UtilityConflictError } from "./utilities/install";

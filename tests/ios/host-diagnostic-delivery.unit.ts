@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { writeResult } from "waffle/testing/page-runner";
+import { writeResult } from "@waffle-os/runtime/testing/page-runner";
 import { appendHostAttachments, finalizeHostDiagnostics } from "./host-diagnostic-delivery.ts";
 
 const name = "browser-startup-diagnostics";

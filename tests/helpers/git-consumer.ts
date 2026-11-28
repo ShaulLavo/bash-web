@@ -1,5 +1,5 @@
-import { createRuntime, type Runtime } from "waffle";
-import { installGit, type GitInstallation } from "waffle-git";
+import { createRuntime, type Runtime } from "@waffle-os/runtime";
+import { installGit, type GitInstallation } from "@waffle-os/git";
 import { captureGit } from "./git-output";
 
 const environment = {

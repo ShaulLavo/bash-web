@@ -44,16 +44,16 @@ test("Bun-prepared Waffle resolves and shares its real Node exports", async () =
   assert.ok(isRecord(sources));
   const expectedVersion = packageVersion(sources.waffle);
   const installed: unknown = JSON.parse(
-    await readFile(resolve(root, "node_modules/waffle/package.json"), "utf8"),
+    await readFile(resolve(root, "node_modules/@waffle-os/runtime/package.json"), "utf8"),
   );
   assert.equal(packageVersion(installed), expectedVersion);
-  const expected = await realpath(resolve(root, "node_modules/waffle/dist/index.js"));
-  assert.equal(import.meta.resolve("waffle"), pathToFileURL(expected).href);
+  const expected = await realpath(resolve(root, "node_modules/@waffle-os/runtime/dist/index.js"));
+  assert.equal(import.meta.resolve("@waffle-os/runtime"), pathToFileURL(expected).href);
   const imports = Array.from(closure.directories.keys()).concat([
-    "@waffle/python/payload",
-    "@waffle/python/install",
-    "@waffle/python/launcher",
-    "waffle-git/program",
+    "@waffle-os/python/payload",
+    "@waffle-os/python/install",
+    "@waffle-os/python/launcher",
+    "@waffle-os/git/program",
   ]);
   execFileSync(
     "bun",
@@ -63,8 +63,8 @@ test("Bun-prepared Waffle resolves and shares its real Node exports", async () =
     { stdio: "inherit" },
   );
   console.log(`Imported ${imports.length} family exports after metadata and artifact validation`);
-  const node = await import("waffle");
-  const runtime = await import("waffle/runtime");
+  const node = await import("@waffle-os/runtime");
+  const runtime = await import("@waffle-os/runtime/runtime");
   assert.equal(node.createRuntime, runtime.createRuntime);
   assert.equal(node.getVfsDescriptor("fast").mode, "fast");
   assert.equal(node.getVfsDescriptor("memory").persistent, false);

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { verifyWasiGuest as verifyWaffleGuest } from "waffle/program-build-tools";
+import { verifyWasiGuest as verifyWaffleGuest } from "@waffle-os/runtime/program-build-tools";
 
-export { functionNames } from "waffle/program-build-tools";
+export { functionNames } from "@waffle-os/runtime/program-build-tools";
 
 export function verifyWasiGuest(
   path: string,

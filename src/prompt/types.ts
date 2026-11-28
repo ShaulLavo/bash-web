@@ -1,4 +1,4 @@
-import type { RuntimeFilesystem } from "waffle";
+import type { RuntimeFilesystem } from "@waffle-os/runtime";
 
 export type PromptFilesystem = Pick<RuntimeFilesystem, "lookup" | "readFile">;
 

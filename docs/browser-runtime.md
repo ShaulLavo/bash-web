@@ -9,7 +9,7 @@ runtime to its shells, and disposes it when the page's consumers have stopped.
 
 For the steps, see [Embed a shell in a page](guides/embed-in-a-page.md). The API is in the [API reference](reference/api.md). This section states the contract that the adapter keeps.
 
-Use a browser-capable bundler for the TypeScript entry and its worker imports. The required `waffle` peer and development dependency select the same immutable release archive in `package.json`. There is no local runtime-tree alias or vendored runtime fallback. Run `npm run test:installed-waffle` after installation to verify the prepared Node exports. Browser-only CI installs without lifecycle scripts and checks the source export declarations separately.
+Use a browser-capable bundler for the TypeScript entry and its worker imports. `package.json` declares `"@waffle-os/runtime": "*"` as a required peer and pins the exact `@waffle-os/runtime` version from `sources.lock.json` in `devDependencies`. There is no local runtime-tree alias or vendored runtime fallback. Run `npm run test:installed-waffle` after installation to verify the prepared Node exports. Browser-only CI installs without lifecycle scripts and checks the source export declarations separately.
 
 Supply `script` to execute a command instead of starting the persistent
 interactive editor. `cwd` and `env` set shell startup state. `wasmUrl` and
@@ -236,7 +236,7 @@ the final browser-output step preserves it. Supply `workerUrl` to use another
 emitted JavaScript worker URL. The default shell WASM URL is the origin-root
 path `/programs/shell-engine.wasm`; `wasmUrl` overrides it.
 
-The build also bundles Waffle's public `waffle/browser/fs-worker` entry into
+The build also bundles Waffle's public `@waffle-os/runtime/browser/fs-worker` entry into
 `.build/browser/fs-worker.js` and `dist/fs-worker.js`. Both stable worker files
 are restored after Vite replaces `dist`; the demo uses the emitted filesystem
 worker URL. Applications must serve their bundled filesystem worker and pass
@@ -279,7 +279,7 @@ files yourself. For example, an integration that supplies its own Waffle guest
 launcher and WASM bytes can install `/bin/tool` on the page's existing runtime:
 
 ```ts
-import type { GuestLauncher, Runtime } from "waffle";
+import type { GuestLauncher, Runtime } from "@waffle-os/runtime";
 
 async function registerTool(runtime: Runtime, launch: GuestLauncher, source: Uint8Array) {
   runtime.registerAdapter("tool:preview1", launch);

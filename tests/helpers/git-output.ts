@@ -1,4 +1,4 @@
-import type { GitInvocation } from "waffle-git";
+import type { GitInvocation } from "@waffle-os/git";
 
 export async function captureGit(
   run: (invocation: GitInvocation) => Promise<number>,

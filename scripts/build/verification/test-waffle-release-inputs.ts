@@ -38,7 +38,7 @@ test("exact-source builder and patch stage together, reuse verified bytes and le
   assert.equal(f.requests.length, 2);
   assert.deepEqual(prepareWaffleBuildInputs(f.root, f.download), first);
   assert.equal(f.requests.length, 2);
-  assert.equal(existsSync(resolve(f.root, "node_modules/waffle/patches")), false);
+  assert.equal(existsSync(resolve(f.root, "node_modules/@waffle-os/runtime/patches")), false);
   writeFileSync(first.patch, "corrupt cached source");
   assert.throws(() => prepareWaffleBuildInputs(f.root, f.download), /checksum mismatch/);
   assert.equal(readFileSync(first.patch, "utf8"), "corrupt cached source");
@@ -55,13 +55,13 @@ test("an unselected runtime pin or installed builder fails before source acquisi
   const f = fixture(context);
   writeFileSync(
     resolve(f.root, "package.json"),
-    JSON.stringify({ devDependencies: { waffle: "unselected" } }),
+    JSON.stringify({ devDependencies: { "@waffle-os/runtime": "unselected" } }),
   );
   assert.throws(() => prepareWaffleBuildInputs(f.root, f.download), /release pin mismatch/);
   assert.equal(f.requests.length, 0);
   waffleBuildFixture(f.root, "exact builder", "exact patch");
   writeFileSync(
-    resolve(f.root, "node_modules/waffle/scripts/build-wasi-libc.sh"),
+    resolve(f.root, "node_modules/@waffle-os/runtime/scripts/build-wasi-libc.sh"),
     "unselected builder",
   );
   assert.throws(() => prepareWaffleBuildInputs(f.root, f.download), /builder differs/);
@@ -82,9 +82,9 @@ test("wildcard peer and exact host metadata permit the selected build runtime", 
   });
   changeJson(f.root, "package.json", (value) => {
     value.waffleHostInterface = 1;
-    value.peerDependencies = { waffle: "*" };
+    value.peerDependencies = { "@waffle-os/runtime": "*" };
   });
-  changeJson(f.root, "node_modules/waffle/package.json", (value) => {
+  changeJson(f.root, "node_modules/@waffle-os/runtime/package.json", (value) => {
     value.waffleHostInterface = 1;
   });
   assert.equal(prepareWaffleBuildInputs(f.root, f.download).revision, f.selected.revision);
@@ -99,7 +99,7 @@ for (const value of [undefined, "1", 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, 2]
     changeJson(f.root, "package.json", (pkg) => {
       pkg.waffleHostInterface = 1;
     });
-    changeJson(f.root, "node_modules/waffle/package.json", (metadata) => {
+    changeJson(f.root, "node_modules/@waffle-os/runtime/package.json", (metadata) => {
       metadata.waffleHostInterface = value;
     });
     assert.throws(() => prepareWaffleBuildInputs(f.root, f.download), /host interface/i);

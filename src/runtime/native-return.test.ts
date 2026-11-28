@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { claimOutcome, readOutcome } from "waffle/proc/outcome";
+import { claimOutcome, readOutcome } from "@waffle-os/runtime/proc/outcome";
 import {
   captureNativeReturn,
   captureProcessObserver,
   type ProcessObservation,
-} from "waffle/proc/observation";
-import { createWorkerProcessTransport, workerProcessState } from "waffle/proc/worker-client";
-import { createFilesystemIdentity, connectFilesystemIdentity } from "waffle/fs/protocol";
-import { pages } from "waffle";
+} from "@waffle-os/runtime/proc/observation";
+import {
+  createWorkerProcessTransport,
+  workerProcessState,
+} from "@waffle-os/runtime/proc/worker-client";
+import {
+  createFilesystemIdentity,
+  connectFilesystemIdentity,
+} from "@waffle-os/runtime/fs/protocol";
+import { pages } from "@waffle-os/runtime";
 import { createFixtureRuntime } from "../../tests/helpers/runtime-owner";
 import { name, section } from "../../tests/helpers/wasm-binary";
 import { SharedBridge } from "../bridge";

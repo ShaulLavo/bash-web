@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
-import type { Runtime } from "waffle";
+import type { Runtime } from "@waffle-os/runtime";
 import { familyWasmPath } from "./build/family-assets.ts";
-import type { RuntimeWorkerMessage, RuntimeWorkerRequest } from "waffle/browser/worker";
-import type { ProgramPackage } from "waffle/programs";
+import type { RuntimeWorkerMessage, RuntimeWorkerRequest } from "@waffle-os/runtime/browser/worker";
+import type { ProgramPackage } from "@waffle-os/runtime/programs";
 import { installNodeWorkers, stopNodeWorkers } from "./build/node-worker-host.ts";
 import type * as Api from "./build/waffle-node-api.ts";
 import type { compileShellModule } from "../src/runtime/shell-memory.ts";
@@ -49,11 +49,11 @@ function loadApi(): Promise<typeof Api> {
 }
 type RootModule = Awaited<ReturnType<typeof compileShellModule>>;
 type RootApi = Pick<
-  typeof import("waffle/proc/worker-client"),
+  typeof import("@waffle-os/runtime/proc/worker-client"),
   "createWorkerProcessTransport" | "workerProcessState" | "workerProcessSlots"
 > &
-  Pick<typeof import("waffle/proc/outcome"), "claimOutcome" | "readOutcome"> &
-  Pick<typeof import("waffle/proc/wait-status"), "waitStatus"> &
+  Pick<typeof import("@waffle-os/runtime/proc/outcome"), "claimOutcome" | "readOutcome"> &
+  Pick<typeof import("@waffle-os/runtime/proc/wait-status"), "waitStatus"> &
   Pick<typeof import("../src/runtime/native-stop.ts"), "captureShellWorkerStop">;
 const modules = new Map<string, Promise<RootModule>>();
 function compiled(path: string): Promise<RootModule> {

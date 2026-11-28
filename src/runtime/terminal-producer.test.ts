@@ -6,9 +6,9 @@ import {
   terminalControls,
   type TerminalResult,
   TERMINAL_SESSION_LIMITS,
-} from "waffle/browser/runtime-terminals";
-import { DescriptorTable } from "waffle/core/descriptors";
-import { claimOutcome } from "waffle/proc/outcome";
+} from "@waffle-os/runtime/browser/runtime-terminals";
+import { DescriptorTable } from "@waffle-os/runtime/core/descriptors";
+import { claimOutcome } from "@waffle-os/runtime/proc/outcome";
 import {
   confirmWorkerProcessJob,
   createWorkerProcessTransport,
@@ -16,7 +16,7 @@ import {
   WorkerProcessClient,
   type WorkerProcessMessage,
   type WorkerProcessTransport,
-} from "waffle/proc/worker-client";
+} from "@waffle-os/runtime/proc/worker-client";
 import {
   createTerminalProducer,
   type TerminalMetadata,

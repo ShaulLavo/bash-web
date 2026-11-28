@@ -24,6 +24,16 @@ const families = {
     "rm",
     "cp",
     "mv",
+    "date",
+    "b2sum",
+    "cksum",
+    "md5sum",
+    "sha1sum",
+    "sha224sum",
+    "sha256sum",
+    "sha384sum",
+    "sha512sum",
+    "sum",
   ],
   findutils: ["find", "xargs"],
   grep: ["grep"],
@@ -31,11 +41,11 @@ const families = {
   sed: ["sed"],
 } as const;
 
-const cooperativeFamilies = new Set(["cat", "echo", "grep", "mkdir", "seq", "tail"]);
+const cooperativeFamilies = new Set(["cat", "mkdir", "seq", "tail"]);
 
 const owners = new Map<string, string>();
 for (const [family, names] of Object.entries(families)) {
-  for (const name of names) owners.set(name, `waffle-${family}`);
+  for (const name of names) owners.set(name, `@waffle-os/${family}`);
 }
 
 export const familyProgramNames = Array.from(owners.keys());

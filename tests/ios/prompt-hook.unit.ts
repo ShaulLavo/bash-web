@@ -34,7 +34,7 @@ test("complete original helpers, H01, H02, compilation and assertions retain byt
   const fixture = await readFile("tests/helpers/prompt-hook-fixture.ts", "utf8");
   assert.equal(
     digest(between(fixture, "const helpers = `", "\n\nexport const promptHookBody")),
-    "3f51f8ab3353b44f04aedb80bbb8f8bb6e4957d7f1479f6dd006d50126657784",
+    "bf4c7c30ed9e0660e5745baaf78d016ab7e37425a855a8d5560f1992af104fe9",
   );
   const functional = between(fixture, "export const promptHookBody = ", ";\n\nexport type").slice(
     "export const promptHookBody = ".length,

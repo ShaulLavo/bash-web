@@ -1,4 +1,4 @@
-import { nativeMain } from "waffle/testing/page-runner";
+import { nativeMain } from "@waffle-os/runtime/testing/page-runner";
 import { createPythonAdapter } from "../../tests/ios/python-adapter";
 
 const args = process.argv.slice(2);

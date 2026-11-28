@@ -1,4 +1,4 @@
-import type { HostCase } from "waffle/testing/page-runner";
+import type { HostCase } from "@waffle-os/runtime/testing/page-runner";
 
 export function pythonEvaluationValue(encoded: unknown): unknown {
   if (typeof encoded !== "string") throw new Error("Missing Python evaluation JSON");

@@ -10,14 +10,14 @@ import {
 } from "./waffle-host-interface.ts";
 
 export const installedFamilyNames = [
-  "waffle-coreutils",
-  "waffle-findutils",
-  "waffle-grep",
-  "waffle-ripgrep",
-  "waffle-sed",
-  "waffle-base",
-  "@waffle/python",
-  "waffle-git",
+  "@waffle-os/coreutils",
+  "@waffle-os/findutils",
+  "@waffle-os/grep",
+  "@waffle-os/ripgrep",
+  "@waffle-os/sed",
+  "@waffle-os/base",
+  "@waffle-os/python",
+  "@waffle-os/git",
 ];
 
 export function readMetadata(path: string): Record<string, unknown> {
@@ -36,13 +36,15 @@ function packageDirectory(entry: string, name: string): string {
   }
 }
 
-/** `waffle` is an npm alias of `@waffle-os/runtime`; both lockfiles must select its pinned release. */
 function runtimeLockEntries(root: string, selected: Record<string, unknown>): void {
   const packages = metadataRecord(readMetadata(resolve(root, "package-lock.json")).packages);
-  const entries = Object.entries(packages).filter(([path]) =>
-    /(?:^|\/)node_modules\/waffle$/.test(path),
+  const entries = Object.entries(packages).filter(
+    ([path, entry]) =>
+      /(?:^|\/)node_modules\/@waffle-os\/runtime$/.test(path) ||
+      metadataRecord(entry).name === "@waffle-os/runtime",
   );
   assert.equal(entries.length, 1, "Expected exactly one npm runtime lock entry");
+  assert.equal(entries[0][0], "node_modules/@waffle-os/runtime");
   assert.equal(
     metadataRecord(entries[0][1]).resolved,
     selected.tarball,
@@ -50,10 +52,11 @@ function runtimeLockEntries(root: string, selected: Record<string, unknown>): vo
   );
   const bun = readFileSync(resolve(root, "bun.lock"), "utf8");
   const matches = Array.from(
-    bun.matchAll(/^\s*"(?:[^"\n]+\/)?waffle":\s*\["@waffle-os\/runtime@([^"\n]+)"/gm),
+    bun.matchAll(/^\s*"([^"\n]+)":\s*\["@waffle-os\/runtime@([^"\n]+)"/gm),
   );
   assert.equal(matches.length, 1, "Expected exactly one Bun runtime lock entry");
-  assert.equal(matches[0][1], selected.version, "Unselected Bun runtime release");
+  assert.equal(matches[0][1], "@waffle-os/runtime");
+  assert.equal(matches[0][2], selected.version, "Unselected Bun runtime release");
 }
 
 export function verifyInstalledWaffle(
@@ -66,14 +69,13 @@ export function verifyInstalledWaffle(
   assertPackageHostInterface(consumer, required, "bash-web");
   assertRuntimePeer(consumer, "bash-web");
   assert.equal(
-    metadataRecord(consumer.devDependencies).waffle,
+    metadataRecord(consumer.devDependencies)["@waffle-os/runtime"],
     selected.specifier,
     "Unselected build runtime",
   );
   runtimeLockEntries(root, selected);
   const require = createRequire(resolve(root, "package.json"));
-  const runtimeEntry = realpathSync(require.resolve("waffle"));
-  // `waffle` is an alias; the installed package keeps its published name.
+  const runtimeEntry = realpathSync(require.resolve("@waffle-os/runtime"));
   const runtimeDirectory = packageDirectory(runtimeEntry, "@waffle-os/runtime");
   const runtime = readMetadata(resolve(runtimeDirectory, "package.json"));
   assertPackageHostInterface(runtime, required, "installed Waffle");
@@ -86,7 +88,7 @@ export function verifyInstalledWaffle(
     assertRuntimePeer(metadata, name);
     const familyRequire = createRequire(resolve(directory, "package.json"));
     assert.equal(
-      realpathSync(familyRequire.resolve("waffle")),
+      realpathSync(familyRequire.resolve("@waffle-os/runtime")),
       runtimeEntry,
       `${name}: duplicate physical runtime`,
     );

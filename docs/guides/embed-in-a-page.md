@@ -21,27 +21,27 @@ bash-web is not on npm. Use it from a checkout of the repository.
 
 ## Install the Waffle peer
 
-Waffle is published to npm as `@waffle-os/runtime`. bash-web imports it as `waffle`, so install it under that name with an npm alias, at the version `sources.lock.json` selects (`waffle.version`, currently `0.0.147`):
+Waffle is published to npm as `@waffle-os/runtime`. bash-web imports `@waffle-os/runtime` directly and declares `"@waffle-os/runtime": "*"` in `peerDependencies`. Install `@waffle-os/runtime` at the exact version recorded in `sources.lock.json` under `waffle.version` and in `package.json` under `devDependencies`, matching `waffleHostInterface`:
 
 ```sh
-npm install --save-exact waffle@npm:@waffle-os/runtime@0.0.147
+npm install --save-exact @waffle-os/runtime@<version>
 # or
-bun add waffle@npm:@waffle-os/runtime@0.0.147
+bun add --exact @waffle-os/runtime@<version>
 ```
 
-Install it under the `waffle` name. Installing only `@waffle-os/runtime` leaves bash-web's `waffle` peer unmet, and npm then installs an unrelated package called `waffle` to satisfy it. The npm package ships its built entry points, so no build step or trusted dependency is needed. Waffle's [README](https://github.com/ShaulLavo/waffle#readme) has the full browser setup.
+No npm alias is needed. The npm package ships its built entry points, `index.ts` for browsers and `dist/index.js` for Node, so no build script or trusted dependency entry is needed. Waffle's [README](https://github.com/ShaulLavo/waffle#readme) has the full browser setup.
 
-In a bash-web checkout, `npm ci` or `bun install` installs the selected version the same way.
+In a bash-web checkout, `npm ci` or `bun install` installs the pinned version from `package.json` and the lockfiles.
 
-Waffle is pre-1.0, and its API is early. It can change between releases, which is why bash-web pins one.
+Waffle is pre-1.0, and its API can change between releases. bash-web pins an exact version and checks `waffleHostInterface` against the installed package.
 
 ## What the snippets need
 
 The script example below runs only when all of these hold:
 
-- Waffle is installed at the selected version under the `waffle` alias, as above.
+- `@waffle-os/runtime` is installed at the exact version in `sources.lock.json`, matching `waffleHostInterface`.
 - `bash-web` resolves. It is not on npm, so import it from a checkout or point your bundler at `src/index.ts`.
-- Your server serves `dist/fs-worker.js` at `/fs-worker.js`. `npm run build:browser` writes it. It is Waffle's filesystem worker, bundled.
+- Your server serves `dist/fs-worker.js` at `/fs-worker.js`. `npm run build:browser` bundles it from `@waffle-os/runtime/browser/fs-worker`.
 - Your server serves `/programs/shell-engine.wasm` and `dist/shell-worker.js`, with the cross-origin isolation headers above.
 
 ## Run a script
@@ -49,7 +49,7 @@ The script example below runs only when all of these hold:
 Create one runtime for the page, then pass it to `createShell`. A script runs and exits. Its output goes to `shell.terminal`, a bounded byte ring that your page drains.
 
 ```ts
-import { createRuntime } from "waffle";
+import { createRuntime } from "@waffle-os/runtime";
 import { createShell } from "bash-web";
 
 const runtime = createRuntime({

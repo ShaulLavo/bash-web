@@ -1,22 +1,22 @@
 // Original regression: real runtime_proc admission must stay quiet before adapter launch.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { BrowserProcessBroker } from "waffle/browser/process-broker";
-import { createRuntimeTerminalCodec } from "waffle/browser/runtime-terminals";
+import type { BrowserProcessBroker } from "@waffle-os/runtime/browser/process-broker";
+import { createRuntimeTerminalCodec } from "@waffle-os/runtime/browser/runtime-terminals";
 import { createFixtureBroker } from "../../tests/helpers/runtime-owner";
-import { DescriptorTable } from "waffle/core/descriptors";
-import { createFilesystemIdentity } from "waffle/fs/protocol";
-import { ProcessIdentityAllocator } from "waffle/proc/identity";
-import { PipeController, type PipeEndpoint } from "waffle/proc/pipes";
-import { ExecutableRegistry } from "waffle/proc/registry";
-import { ProcessTable } from "waffle/proc/table";
-import type { ProcessExit } from "waffle/proc/types";
+import { DescriptorTable } from "@waffle-os/runtime/core/descriptors";
+import { createFilesystemIdentity } from "@waffle-os/runtime/fs/protocol";
+import { ProcessIdentityAllocator } from "@waffle-os/runtime/proc/identity";
+import { PipeController, type PipeEndpoint } from "@waffle-os/runtime/proc/pipes";
+import { ExecutableRegistry } from "@waffle-os/runtime/proc/registry";
+import { ProcessTable } from "@waffle-os/runtime/proc/table";
+import type { ProcessExit } from "@waffle-os/runtime/proc/types";
 import {
   createWorkerProcessTransport,
   WorkerProcessClient,
   type WorkerProcessMessage,
-} from "waffle/proc/worker-client";
-import { createWorkerPipeCodec } from "waffle/proc/worker-pipes";
+} from "@waffle-os/runtime/proc/worker-client";
+import { createWorkerPipeCodec } from "@waffle-os/runtime/proc/worker-pipes";
 
 async function verifyRuntimeChild(
   parent: WorkerProcessClient,

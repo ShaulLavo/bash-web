@@ -23,16 +23,13 @@ write_fixture() {
   "type": "module",
   "waffleHostInterface": 1,
   "dependencies": {
-    "waffle-base": "https://github.com/ShaulLavo/waffle/releases/download/programs-v${program_version}/waffle-base-${program_version}.tgz"
+    "@waffle-os/base": "${program_version}"
   },
   "devDependencies": {
-    "waffle": "npm:@waffle-os/runtime@${runtime_version}"
+    "@waffle-os/runtime": "${runtime_version}"
   },
   "peerDependencies": {
-    "waffle": "*"
-  },
-  "allowScripts": {
-    "waffle@${runtime_version}": true
+    "@waffle-os/runtime": "*"
   }
 }
 JSON
@@ -45,7 +42,7 @@ JSON
     "version": "${runtime_version}",
     "tag": "@waffle-os/runtime@0.0.99",
     "revision": "${runtime_direct_revision}",
-    "specifier": "npm:@waffle-os/runtime@${runtime_version}",
+    "specifier": "${runtime_version}",
     "tarball": "https://registry.npmjs.org/@waffle-os/runtime/-/runtime-${runtime_version}.tgz",
     "archiveSha256": "0000000000000000000000000000000000000000000000000000000000000000",
     "archiveBytes": 1,
@@ -85,7 +82,6 @@ EOF_ENGINE
 [dependencies]
 waffle-program-support = { git = "https://github.com/ShaulLavo/waffle", rev = "${old_revision}" }
 waffle-coreutils = { git = "https://github.com/ShaulLavo/waffle", rev = "${old_revision}" }
-waffle-grep = { git = "https://github.com/ShaulLavo/waffle", rev = "${old_revision}" }
 EOF_COMPAT
   cat > "$root/shell/Cargo.lock" <<EOF_LOCK
 [[package]]
@@ -168,7 +164,7 @@ case "$url" in
         tagState:"tagged", dirty:false,
         runtime:{waffleHostInterface:1, url:($ENV.PROGRAM_RUNTIME_URL // $selected[0].waffle.tarball),
           bytes:$selected[0].waffle.archiveBytes, sha256:$selected[0].waffle.archiveSha256},
-        packages:[{waffleHostInterface:1}]}'
+        packages:[{name:"@waffle-os/base",waffleHostInterface:1}]}'
     ;;
   *) printf 'fixture bytes\n' ;;
 esac
@@ -177,7 +173,7 @@ CURL
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >> "$TEST_ROOT/cargo-calls"
-if [[ "$*" == *'update --manifest-path shell/Cargo.toml -p git+https://github.com/ShaulLavo/waffle?rev='*'#waffle-grep' ]]; then
+if [[ "$*" == *'update --manifest-path shell/Cargo.toml -p git+https://github.com/ShaulLavo/waffle?rev='*'#waffle-coreutils' ]]; then
   cat >> shell/Cargo.lock <<EOF
 
 [[package]]
@@ -228,13 +224,12 @@ assert_support_revision() {
   grep -Eq "waffle-program-support.*rev = \"${revision}\"" "$root/shell/compat-fixtures/Cargo.toml"
   grep -Eq "name = \"waffle-program-support\"" "$root/shell/Cargo.lock"
   grep -Eq "waffle-coreutils.*rev = \"${revision}\"" "$root/shell/compat-fixtures/Cargo.toml"
-  grep -Eq "waffle-grep.*rev = \"${revision}\"" "$root/shell/compat-fixtures/Cargo.toml"
   grep -Eq "rev=${revision}#${revision}" "$root/shell/Cargo.lock"
 }
 
 assert_common_calls() {
   local root=$1
-  grep -Fxq "update --manifest-path shell/Cargo.toml -p git+https://github.com/ShaulLavo/waffle?rev=${old_revision}#waffle-program-support -p git+https://github.com/ShaulLavo/waffle?rev=${old_revision}#waffle-coreutils -p git+https://github.com/ShaulLavo/waffle?rev=${old_revision}#waffle-grep" "$root/cargo-calls"
+  grep -Fxq "update --manifest-path shell/Cargo.toml -p git+https://github.com/ShaulLavo/waffle?rev=${old_revision}#waffle-program-support -p git+https://github.com/ShaulLavo/waffle?rev=${old_revision}#waffle-coreutils" "$root/cargo-calls"
   grep -Fxq -- 'install --package-lock-only --ignore-scripts --force' "$root/npm-calls"
   grep -Fxq -- 'install --lockfile-only --ignore-scripts' "$root/bun-calls"
 }
@@ -246,12 +241,12 @@ run_pair_fixture() {
   write_stubs "$root"
   RELEASE_RUNTIME="$runtime" RELEASE_PROGRAM=0.0.14 GIT_REF_MODE="$mode" run_updater "$root"
   test "$(jq -r '.waffle.tag' "$root/sources.lock.json")" = "@waffle-os/runtime@${runtime}"
-  test "$(jq -r '.devDependencies.waffle' "$root/package.json")" = "npm:@waffle-os/runtime@${runtime}"
+  test "$(jq -r '.devDependencies["@waffle-os/runtime"]' "$root/package.json")" = "${runtime}"
   test "$(jq -r '.waffle.tarball' "$root/sources.lock.json")" = "https://registry.npmjs.org/@waffle-os/runtime/-/runtime-${runtime}.tgz"
   assert_support_revision "$root" "$([[ "$mode" == annotated ]] && printf '%s' "$runtime_revision" || printf '%s' "$runtime_direct_revision")"
   test "$(jq -r '.wafflePrograms.revision' "$root/sources.lock.json")" = "$program_revision"
   jq -e '.wafflePrograms.runtime == (.waffle | {url: .tarball, bytes: .archiveBytes, sha256: .archiveSha256})' "$root/sources.lock.json" > /dev/null
-  test "$(jq -r '.dependencies["waffle-base"]' "$root/package.json")" = "https://github.com/ShaulLavo/waffle/releases/download/programs-v0.0.14/waffle-base-0.0.14.tgz"
+  test "$(jq -r '.dependencies["@waffle-os/base"]' "$root/package.json")" = "0.0.14"
   (cd "$root" && bash .github/scripts/check-update-paths.sh)
   assert_common_calls "$root"
   before=$($real_git -C "$root" diff)
@@ -271,7 +266,7 @@ run_no_runtime_fixture() {
   grep -Eq "rev=${old_revision}#${old_revision}" "$root/shell/Cargo.lock"
   test "$(jq -r '.wafflePrograms.revision' "$root/sources.lock.json")" = "$program_revision"
   jq -e '.wafflePrograms.runtime == (.waffle | {url: .tarball, bytes: .archiveBytes, sha256: .archiveSha256})' "$root/sources.lock.json" > /dev/null
-  test "$(jq -r '.dependencies["waffle-base"]' "$root/package.json")" = "https://github.com/ShaulLavo/waffle/releases/download/programs-v0.0.14/waffle-base-0.0.14.tgz"
+  test "$(jq -r '.dependencies["@waffle-os/base"]' "$root/package.json")" = "0.0.14"
   test ! -s "$root/cargo-calls"
   (cd "$root" && bash .github/scripts/check-update-paths.sh)
   cp "$root/package.json" "$root/package.json.before-repeat"
@@ -317,8 +312,8 @@ run_runtime_only_fixture() {
   write_fixture "$root" 0.0.107 0.0.15
   write_stubs "$root"
   RELEASE_RUNTIME=0.0.108 RELEASE_PROGRAM=0.0.15 GIT_REF_MODE=annotated run_updater "$root"
-  test "$(jq -r '.peerDependencies.waffle' "$root/package.json")" = '*'
-  test "$(jq -r '.dependencies["waffle-base"]' "$root/package.json")" = 'https://github.com/ShaulLavo/waffle/releases/download/programs-v0.0.15/waffle-base-0.0.15.tgz'
+  test "$(jq -r '.peerDependencies["@waffle-os/runtime"]' "$root/package.json")" = '*'
+  test "$(jq -r '.dependencies["@waffle-os/base"]' "$root/package.json")" = '0.0.15'
   assert_support_revision "$root" "$runtime_revision"
   test "$(jq -r '.wafflePrograms.runtime.url' "$root/sources.lock.json")" = 'https://registry.npmjs.org/@waffle-os/runtime/-/runtime-0.0.107.tgz'
 }
@@ -343,9 +338,9 @@ run_unmatched_programs_fixture() {
     RELEASE_RUNTIME=0.0.108 RELEASE_PROGRAM=0.0.16 GIT_REF_MODE=annotated run_updater "$root" > "$root/updater.log" 2>&1
   grep -q 'Skipped Waffle programs programs-v0.0.16' "$root/updater.log"
   test "$(jq -r '.waffle.version' "$root/sources.lock.json")" = 0.0.108
-  test "$(jq -r '.devDependencies.waffle' "$root/package.json")" = 'npm:@waffle-os/runtime@0.0.108'
+  test "$(jq -r '.devDependencies["@waffle-os/runtime"]' "$root/package.json")" = '0.0.108'
   test "$(jq -r '.wafflePrograms.version' "$root/sources.lock.json")" = 0.0.15
-  test "$(jq -r '.dependencies["waffle-base"]' "$root/package.json")" = 'https://github.com/ShaulLavo/waffle/releases/download/programs-v0.0.15/waffle-base-0.0.15.tgz'
+  test "$(jq -r '.dependencies["@waffle-os/base"]' "$root/package.json")" = '0.0.15'
 }
 run_unmatched_programs_fixture
 run_no_runtime_fixture
