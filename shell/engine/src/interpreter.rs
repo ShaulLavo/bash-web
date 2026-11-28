@@ -404,6 +404,19 @@ impl Context {
     pub(crate) fn fs(&self) -> &dyn FileSystem {
         self.core.fs.as_ref()
     }
+
+    async fn open_file(
+        &self,
+        path: &str,
+        fds: &Descriptors,
+        options: &OpenOptions,
+    ) -> Result<Endpoint, io::IoError> {
+        let opening = io::open_path(path, &fds.borrow(), options)?;
+        self.cancel
+            .run(opening.open(self.fs(), options))
+            .await
+            .map_err(|_| io::IoError::Cancelled)?
+    }
     pub(crate) fn sleep_until(&self, deadline: std::time::Instant) -> crate::executor::Sleep {
         self.core.executor.sleep_until(deadline)
     }
@@ -5243,13 +5256,9 @@ async fn redirects(
                     ),
                     append: redirect.kind == RedirectKind::Append,
                 };
-                let opening = io::open_path(&path, &fds.borrow(), &options)
-                    .map_err(|error| error.status())?;
                 let endpoint = context
-                    .cancel
-                    .run(opening.open(context.fs(), &options))
+                    .open_file(&path, &fds, &options)
                     .await
-                    .map_err(|_| 130)?
                     .map_err(|error| error.status())?;
                 if redirect.kind == RedirectKind::OutputBoth {
                     fds.borrow_mut().insert(2, endpoint.clone());

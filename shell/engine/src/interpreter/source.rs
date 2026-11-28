@@ -219,16 +219,6 @@ fn io_message(error: IoError) -> String {
     crate::process::ProcessError::StartFailed(errno, String::new()).to_string()
 }
 
-async fn open(path: &str, fds: &Descriptors, context: &Context) -> Result<Endpoint, IoError> {
-    let options = OpenOptions::default();
-    let request = io::open_path(path, &fds.borrow(), &options)?;
-    context
-        .cancel
-        .run(request.open(context.fs(), &options))
-        .await
-        .map_err(|_| IoError::Cancelled)?
-}
-
 struct OpenedSource {
     endpoint: Endpoint,
     name: String,
@@ -258,7 +248,9 @@ async fn candidate(
     } else {
         format!("{directory}/{name}")
     };
-    let endpoint = open(&filesystem_path(cwd, &path), fds, context).await?;
+    let endpoint = context
+        .open_file(&filesystem_path(cwd, &path), fds, &OpenOptions::default())
+        .await?;
     Ok(OpenedSource {
         endpoint,
         name: path,

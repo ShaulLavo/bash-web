@@ -17,18 +17,11 @@ impl Substitutions {
                 .saturating_add(1),
         )?;
         let path = filesystem_path(&state.borrow().cwd, target);
-        let options = OpenOptions::default();
-        let opening = io::open_path(&path, &self.fds.borrow(), &options);
-        let result = match opening {
-            Ok(opening) => self
-                .context
-                .cancel
-                .run(opening.open(self.context.fs(), &options))
-                .await
-                .map_err(|_| 130)?,
-            Err(error) => Err(error),
-        };
-        match result {
+        match self
+            .context
+            .open_file(&path, &self.fds, &OpenOptions::default())
+            .await
+        {
             Ok(endpoint) => Ok(Some(endpoint)),
             Err(io::IoError::Cancelled) => Err(130.into()),
             Err(error) => {

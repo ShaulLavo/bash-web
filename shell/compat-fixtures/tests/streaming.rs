@@ -81,6 +81,21 @@ fn utility_cat_retains_original_dash_and_device_semantics() {
 }
 
 #[test]
+fn native_cat_and_tail_reopen_the_inherited_file_with_fresh_offsets() {
+    let rig = Rig::new();
+    rig.fs
+        .write_file("/home/guest/input", b"first\nlast\n")
+        .unwrap();
+    assert_eq!(
+        rig.run(
+            r#"exec 4<input; IFS= read -r first <&4; cat /dev/fd/4; tail -n 1 /dev/fd/4; IFS= read -r next <&4; printf '%s:%s\n' "$first" "$next""#
+        ),
+        0
+    );
+    assert_eq!(rig.text(), "first\nlast\nlast\nfirst:last\n");
+}
+
+#[test]
 fn tail_selects_last_lines_and_preserves_record_bytes() {
     let rig = Rig::new();
     assert_eq!(rig.run("seq 1 12 | tail"), 0);
