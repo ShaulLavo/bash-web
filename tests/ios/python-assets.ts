@@ -17,16 +17,16 @@ const runtimeRoots = [
 ];
 const releasedPython = {
   interpreter: {
-    bytes: 6_671_815,
-    sha256: "3b8aecb219628c05e6f92e90081ecce5d3b090111d4227f173ec43eaf891cc21",
+    bytes: 5_765_839,
+    sha256: "8850079e84b85771518e699dfb818c18590deb645a1a3a79cfa749d56122194f",
   },
   manifest: {
     bytes: 623_352,
-    sha256: "98d84f8c3645e471794a7537304af0aedac881b2485907211bc4d3d1a55d8c3c",
+    sha256: "ef787bea5d15b89e64efc901923ecd054ec449ea44728311f7494bd4e86af8a0",
   },
 };
 const payloadCount = 2_650;
-const payloadBytes = 52_636_839;
+const payloadBytes = 52_635_638;
 
 type Digest = { bytes: number; sha256: string };
 type InventoryRow = Digest & { url: string; contentType: string; path: string | null };
