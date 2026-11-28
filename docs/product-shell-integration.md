@@ -31,7 +31,7 @@ Test-only editor, terminal, and adapter packages use public GitHub release archi
 | `@singapore-editor/core`, `@singapore-editor/textbuffer` | `0.2.11`, `0.2.9` | GitHub release `singapore-47d5f77a721ef68572f8f729dac7342230f178cb` |
 | `ghostty-public` | `ghostty-webgpu` `0.3.34` | GitHub release `v0.3.34-feeb78fa9` |
 | `bash-web-public` | `bash-web` `0.0.113`, adapter APIs | GitHub release `bash-web-v0.0.113`, source `7c458c22`, host interface `3` |
-| `waffle` | `@waffle-os/runtime` `0.0.158` | `npm:@waffle-os/runtime@0.0.158`, host interface `3` |
+| `waffle` | `@waffle-os/runtime` `0.0.159` | `npm:@waffle-os/runtime@0.0.159`, host interface `3` |
 
 `tests/product-shell.spec.ts` compares `waffleHostInterface` in `node_modules/bash-web-public/package.json` with `waffleHostInterface` in `node_modules/waffle/package.json`. A published `bash-web` adapter bundles Waffle code for the host interface of its release. If those integers differ, Playwright skips the test until a `bash-web` release exists on the new interface and `bash-web-public` points to it.
 
