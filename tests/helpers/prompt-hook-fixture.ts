@@ -1,4 +1,4 @@
-import { build } from "esbuild";
+import { buildHostedShellFixture as build } from "./build-hosted-shell-fixture.ts";
 
 const helpers = `
 import { createRuntime } from "@waffle-os/runtime";
@@ -67,7 +67,7 @@ const provider = {
     return "[" + context.turn + "]> ";
   },
 };
-const shell = await createShell({runtime, workerUrl:"/shell-worker.js", wasmUrl:"/programs/shell-engine.wasm", terminal: terminal(), prompt: provider, env: {PS1: "PS1> "}});
+const shell = await createShell({runtime, workerUrl:"/shell-worker.js", terminal: terminal(), prompt: provider, env: {PS1: "PS1> "}});
 const output = attach(shell);
 const checks = {};
 try {
@@ -143,7 +143,7 @@ try {
   await shell.dispose();
 }
 
-const plain = await createShell({runtime, workerUrl:"/shell-worker.js", wasmUrl:"/programs/shell-engine.wasm", terminal: terminal()});
+const plain = await createShell({runtime, workerUrl:"/shell-worker.js", terminal: terminal()});
 const plainOutput = attach(plain);
 try {
   await plain.waitForPrompt();
@@ -183,7 +183,7 @@ async function lookups(filesystem) {
 }
 const memoryLookups = await lookups(runtime.filesystem);
 async function enterToPrompt(options) {
-  const shell = await createShell({runtime, workerUrl:"/shell-worker.js", wasmUrl:"/programs/shell-engine.wasm", terminal: terminal(), ...options});
+  const shell = await createShell({runtime, workerUrl:"/shell-worker.js", terminal: terminal(), ...options});
   const output = attach(shell);
   try {
     await shell.waitForPrompt();
@@ -203,7 +203,7 @@ async function enterToPrompt(options) {
 const plain = await enterToPrompt({});
 const constant = await enterToPrompt({prompt: {variables: [], render: () => "$ "}});
 let live;
-  const shell = await createShell({runtime, workerUrl:"/shell-worker.js", wasmUrl:"/programs/shell-engine.wasm", terminal: terminal(), prompt: {variables: [], render(context, current) { live = current; return "$ "; }}});
+const shell = await createShell({runtime, workerUrl:"/shell-worker.js", terminal: terminal(), prompt: {variables: [], render(context, current) { live = current; return "$ "; }}});
 const output = attach(shell);
 const pushes = [];
 try {
