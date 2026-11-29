@@ -84,6 +84,11 @@ test("browser entry uses a placement-only Waffle peer and an exact development i
   assert.equal(exports["./shell"], "./src/shell.ts");
   assert.equal(exports["./prompt"], "./src/prompt/index.ts");
   assert.equal(exports["./session"], "./src/session.ts");
+  assert.equal(exports["./worker"], "./dist/shell-worker.js");
+  assert.deepEqual(exports["./guest"], {
+    types: "./src/shell-guest.d.ts",
+    default: "./dist/shell-guest.js",
+  });
   assert.ok(strings(pkg.files).includes("src"));
 });
 
@@ -116,7 +121,13 @@ test("package excludes generated product integration assets after browser qualif
   context.after(() => rm(scratch, { recursive: true, force: true }));
   await mkdir(resolve(scratch, "dist/product-shell/assets"), { recursive: true });
   await writeFile(resolve(scratch, "package.json"), JSON.stringify(pkg));
-  await writeFile(resolve(scratch, "dist/shell-worker.js"), "export {};\n");
+  const stableAssets = [
+    "shell-worker.js",
+    "shell-guest.js",
+    "shell-engine.wasm",
+    "shell-engine.provenance.json",
+  ];
+  for (const asset of stableAssets) await writeFile(resolve(scratch, "dist", asset), asset);
   await writeFile(resolve(scratch, "dist/product-shell/product-shell.html"), "<!doctype html>");
   await writeFile(resolve(scratch, "dist/product-shell/assets/editor.js"), "export {};\n");
   const run = promisify(execFile);
@@ -129,7 +140,7 @@ test("package excludes generated product integration assets after browser qualif
   const files = record(packed[0]).files;
   assert.ok(Array.isArray(files));
   const paths = files.map((file: unknown) => text(record(file).path));
-  assert.ok(paths.includes("dist/shell-worker.js"));
+  for (const asset of stableAssets) assert.ok(paths.includes(`dist/${asset}`));
   assert.deepEqual(
     paths.filter((path) => path.startsWith("dist/product-shell/")),
     [],
@@ -164,8 +175,9 @@ test("worker preparation bundles the public Waffle FS worker and finish-build re
     assert.deepEqual(await readFile(resolve(scratch, `dist/${worker}.js`)), bytes);
     prepared.set(worker, bytes);
   }
-  // Vite replaces dist. Its hashed ?url asset is exercised by worker-assets.spec.ts;
-  // finish-build must also restore the stable URLs for package consumers.
+  for (const asset of ["shell-guest.js", "shell-engine.wasm", "shell-engine.provenance.json"])
+    await writeFile(resolve(scratch, ".build/browser", asset), asset);
+  // Vite replaces dist, then finish-build restores the stable package URLs.
   await rm(resolve(scratch, "dist"), { recursive: true });
   await mkdir(resolve(scratch, "dist"));
   const finishBuild = resolve(scratch, "scripts/build/finish-build.ts");
@@ -174,6 +186,8 @@ test("worker preparation bundles the public Waffle FS worker and finish-build re
   for (const [worker, bytes] of prepared) {
     assert.deepEqual(await readFile(resolve(scratch, `dist/${worker}.js`)), bytes);
   }
+  for (const asset of ["shell-guest.js", "shell-engine.wasm", "shell-engine.provenance.json"])
+    assert.equal(await readFile(resolve(scratch, "dist", asset), "utf8"), asset);
   await run(process.execPath, ["--check", resolve(scratch, "dist/serve.mjs")], { timeout: 30000 });
   assert.equal((await stat(resolve(scratch, "dist/serve.mjs"))).mode & 0o777, 0o644);
 });

@@ -5,11 +5,16 @@ const source = await readFile(new URL("../serve.ts", import.meta.url), "utf8");
 const output = new URL("../../dist/serve.mjs", import.meta.url);
 await writeFile(output, stripTypeScriptTypes(source));
 await chmod(output, 0o644);
-// Vite consumes the prepared worker as an asset and replaces dist. Keep the stable
-// library URL available as well as the hashed asset used by this demo build.
-for (const worker of ["shell-worker", "fs-worker"]) {
+// Vite replaces dist, so restore the stable package asset names.
+for (const asset of [
+  "shell-worker.js",
+  "fs-worker.js",
+  "shell-guest.js",
+  "shell-engine.wasm",
+  "shell-engine.provenance.json",
+]) {
   await copyFile(
-    new URL(`../../.build/browser/${worker}.js`, import.meta.url),
-    new URL(`../../dist/${worker}.js`, import.meta.url),
+    new URL(`../../.build/browser/${asset}`, import.meta.url),
+    new URL(`../../dist/${asset}`, import.meta.url),
   );
 }

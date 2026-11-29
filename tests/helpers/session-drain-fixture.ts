@@ -93,7 +93,7 @@ export async function prepareSessionDrainFixture() {
       {
         name: "shell-admission-fixture",
         setup(builder) {
-          builder.onResolve({ filter: /^\.\/index$/ }, () => ({
+          builder.onResolve({ filter: /^\.\/shell$/ }, () => ({
             path: "shell-admission-fixture",
             namespace: "fixture",
           }));

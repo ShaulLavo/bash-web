@@ -19,6 +19,7 @@
     "scripts/browser/test-prompt-status-ios.ts",
     "tests/helpers/git-consumer.ts",
     "tests/helpers/product-shell-page.ts",
+    "tests/helpers/session-job-page.ts",
     "tests/helpers/native-return-worker.ts",
     "tests/types/prompt-consumer/consumer.ts",
     "scripts/compat/bash-compat-worker.ts",
@@ -37,6 +38,7 @@
   "ignoreIssues": {
     "src/index.ts": ["exports", "types"],
     "src/shell.ts": ["exports", "types"],
+    "src/shell-guest.d.ts": ["exports"],
     "src/prompt/index.ts": ["exports", "types"],
     "src/prompt/types.ts": ["types"],
     "src/session.ts": ["exports", "types"],

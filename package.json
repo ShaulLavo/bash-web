@@ -26,7 +26,12 @@
     ".": "./src/index.ts",
     "./shell": "./src/shell.ts",
     "./prompt": "./src/prompt/index.ts",
-    "./session": "./src/session.ts"
+    "./session": "./src/session.ts",
+    "./worker": "./dist/shell-worker.js",
+    "./guest": {
+      "types": "./src/shell-guest.d.ts",
+      "default": "./dist/shell-guest.js"
+    }
   },
   "publishConfig": {
     "access": "public",
@@ -88,6 +93,7 @@
     "test:browser:package": "node --test scripts/build/verification/test-browser-package.ts",
     "build:worker": "node scripts/build/build-worker.ts",
     "prepare": "npm run build:worker",
+    "prepublishOnly": "npm run build:shell:browser",
     "version:packages": "changeset version && npm install --package-lock-only && bun install --lockfile-only",
     "test:git:browser": "node scripts/browser/test-git-browser.ts",
     "build:test-guest": "node scripts/build/build-test-guest.ts",
@@ -123,7 +129,7 @@
     "compat:shell:prebuilt": "BASH_COMPAT_MODE=frozen BASH_COMPAT_ENGINES=own-shell node scripts/compat/bash-compat.ts",
     "notices:browser:ci": "node scripts/ci/ci-artifacts.ts notices .build/ci-native && node scripts/build/browser-notices.ts",
     "bundle:browser:assets": "vite build && node scripts/build/finish-build.ts",
-    "build:browser:assets:ci": "npm run notices:browser:ci && npm run bundle:browser:assets && npm run build:test:product-shell",
+    "build:browser:assets:ci": "node scripts/build/stage-shell-guest.ts && npm run notices:browser:ci && npm run bundle:browser:assets && npm run build:test:product-shell",
     "test:file-substitution": "npm run build:node-harness && node --test scripts/test-own-shell-file-substitution.ts",
     "test:select": "npm run build:node-harness && node --test scripts/test-own-shell-select.ts",
     "test:shell:completion:pending": "npm run build:node-harness && BASH_COMPLETION_PENDING=1 node --test scripts/test-own-shell-completion.ts",

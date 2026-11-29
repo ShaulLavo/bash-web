@@ -22,6 +22,7 @@ Start at the [README](../README.md) for what bash-web is. This page maps the res
 
 - [API reference](reference/api.md): `createShell`, `Shell`, `SharedBridge`, shell registration, and `@waffle-os/base` composition
 - [Browser sessions](session.md): Typed terminal sessions, input queues, submission, prompt receipts, and disposal
+- [Shell worker and guest assets](shell-assets.md): Package exports, guest integrity, and build provenance
 - [Process startup errors](spawn-errors.md): Original Waffle failure causes with bounded diagnostics
 - [Process image replacement](exec.md): Explicit exec and eligible final external commands
 - [Shell PID and self-signals](self-signals.md): Runtime PID expansion and tagged self-termination

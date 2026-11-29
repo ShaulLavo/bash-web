@@ -19,6 +19,11 @@ export interface RuntimeProcess {
   signal(signal: 2 | 9): void;
   dispose(): Promise<void>;
 }
+export interface BashWasmAsset {
+  readonly url: string;
+  readonly sha256: string;
+  readonly bytes: number;
+}
 export interface ShellOptions {
   /** The embedding page's one shared runtime. Disposing a shell does not dispose it. */
   runtime: Runtime;
@@ -27,6 +32,8 @@ export interface ShellOptions {
   onStartupStage?: StartupObserver;
   /** Guest and worker asset URLs; bundlers can supply their emitted URLs explicitly. */
   wasmUrl?: string | URL;
+  /** Guest URL and integrity metadata. Mutually exclusive with wasmUrl. */
+  wasm?: BashWasmAsset;
   workerUrl?: string | URL;
   terminal?: SharedBridge;
   /** Cancels pending startup only; a resolved shell is stopped with dispose(). */

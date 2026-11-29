@@ -12,7 +12,9 @@ await build({
     target: "esnext",
     outDir: resolve(root, "dist/product-shell"),
     emptyOutDir: true,
-    rollupOptions: { input: resolve(root, "tests/product-shell.html") },
+    rollupOptions: {
+      input: ["product-shell.html", "session-job.html"].map((name) => resolve(root, "tests", name)),
+    },
   },
 });
 await copyFile(
