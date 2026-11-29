@@ -57,6 +57,7 @@ declare global {
 }
 
 const query = new URLSearchParams(location.search);
+const demoShellWasmUrl = "/programs/shell-engine.wasm";
 const encoder = new TextEncoder();
 const cursorControls = [
   { code: "ArrowUp", label: "Previous command", text: "↑" },
@@ -356,11 +357,13 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
       return opened;
     }
 
-    function prewarmShell(pageRuntime: Runtime, onStartupStage: StartupObserver) {
+    async function prewarmShell(pageRuntime: Runtime, onStartupStage: StartupObserver) {
       try {
-        void registerShell(pageRuntime, { runtime: pageRuntime, onStartupStage })
-          .module(onStartupStage)
-          .catch(() => {});
+        const registration = await registerShell(pageRuntime, {
+          runtime: pageRuntime,
+          wasmUrl: demoShellWasmUrl,
+        });
+        await registration.module(onStartupStage);
       } catch {}
     }
 
@@ -450,7 +453,7 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
           markStartup(onStartupStage, "runtime-lease-resolved");
         });
         // Pre-warm shell WASM fetch and compilation alongside terminal and storage startup.
-        prewarmShell(lease.runtime, onStartupStage);
+        void prewarmShell(lease.runtime, onStartupStage);
         // Surface INVALID_VFS_FORMAT recovery first, unless waiting for another tab's lock.
         const current = await awaitStartupReady(
           storageAndLease,
@@ -481,6 +484,7 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
       performance.mark("bash:session-start");
       const pending = BrowserSession.create({
         runtime: pageRuntime,
+        wasmUrl: demoShellWasmUrl,
         lineEditor: query.get("lineEditor") === "zsh" ? { mode: "zsh" } : undefined,
         onStartupStage,
         signal: controller.signal,

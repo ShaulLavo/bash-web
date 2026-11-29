@@ -52,17 +52,35 @@ function interruptTerminal(terminal: SharedBridge) {
   terminal.discardInput();
 }
 /** Internal adapter admission for embeddings/tests; does not launch a root or load assets. */
-export function registerShell(runtime: Runtime, options: ShellOptions): Registration {
+export function registerShell(
+  runtime: Runtime,
+  options: ShellOptions,
+): Registration | Promise<Registration> {
   if (runtime.disposed) throw new Error("Runtime is disposed");
   if (options.wasm && options.wasmUrl !== undefined)
     throw new Error("Pass a shell guest descriptor or a WASM URL.");
+  if (options.wasm || options.wasmUrl !== undefined || registrations.has(runtime))
+    return registerResolvedShell(runtime, options);
+  return import("bash-web/guest").then(({ shellGuest }) => {
+    options.signal?.throwIfAborted();
+    if (runtime.disposed) throw new Error("Runtime is disposed");
+    return registerResolvedShell(runtime, options, shellGuest);
+  });
+}
+
+function registerResolvedShell(
+  runtime: Runtime,
+  options: ShellOptions,
+  bundled?: BashWasmAsset,
+): Registration {
   const existing = registrations.get(runtime);
-  const guest = options.wasm;
-  const guestUrl = guest?.url ?? options.wasmUrl;
+  const guest = options.wasm ?? bundled;
+  const guestUrl = options.wasm?.url ?? options.wasmUrl;
   const integrity = guest === undefined ? undefined : { sha256: guest.sha256, bytes: guest.bytes };
   const base = globalThis.document?.baseURI ?? import.meta.url;
-  const wasmUrl = new URL(guestUrl ?? existing?.wasmUrl ?? "/programs/shell-engine.wasm", base)
-    .href;
+  const selected = guestUrl ?? existing?.wasmUrl ?? bundled?.url;
+  if (selected === undefined) throw new Error("Missing shell guest URL");
+  const wasmUrl = new URL(selected, base).href;
   // This is a bundled JavaScript asset, not raw TypeScript disguised as a Worker URL.
   // Package preparation emits it; embeddings may supply their own emitted worker URL.
   const workerUrl = new URL(
@@ -212,7 +230,8 @@ export async function startShell(
 ): Promise<RuntimeProcess> {
   const runtime = options.runtime;
   options.signal?.throwIfAborted();
-  const registration = registerShell(runtime, options);
+  const selected = registerShell(runtime, options);
+  if (selected instanceof Promise) void selected.catch(() => {});
   const promptModule = importPromptHost(options);
   void promptModule.catch(() => {});
   const filesystem = runtime.filesystem.fork();
@@ -395,6 +414,7 @@ export async function startShell(
     release = runtime.retainConsumer({ filesystem: identity, revoke, stop: physicallyStop });
     terminalController = createTerminalController(runtime, transport, terminal, signalFailure);
     transport.data = { ...workerData, ...terminalController.metadata };
+    const registration = selected instanceof Promise ? await pending(() => selected) : selected;
     const [, [loaded, promptHosting], processes] = await pending(() =>
       Promise.all([
         startupTask("registration", () => registration.initialize(options.onStartupStage)),

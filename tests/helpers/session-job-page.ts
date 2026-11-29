@@ -1,6 +1,5 @@
 import { createRuntime } from "@waffle-os/runtime";
 import { runtimeSnapshot, startBash, type BashRun } from "bash-web";
-import { shellGuest } from "bash-web/guest";
 import workerUrl from "bash-web/worker?url";
 
 declare global {
@@ -24,7 +23,7 @@ function fixture() {
     pane.open = false;
   };
   return {
-    guest: shellGuest,
+    guest: async () => (await import("bash-web/guest")).shellGuest,
     workerUrl,
     async start(script: string) {
       const controller = new AbortController();
@@ -32,8 +31,6 @@ function fixture() {
       await runtime.filesystem.mkdirp(cwd);
       running = await startBash(runtime, script, {
         cwd,
-        workerUrl,
-        wasm: shellGuest,
         signal: controller.signal,
       });
     },

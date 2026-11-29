@@ -84,7 +84,7 @@ function pendingRuntime(context: TestContext) {
 }
 
 function options(runtime: Runtime) {
-  return { runtime, cols: 80, rows: 24, onOutput() {}, onState() {} };
+  return { runtime, wasmUrl: "/fixture.wasm", cols: 80, rows: 24, onOutput() {}, onState() {} };
 }
 
 test("startup timeout releases pending shell consumer before rejecting and never admits it later", async (context) => {

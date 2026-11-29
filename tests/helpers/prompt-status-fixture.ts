@@ -11,7 +11,7 @@ import { guestLauncher } from "./src/runtime/worker-launcher";
 import { signalStatusGuest } from "./tests/helpers/signal-status-guest";
 import { createShell, control } from "./src/index";
 const runtime = createRuntime({filesystem:{workerURL:"/fs-worker.js",mode:"memory"}});
-const shell = await createShell({runtime,workerUrl:"/shell-worker.js"});
+const shell = await createShell({runtime,workerUrl:"/shell-worker.js",wasmUrl:"/programs/shell-engine.wasm"});
 let output = "";
 const decoder = new TextDecoder();
 const drain = setInterval(() => {output += decoder.decode(shell.terminal.drain(),{stream:true});}, 1);

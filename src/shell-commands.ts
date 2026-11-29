@@ -22,7 +22,8 @@ export async function installShellCommands(
   runtime: Runtime,
   options: ShellCommandOptions = {},
 ): Promise<ShellCommandsInstallation> {
-  const registration = registerShell(runtime, { ...options, runtime });
+  const selected = registerShell(runtime, { ...options, runtime });
+  const registration = selected instanceof Promise ? await selected : selected;
   const executables = options.executables ?? ["/bin/sh", "/bin/bash"];
   const module = () => registration.module().then((loaded) => loaded.module);
   const installed: UtilityInstallation[] = [];

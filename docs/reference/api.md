@@ -38,7 +38,8 @@ A failed asset fetch does not poison later calls. A later `createShell` retries 
 | `lineEditor` | `{ mode: "bash" \| "zsh" }` | `{ mode: "bash" }` | Interactive editing only. [Zsh mode](../zsh-line-editor.md) uses hard-line navigation. Ignored with `script`. |
 | `prompt` | `PromptProvider` | none | Draws each interactive prompt and redraws it in place. See the [prompt hook](../prompt-hook.md). Ignored with `script`. |
 | `terminal` | `SharedBridge` | a new bridge | Terminal byte transport. |
-| `wasmUrl` | `string \| URL` | `/programs/shell-engine.wasm` | Shell guest. Resolved against `document.baseURI`. |
+| `wasm` | `BashWasmAsset` | Packaged descriptor | Guest URL with expected byte count and SHA-256. |
+| `wasmUrl` | `string \| URL` | Omitted | Caller-managed guest URL. Resolved against `document.baseURI`. |
 | `workerUrl` | `string \| URL` | `dist/shell-worker.js` next to the package | Bundled shell worker. A raw `.ts` worker is not supported. |
 | `signal` | `AbortSignal` | none | Cancels pending startup only. Stop a running shell with `dispose()`. |
 | `onStartupStage` | `StartupObserver` | none | Passive startup timing. The callback must not start or stop the shell or runtime. |
@@ -93,7 +94,8 @@ Registers the shell guest at `/bin/sh` and `/bin/bash`, so other programs on the
 
 | Option | Type | Default | Meaning |
 | ------ | ---- | ------- | ------- |
-| `wasmUrl` | `string \| URL` | `/programs/shell-engine.wasm` | Must match `createShell` on this runtime. |
+| `wasm` | `BashWasmAsset` | Packaged descriptor | Must match the guest already registered on this runtime, if any. |
+| `wasmUrl` | `string \| URL` | Omitted | Caller-managed guest URL. Must match the guest already registered on this runtime, if any. |
 | `workerUrl` | `string \| URL` | `dist/shell-worker.js` next to the package | Must match `createShell` on this runtime. |
 | `executables` | `readonly string[]` | `["/bin/sh", "/bin/bash"]` | Canonical absolute paths to register. |
 

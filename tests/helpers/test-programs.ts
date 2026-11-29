@@ -10,7 +10,7 @@ export async function registerTestPrograms(
 ): Promise<void> {
   signal?.throwIfAborted();
   // Register the existing shell adapter without starting another shell, worker, or Runtime.
-  registerShell(runtime, { runtime, onStartupStage });
+  registerShell(runtime, { runtime, wasmUrl: "/programs/shell-engine.wasm" });
   const load = async (name: "test-guest" | "test-spin") => {
     const url = new URL(`programs/${name}.wasm`, document.baseURI);
     markStartup(onStartupStage, `${name}-fetch-requested`);

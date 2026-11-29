@@ -59,7 +59,7 @@ test("disposing a live job acknowledges cleanup and leaves the runtime usable", 
 });
 
 test("cancelling while guest admission is pending leaves no shell root", async ({ page }) => {
-  const { url } = await page.evaluate(() => window.jobFixture.guest);
+  const { url } = await page.evaluate(() => window.jobFixture.guest());
   const requested = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   await page.route(url, async (route) => {
@@ -84,8 +84,8 @@ test("the public worker and guest descriptor resolve to their staged bytes", asy
   page,
   request,
 }) => {
-  const { guest, workerUrl } = await page.evaluate(() => ({
-    guest: window.jobFixture.guest,
+  const { guest, workerUrl } = await page.evaluate(async () => ({
+    guest: await window.jobFixture.guest(),
     workerUrl: new URL(window.jobFixture.workerUrl, location.href).href,
   }));
   const [wasm, worker] = await Promise.all([request.get(guest.url), request.get(workerUrl)]);

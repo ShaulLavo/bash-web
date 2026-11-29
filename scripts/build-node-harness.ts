@@ -19,7 +19,8 @@ await build({
   format: "esm",
   platform: "neutral",
   conditions: ["browser"],
-  external: ["node:*"],
+  // Native harnesses pass their own guest URL and build before the browser guest is staged.
+  external: ["node:*", "bash-web/guest"],
   target: "node26",
   outdir: ".build/node",
   outExtension: { ".js": ".mjs" },
