@@ -6,7 +6,8 @@ import { resolve } from "node:path";
 import { build } from "esbuild";
 import type { Runtime } from "@waffle-os/runtime";
 import type { PromptProvider } from "bash-web";
-import type { BrowserSession, SessionOptions, SessionState } from "bash-web/session";
+import type { BrowserSession, SessionOptions, SessionState, startBash } from "bash-web/session";
+import { SessionOutput } from "../../src/session-output.ts";
 import type { Shell, ShellOptions, RuntimeExit } from "../../src/shell.ts";
 import type { SharedBridge } from "../../src/bridge.ts";
 import type { waitForPrompt } from "../../src/shell-prompt.ts";
@@ -16,7 +17,7 @@ import type { runtimeSnapshot } from "../../src/runtime/diagnostics.ts";
 // discipline, scheduling and cancellation execute unchanged in this bundle.
 const compiled = await build({
   stdin: {
-    contents: `export { BrowserSession } from "bash-web/session";
+    contents: `export { BrowserSession, startBash } from "bash-web/session";
       export { setCreateShell } from "session-test-shell";
       export { control } from "./src/bridge";
       export { waitForPrompt } from "./src/shell-prompt";
@@ -32,7 +33,7 @@ const compiled = await build({
     {
       name: "session-admission",
       setup(builder) {
-        builder.onResolve({ filter: /^(\.\/index|session-test-shell)$/ }, (args) => {
+        builder.onResolve({ filter: /^(\.\/shell|session-test-shell)$/ }, (args) => {
           if (args.path !== "session-test-shell" && !args.importer.endsWith("/src/session.ts"))
             return;
           return { path: "session-test-shell", namespace: "fixture" };
@@ -52,6 +53,7 @@ const compiled = await build({
 });
 const api: {
   BrowserSession: typeof BrowserSession;
+  startBash: typeof startBash;
   control: typeof import("../../src/bridge.ts").control;
   waitForPrompt: typeof waitForPrompt;
   runtimeSnapshot: typeof runtimeSnapshot;
@@ -88,10 +90,11 @@ test("the public session entry typechecks for strict consumers", (context) => {
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
-function fixture(
+function shellFixture(
   context: TestContext,
   overrides: Partial<SessionOptions> = {},
   initialPrompt = true,
+  stop?: Promise<void>,
 ) {
   const isolation = Object.getOwnPropertyDescriptor(globalThis, "crossOriginIsolated");
   Object.defineProperty(globalThis, "crossOriginIsolated", { configurable: true, value: true });
@@ -130,6 +133,7 @@ function fixture(
       },
       async dispose() {
         disposals++;
+        await stop;
       },
       diagnostics: () => api.runtimeSnapshot(runtime),
     };
@@ -147,18 +151,17 @@ function fixture(
     },
     ...overrides,
   };
-  const starting = api.BrowserSession.create(options);
   context.after(async () => {
-    const session = await starting.catch(() => undefined);
-    await session?.dispose();
-    bridge.close();
+    bridge?.close();
     if (isolation) Object.defineProperty(globalThis, "crossOriginIsolated", isolation);
     else Reflect.deleteProperty(globalThis, "crossOriginIsolated");
   });
   return {
-    bridge,
+    get bridge() {
+      return bridge;
+    },
     runtime,
-    starting,
+    options,
     states,
     details,
     output,
@@ -170,6 +173,20 @@ function fixture(
   };
 }
 
+function fixture(
+  context: TestContext,
+  overrides?: Partial<SessionOptions>,
+  initialPrompt?: boolean,
+) {
+  const f = shellFixture(context, overrides, initialPrompt);
+  const starting = api.BrowserSession.create(f.options);
+  context.after(async () => {
+    const session = await starting.catch(() => undefined);
+    await session?.dispose();
+  });
+  return Object.assign(f, { starting });
+}
+
 async function turn(): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 15));
 }
@@ -177,6 +194,83 @@ function phase(bridge: SharedBridge, value: number): void {
   Atomics.store(bridge.state, api.control.phase, value);
   bridge.signal();
 }
+
+test("output replay retains an ordered bounded suffix and isolates attached views", () => {
+  const output = new SessionOutput(5);
+  const controller = new AbortController();
+  const first: number[][] = [];
+  const second: number[][] = [];
+  output.write(Uint8Array.of(1, 2, 3));
+  output.subscribe(
+    (bytes) => {
+      first.push(Array.from(bytes));
+      bytes.fill(0);
+    },
+    { signal: controller.signal },
+  );
+  const detach = output.subscribe((bytes) => second.push(Array.from(bytes)), { replay: false });
+  output.write(Uint8Array.of(4, 5, 6, 7));
+  controller.abort();
+  detach();
+  output.write(Uint8Array.of(8));
+  assert.deepEqual(first, [
+    [1, 2, 3],
+    [4, 5, 6, 7],
+  ]);
+  assert.deepEqual(second, [[4, 5, 6, 7]]);
+  assert.equal(output.truncated, true);
+  output.close();
+  output.subscribe((bytes) => second.push(Array.from(bytes)));
+  output.subscribe((bytes) => second.push(Array.from(bytes)), { signal: controller.signal });
+  output.write(Uint8Array.of(9));
+  assert.deepEqual(second, [
+    [4, 5, 6, 7],
+    [4, 5, 6, 7, 8],
+  ]);
+});
+
+test("script jobs start without a prompt and wait for final output and disposal", async (context) => {
+  const stopped = Promise.withResolvers<void>();
+  const f = shellFixture(context, {}, false, stopped.promise);
+  const controller = new AbortController();
+  const job = await api.startBash(f.runtime, "printf 'result'", {
+    cwd: "/path with spaces",
+    signal: controller.signal,
+  });
+  context.after(() => {
+    stopped.resolve();
+    return job.dispose();
+  });
+  assert.equal(f.admitted()?.cwd, "/path with spaces");
+  assert.equal(f.admitted()?.script, "printf 'result'");
+  assert.equal(job.pid, 1);
+  controller.abort();
+  assert.equal(f.disposals(), 0);
+  job.interrupt();
+  assert.equal(f.interrupts(), 1);
+  f.bridge.tryWrite([new TextEncoder().encode("last line\n")]);
+  phase(f.bridge, 3);
+  f.finish({ code: 130 });
+  const replay: string[] = [];
+  const delivered = Promise.withResolvers<void>();
+  job.subscribeOutput((bytes) => {
+    replay.push(new TextDecoder().decode(bytes));
+    delivered.resolve();
+  });
+  await delivered.promise;
+  let settled = false;
+  void job.done.then(() => {
+    settled = true;
+  });
+  await turn();
+  assert.equal(settled, false);
+  assert.equal(f.disposals(), 1);
+  assert.equal(job.dispose(), job.dispose());
+  stopped.resolve();
+  assert.deepEqual(await job.done, { exitCode: 130, output: "last line\n", truncated: false });
+  assert.deepEqual(replay, ["last line\n"]);
+  assert.equal(f.owner.disposals, 0);
+});
 
 test("session creation waits for a real prompt and forwards interactive shell options", async (context) => {
   const lineEditor = { mode: "zsh" } as const;

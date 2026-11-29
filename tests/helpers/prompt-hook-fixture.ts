@@ -1,4 +1,4 @@
-import { build } from "esbuild";
+import { buildHostedShellFixture as build } from "./build-hosted-shell-fixture.ts";
 
 const helpers = `
 import { createRuntime } from "@waffle-os/runtime";

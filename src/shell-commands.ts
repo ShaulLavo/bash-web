@@ -2,13 +2,11 @@
 // programs on the same Waffle Runtime (for example Bun's package scripts) can run `sh -c`.
 import type { Runtime } from "@waffle-os/runtime";
 import { registerShell } from "./runtime/shell-host";
+import type { ShellOptions } from "./shell";
 import { installUtility, type UtilityInstallation } from "./utilities/install";
 export { UtilityConflictError } from "./utilities/install";
 
-export interface ShellCommandOptions {
-  /** Must match the URLs any createShell call on this Runtime uses. */
-  wasmUrl?: string | URL;
-  workerUrl?: string | URL;
+export interface ShellCommandOptions extends Pick<ShellOptions, "wasm" | "wasmUrl" | "workerUrl"> {
   /** Canonical absolute paths. Defaults to `/bin/sh` and `/bin/bash`. */
   executables?: readonly string[];
 }
@@ -24,7 +22,8 @@ export async function installShellCommands(
   runtime: Runtime,
   options: ShellCommandOptions = {},
 ): Promise<ShellCommandsInstallation> {
-  const registration = registerShell(runtime, { ...options, runtime });
+  const selected = registerShell(runtime, { ...options, runtime });
+  const registration = selected instanceof Promise ? await selected : selected;
   const executables = options.executables ?? ["/bin/sh", "/bin/bash"];
   const module = () => registration.module().then((loaded) => loaded.module);
   const installed: UtilityInstallation[] = [];

@@ -14,7 +14,7 @@ import {
   workerProcessState,
 } from "@waffle-os/runtime/proc/worker-client";
 import { SharedBridge, control } from "../bridge";
-import type { RuntimeExit, RuntimeProcess, ShellOptions } from "../shell";
+import type { BashWasmAsset, RuntimeExit, RuntimeProcess, ShellOptions } from "../shell";
 import {
   observeProcessMessage,
   observeProcessService,
@@ -37,6 +37,7 @@ const executable = "/programs/shell-engine.wasm";
 interface Registration {
   wasmUrl: string;
   workerUrl: string;
+  integrity?: Pick<BashWasmAsset, "sha256" | "bytes">;
   module(observer?: StartupObserver): Promise<{
     module: WebAssembly.Module;
     size: number;
@@ -51,28 +52,75 @@ function interruptTerminal(terminal: SharedBridge) {
   terminal.discardInput();
 }
 /** Internal adapter admission for embeddings/tests; does not launch a root or load assets. */
-export function registerShell(runtime: Runtime, options: ShellOptions): Registration {
+export function registerShell(
+  runtime: Runtime,
+  options: ShellOptions,
+): Registration | Promise<Registration> {
   if (runtime.disposed) throw new Error("Runtime is disposed");
+  if (options.wasm && options.wasmUrl !== undefined)
+    throw new Error("Pass a shell guest descriptor or a WASM URL.");
+  if (options.wasm || options.wasmUrl !== undefined || registrations.has(runtime))
+    return registerResolvedShell(runtime, options);
+  return import("bash-web/guest").then(({ shellGuest }) => {
+    options.signal?.throwIfAborted();
+    if (runtime.disposed) throw new Error("Runtime is disposed");
+    return registerResolvedShell(runtime, options, shellGuest);
+  });
+}
+
+function registerResolvedShell(
+  runtime: Runtime,
+  options: ShellOptions,
+  bundled?: BashWasmAsset,
+): Registration {
+  const existing = registrations.get(runtime);
+  const guest = options.wasm ?? bundled;
+  const guestUrl = options.wasm?.url ?? options.wasmUrl;
+  const integrity = guest === undefined ? undefined : { sha256: guest.sha256, bytes: guest.bytes };
   const base = globalThis.document?.baseURI ?? import.meta.url;
-  const wasmUrl = new URL(options.wasmUrl ?? "/programs/shell-engine.wasm", base).href;
+  const selected = guestUrl ?? existing?.wasmUrl ?? bundled?.url;
+  if (selected === undefined) throw new Error("Missing shell guest URL");
+  const wasmUrl = new URL(selected, base).href;
   // This is a bundled JavaScript asset, not raw TypeScript disguised as a Worker URL.
   // Package preparation emits it; embeddings may supply their own emitted worker URL.
   const workerUrl = new URL(
-    options.workerUrl ?? new URL("../../dist/shell-worker.js", import.meta.url),
+    options.workerUrl ??
+      existing?.workerUrl ??
+      new URL("../../dist/shell-worker.js", import.meta.url),
     base,
   ).href;
-  const existing = registrations.get(runtime);
   if (existing) {
     if (existing.wasmUrl !== wasmUrl || existing.workerUrl !== workerUrl)
       throw new Error("Shell adapters on one Runtime must use the same worker and guest URLs");
+    if (
+      guestUrl !== undefined &&
+      (existing.integrity?.sha256 !== integrity?.sha256 ||
+        existing.integrity?.bytes !== integrity?.bytes)
+    )
+      throw new Error("Shell adapters on one Runtime must use the same guest integrity metadata");
     return existing;
   }
-  const registration = createRegistration(runtime, wasmUrl, workerUrl);
+  const registration = createRegistration(runtime, wasmUrl, workerUrl, integrity);
   registrations.set(runtime, registration);
   return registration;
 }
 
-function createRegistration(runtime: Runtime, wasmUrl: string, workerUrl: string): Registration {
+async function verifyIntegrity(
+  bytes: ArrayBuffer,
+  integrity: NonNullable<Registration["integrity"]>,
+) {
+  if (bytes.byteLength !== integrity.bytes) throw new Error("Shell WASM byte count does not match");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const sha256 = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  if (sha256 !== integrity.sha256) throw new Error("Shell WASM SHA-256 does not match");
+}
+
+function createRegistration(
+  runtime: Runtime,
+  wasmUrl: string,
+  workerUrl: string,
+  integrity: Registration["integrity"],
+): Registration {
   // Share successful loads and in-flight attempts, but let a later explicit caller
   // try again after failure. An individual facade never retries its own startup.
   let loaded: ReturnType<Registration["module"]> | undefined;
@@ -86,6 +134,7 @@ function createRegistration(runtime: Runtime, wasmUrl: string, workerUrl: string
         markStartup(observer, "shell-wasm-body-requested");
         const bytes = await response.arrayBuffer();
         markStartup(observer, "shell-wasm-body-resolved");
+        if (integrity) await verifyIntegrity(bytes, integrity);
         markStartup(observer, "shell-wasm-compile-requested");
         const compiled = await compileShellModule(bytes);
         markStartup(observer, "shell-wasm-compile-resolved");
@@ -122,6 +171,7 @@ function createRegistration(runtime: Runtime, wasmUrl: string, workerUrl: string
   return {
     wasmUrl,
     workerUrl,
+    integrity,
     module,
     initialize(observer) {
       if (initialized) return initialized;
@@ -180,7 +230,8 @@ export async function startShell(
 ): Promise<RuntimeProcess> {
   const runtime = options.runtime;
   options.signal?.throwIfAborted();
-  const registration = registerShell(runtime, options);
+  const selected = registerShell(runtime, options);
+  if (selected instanceof Promise) void selected.catch(() => {});
   const promptModule = importPromptHost(options);
   void promptModule.catch(() => {});
   const filesystem = runtime.filesystem.fork();
@@ -363,6 +414,7 @@ export async function startShell(
     release = runtime.retainConsumer({ filesystem: identity, revoke, stop: physicallyStop });
     terminalController = createTerminalController(runtime, transport, terminal, signalFailure);
     transport.data = { ...workerData, ...terminalController.metadata };
+    const registration = selected instanceof Promise ? await pending(() => selected) : selected;
     const [, [loaded, promptHosting], processes] = await pending(() =>
       Promise.all([
         startupTask("registration", () => registration.initialize(options.onStartupStage)),

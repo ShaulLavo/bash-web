@@ -1,4 +1,4 @@
-import { build } from "esbuild";
+import { buildHostedShellFixture as build } from "./build-hosted-shell-fixture.ts";
 
 export async function compilePromptStatusFixture(): Promise<string> {
   const compiled = await build({

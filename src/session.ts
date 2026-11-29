@@ -1,33 +1,67 @@
-import {
-  createShell,
-  runtimeSnapshot,
-  SharedBridge,
-  TerminalNewlines,
-  type Shell,
-  type ShellOptions,
-  type ShellPrompt,
-} from "./index";
-import { control } from "./bridge";
+import { createShell, type RuntimeExit, type Shell, type ShellOptions } from "./shell";
+import { control, SharedBridge, type ShellPrompt } from "./bridge";
+import { runtimeSnapshot } from "./runtime/diagnostics";
+import { TerminalNewlines } from "./shell-terminal-output";
 import type { SharedFilesystemState } from "@waffle-os/runtime";
 import { waitForStorage, type StorageStartup } from "./runtime/storage";
+import {
+  SessionOutput,
+  type OutputListener,
+  type OutputSubscriptionOptions,
+} from "./session-output";
 
 export type SessionState = "starting" | "ready" | "running" | "exited" | "failed";
 
-/** Interactive createShell options, plus the terminal view's callbacks and dimensions. */
+/** Interactive createShell options, plus optional output and terminal geometry. */
 export type SessionOptions = Omit<ShellOptions, "terminal" | "script"> & {
   storageStartup?: StorageStartup;
   onStorageState?: (state: SharedFilesystemState) => void;
   /** Cancels startup and the running session, never the borrowed runtime. */
   signal?: AbortSignal;
-  cols: number;
-  rows: number;
+  cols?: number;
+  rows?: number;
   /** Final display bytes, with bare LF translated to CRLF across output chunks. */
-  onOutput: (bytes: Uint8Array) => void;
-  onState: (state: SessionState, detail?: string) => void;
+  onOutput?: OutputListener;
+  onState?: (state: SessionState, detail?: string) => void;
+  /** Bytes of recent output retained for replay. Defaults to 256 KiB. */
+  outputLimitBytes?: number;
   trace?: boolean;
   /** Shell admission and the first prompt, after storage becomes ready. Default 60000. */
   startupTimeoutMs?: number;
 };
+
+export type StartBashOptions = Omit<
+  SessionOptions,
+  "runtime" | "prompt" | "lineEditor" | "onState" | "trace"
+> & {
+  /** Cancels pending startup. After startup, use the returned handle. */
+  signal?: AbortSignal;
+  /** Bytes of recent output retained for replay and the result. Defaults to 1 MiB. */
+  outputLimitBytes?: number;
+  /** Translate bare LF to CRLF. Defaults to false. */
+  newlines?: boolean;
+};
+
+export interface BashRunResult {
+  readonly exitCode: number;
+  readonly output: string;
+  readonly truncated: boolean;
+  readonly error?: string;
+}
+
+export interface BashRun {
+  readonly pid: number;
+  /** Settles after exit, final output and process cleanup. */
+  readonly done: Promise<BashRunResult>;
+  readonly outputTruncated: boolean;
+  subscribeOutput(listener: OutputListener, options?: OutputSubscriptionOptions): () => void;
+  input(data: string | Uint8Array): void;
+  resize(cols: number, rows: number): void;
+  interrupt(): void;
+  dispose(): Promise<void>;
+}
+
+export type { OutputListener, OutputSubscriptionOptions } from "./session-output";
 const PASTE_LIMIT = 262144;
 const INPUT_CHUNK = 65536;
 const DRAFT_LIMIT = 65536;
@@ -55,18 +89,26 @@ export type SessionMetrics = {
   traceDropped: number;
 };
 export class BrowserSession {
-  private readonly bridge = new SharedBridge();
-  private readonly newlines = new TerminalNewlines();
+  private readonly bridge: SharedBridge;
+  private readonly newlines?: TerminalNewlines;
+  private readonly output: SessionOutput;
+  private readonly outputClosed = Promise.withResolvers<void>();
+  private outcome?: Promise<RuntimeExit>;
   private receipt?: ShellPrompt;
   private pendingReady = false;
   private currentState?: SessionState;
   private submissions = Promise.resolve();
   private pendingSubmissions = 0;
   private shell?: Shell;
-  private pendingShell?: Promise<Shell>;
   private readonly admission = new AbortController();
   private readonly cancel = () => {
-    void this.dispose();
+    const reason =
+      this.script === undefined
+        ? new Error("Shell startup was cancelled.")
+        : this.options.signal?.reason;
+    this.admission.abort(reason);
+    // Pending admission owns cleanup until it hands us the admitted shell.
+    if (this.shell) this.stop();
   };
   private timer: ReturnType<typeof setTimeout> | undefined;
   private phase = -1;
@@ -79,7 +121,6 @@ export class BrowserSession {
   private pendingDiscard = false;
   private pendingInputTime = 0;
   private renderPending = false;
-  private startupReject: ((reason: unknown) => void) | undefined;
   readonly metrics: SessionMetrics = {
     startupMs: 0,
     outputBytes: 0,
@@ -92,77 +133,136 @@ export class BrowserSession {
     frames: [],
     traceDropped: 0,
   };
-  private constructor(private readonly options: SessionOptions) {}
-  static async create(options: SessionOptions): Promise<BrowserSession> {
+  private constructor(
+    private readonly options: SessionOptions,
+    private readonly script?: string,
+    newlines = script === undefined,
+  ) {
     if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === "undefined") {
       throw new Error(
         "Shared memory requires HTTPS or localhost and COOP: same-origin / COEP: require-corp headers.",
       );
     }
     if (typeof Atomics.waitAsync !== "function")
-      throw new Error("BrowserSession requires Atomics.waitAsync support.");
+      throw new Error("Shell sessions require Atomics.waitAsync support.");
     options.signal?.throwIfAborted();
+    this.bridge = new SharedBridge();
+    const defaultLimit = script === undefined ? 262144 : 1048576;
+    this.output = new SessionOutput(options.outputLimitBytes ?? defaultLimit);
+    if (newlines) this.newlines = new TerminalNewlines();
+    if (options.onOutput) this.output.subscribe(options.onOutput, { replay: false });
+  }
+  static async create(options: SessionOptions): Promise<BrowserSession> {
     const session = new BrowserSession(options);
-    options.signal?.addEventListener("abort", session.cancel, { once: true });
+    await session.start();
+    return session;
+  }
+  static async startBash(
+    runtime: ShellOptions["runtime"],
+    script: string,
+    { newlines = false, ...options }: StartBashOptions = {},
+  ): Promise<BashRun> {
+    const session = new BrowserSession({ ...options, runtime }, script, newlines);
+    const shell = await session.start();
+    return session.job(shell.process.pid);
+  }
+  private async start(): Promise<Shell> {
+    const options = this.options;
+    options.signal?.addEventListener("abort", this.cancel, { once: true });
     const start = performance.now();
     try {
-      session.resize(options.cols, options.rows);
-      session.setState("starting");
+      this.resize(options.cols ?? 80, options.rows ?? 24);
+      this.setState("starting");
       if (options.runtime.filesystem.state.status !== "ready") {
-        await waitForStorage(options.runtime, session.admission.signal, {
+        await waitForStorage(options.runtime, this.admission.signal, {
           startup: options.storageStartup,
           onStartupStage: options.onStartupStage,
           onState: options.onStorageState,
         });
       }
-      session.admission.signal.throwIfAborted();
-      let timeout: ReturnType<typeof setTimeout> | undefined;
-      const failure = new Promise<never>((_resolve, reject) => {
-        session.startupReject = reject;
-        const limit = options.startupTimeoutMs ?? 60000;
-        timeout = setTimeout(
-          () =>
-            reject(
-              new Error(
-                `Shell startup exceeded ${limit / 1000} seconds. Check the WASM asset and restart.`,
-              ),
-            ),
-          limit,
-        );
-      });
-      try {
-        const result = await Promise.race([session.initializeRuntimeShell(), failure]);
-        session.metrics.wasmBytes = result.wasmBytes;
-      } finally {
-        clearTimeout(timeout);
-        session.startupReject = undefined;
-      }
-      session.metrics.startupMs = performance.now() - start;
-      return session;
+      this.admission.signal.throwIfAborted();
+      const shell = await this.waitForStartup();
+      if (options.signal?.aborted) this.admission.signal.throwIfAborted();
+      this.metrics.startupMs = performance.now() - start;
+      return shell;
     } catch (error) {
-      if (!session.disposed)
-        session.setState("failed", error instanceof Error ? error.message : String(error));
-      await session.dispose();
+      if (!this.disposed && !options.signal?.aborted)
+        this.setState("failed", error instanceof Error ? error.message : String(error));
+      await this.dispose();
       throw error;
+    } finally {
+      if (this.script !== undefined) options.signal?.removeEventListener("abort", this.cancel);
     }
   }
-  private async initializeRuntimeShell(): Promise<{ wasmBytes: number }> {
-    if (this.disposed) throw new Error("Shell startup was cancelled.");
-    const shell = await (this.pendingShell = createShell({
+  private async waitForStartup(): Promise<Shell> {
+    const limit = this.options.startupTimeoutMs ?? 60000;
+    const timeout = setTimeout(
+      () => this.admission.abort(new Error(`Shell startup exceeded ${limit / 1000} seconds.`)),
+      limit,
+    );
+    try {
+      return await this.initializeRuntimeShell();
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  private async initializeRuntimeShell(): Promise<Shell> {
+    const shell = await createShell({
       ...this.options,
+      script: this.script,
       terminal: this.bridge,
       signal: this.admission.signal,
-    }));
-    if (this.disposed) throw new Error("Shell startup was cancelled.");
-    this.shell = shell;
-    void shell.done.then((result) => {
-      if (this.disposed) return;
-      if (result.error) this.failureMessage = result.error;
-      this.bridge.signal();
     });
+    this.shell = shell;
+    this.admission.signal.throwIfAborted();
+    this.metrics.wasmBytes = shell.process.wasmBytes;
+    this.outcome = this.finish(shell);
+    // Callers can choose to observe exit through state callbacks or dispose alone.
+    void this.outcome.catch(() => {});
     this.pump();
-    this.acceptPrompt(await shell.waitForPrompt({ signal: this.admission.signal }));
-    return { wasmBytes: shell.process.wasmBytes };
+    if (this.script === undefined)
+      this.acceptPrompt(await shell.waitForPrompt({ signal: this.admission.signal }));
+    return shell;
+  }
+  private async finish(shell: Shell): Promise<RuntimeExit> {
+    const result = await shell.done;
+    if (result.error) this.failureMessage = result.error;
+    this.bridge.signal();
+    await this.outputClosed.promise;
+    await this.dispose();
+    return result;
+  }
+  get done(): Promise<RuntimeExit> {
+    if (!this.outcome) throw new Error("Shell session has not started");
+    return this.outcome;
+  }
+  get outputTruncated(): boolean {
+    return this.output.truncated;
+  }
+  subscribeOutput(listener: OutputListener, options?: OutputSubscriptionOptions): () => void {
+    return this.output.subscribe(listener, options);
+  }
+  private job(pid: number): BashRun {
+    const output = this.output;
+    const done = this.done.then(({ code, error }) => ({
+      exitCode: code,
+      output: new TextDecoder().decode(output.snapshot()),
+      truncated: output.truncated,
+      ...(error === undefined ? {} : { error }),
+    }));
+    void done.catch(() => {});
+    return {
+      pid,
+      done,
+      get outputTruncated() {
+        return output.truncated;
+      },
+      subscribeOutput: (listener, options) => this.subscribeOutput(listener, options),
+      input: (data) => this.input(data),
+      resize: (cols, rows) => this.resize(cols, rows),
+      interrupt: () => this.interrupt(),
+      dispose: () => this.dispose(),
+    };
   }
   get state(): SessionState {
     return this.currentState ?? "starting";
@@ -229,7 +329,11 @@ export class BrowserSession {
   private setState(state: SessionState, detail?: string): void {
     if (state === this.currentState) return;
     this.currentState = state;
-    this.options.onState(state, detail);
+    try {
+      this.options.onState?.(state, detail);
+    } catch (error) {
+      console.error("Shell state listener failed", error);
+    }
   }
   runtimeSnapshot() {
     if (!this.shell) return undefined;
@@ -285,21 +389,23 @@ export class BrowserSession {
   }
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal;
-    this.disposal = Promise.resolve().then(async () => {
-      const shell = await this.pendingShell?.catch(() => undefined);
-      await shell?.dispose();
-    });
+    const shell = this.shell;
+    this.disposal = Promise.resolve().then(() => shell?.dispose());
     this.disposed = true;
-    this.startupReject?.(new Error("Shell startup was cancelled."));
     this.options.signal?.removeEventListener("abort", this.cancel);
-    this.admission.abort(new Error("Shell startup was cancelled."));
+    this.admission.abort(new Error("Shell session was closed."));
     this.bridge.close();
+    this.output.close();
+    this.outputClosed.resolve();
     this.shell = undefined;
     clearTimeout(this.timer);
     this.queued = [];
     this.queuedBytes = 0;
     this.pendingDiscard = false;
     return this.disposal;
+  }
+  private stop() {
+    void this.dispose().catch((error) => console.error("Shell disposal failed", error));
   }
   markRendered() {
     if (this.options.trace && !this.disposed) {
@@ -319,12 +425,12 @@ export class BrowserSession {
   }
   private fail(message: string) {
     if (this.disposed || this.failed) return;
-    this.startupReject?.(new Error(message));
+    this.admission.abort(new Error(message));
     this.failed = true;
     this.bridge.close();
     clearTimeout(this.timer);
     this.setState("failed", message);
-    void this.dispose();
+    this.stop();
   }
   private flushInput() {
     if (this.pendingDiscard) {
@@ -399,7 +505,7 @@ export class BrowserSession {
       Atomics.load(this.bridge.state, control.outputWrite) ===
         Atomics.load(this.bridge.state, control.outputRead)
     ) {
-      void this.dispose();
+      this.stop();
       return;
     }
     if (outputPending) this.schedulePump();
@@ -427,6 +533,29 @@ export class BrowserSession {
     this.metrics.outputBytes += bytes.length;
     this.metrics.outputFrames++;
     if (this.pendingInputTime) this.renderPending = true;
-    this.newlines.write(bytes, this.options.onOutput);
+    if (this.newlines) this.newlines.write(bytes, this.output.write);
+    else this.output.write(bytes);
+  }
+}
+
+export const { startBash } = BrowserSession;
+
+export async function runBash(
+  runtime: ShellOptions["runtime"],
+  script: string,
+  options: StartBashOptions = {},
+): Promise<BashRunResult> {
+  const job = await startBash(runtime, script, options);
+  const { signal } = options;
+  const abort = () => {
+    job.interrupt();
+    void job.dispose().catch(() => {});
+  };
+  signal?.addEventListener("abort", abort, { once: true });
+  if (signal?.aborted) abort();
+  try {
+    return await job.done;
+  } finally {
+    signal?.removeEventListener("abort", abort);
   }
 }

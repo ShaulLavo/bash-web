@@ -15,7 +15,7 @@ bash-web is not on npm. Use it from a checkout of the repository.
    ```
 
 3. Serve WASM as `application/wasm`. Make sure a missing program URL returns 404, not your HTML fallback page.
-4. Serve `/programs/shell-engine.wasm` from the origin root, or pass `wasmUrl` to `createShell`.
+4. Let your bundler emit the packaged guest, or pass its hosted URL as `wasmUrl` to `createShell`.
 
 `npm run serve` serves the demo build with these headers. See [Browser integration](../browser-runtime.md#serve-the-assets) for the full asset contract.
 
@@ -42,7 +42,7 @@ The script example below runs only when all of these hold:
 - `@waffle-os/runtime` is installed at the exact version in `sources.lock.json`, matching `waffleHostInterface`.
 - `bash-web` resolves. It is not on npm, so import it from a checkout or point your bundler at `src/index.ts`.
 - Your server serves `dist/fs-worker.js` at `/fs-worker.js`. `npm run build:browser` bundles it from `@waffle-os/runtime/browser/fs-worker`.
-- Your server serves `/programs/shell-engine.wasm` and `dist/shell-worker.js`, with the cross-origin isolation headers above.
+- Your server serves the emitted shell guest and worker with the cross-origin isolation headers above.
 
 ## Run a script
 

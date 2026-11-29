@@ -1,19 +1,52 @@
 # Browser sessions
 
-`bash-web/session` connects a terminal view to one interactive shell. It borrows the page's Waffle runtime and owns only the shell, input queue, output pump, and display newline conversion.
+`bash-web` exports `BrowserSession` for an interactive shell and `startBash` for a script job. Both borrow the page's Waffle runtime and drain output whether a terminal view is attached or collapsed.
+
+## Start a script job
 
 ```ts
-import { BrowserSession } from "bash-web/session";
+import { startBash } from "bash-web";
+import { shellGuest } from "bash-web/guest";
+
+const job = await startBash(runtime, "pwd; ./build.sh", {
+  cwd: "/home/user/project",
+  wasm: shellGuest,
+  signal: startup.signal,
+});
+
+const detach = job.subscribeOutput((bytes) => terminal.write(bytes));
+// Call detach() when the view unmounts. A new subscription replays recent output.
+const result = await job.done;
+console.log(result.exitCode);
+detach();
+```
+
+`cwd` sets the guest working directory directly. `startBash` resolves after the worker starts. An aborted startup rejects after admission cleanup. Once the job starts, use `interrupt()` for Ctrl+C or `dispose()` to stop it and wait for cleanup. Repeated disposal returns the same promise. `runBash` waits for the result in one call and accepts cancellation both during startup and while the script runs.
+
+`done` resolves after shell exit, final output delivery, and process cleanup. The result includes `exitCode`, a UTF-8 decoding of the retained output, and `truncated`. A guest failure can also supply an `error` message. A cleanup failure rejects `done` and `dispose()`. Explicit disposal stops delivery immediately. Both operations leave the borrowed runtime available for other jobs.
+
+A script job combines stdout and stderr in terminal order. Use `input` and `resize` to forward terminal events. Script output preserves newline bytes by default. Set `newlines: true` to convert bare LF to CRLF for a terminal view.
+
+## Attach and detach a view
+
+`subscribeOutput` synchronously delivers retained bytes and then delivers live chunks. Use its returned function or pass an `AbortSignal` to detach a subscription. An already aborted signal skips replay. Pass `replay: false` for live output only.
+
+Replay retains the most recent 1 MiB for jobs and 256 KiB for interactive sessions. `outputLimitBytes` changes the bound. A value of zero disables retention and keeps live delivery. Read `outputTruncated` to see whether older bytes were discarded. The retained suffix can start within a UTF-8 character or terminal escape sequence. Replay is a byte history, with no screen snapshot or scrollback reconstruction. Retained output stays available after the shell exits.
+
+## Start an interactive shell
+
+```ts
+import { BrowserSession } from "bash-web";
 
 const session = await BrowserSession.create({
-	runtime,
-	cwd: "/home/user",
-	env: { PS1: "$ " },
-	lineEditor: { mode: "zsh" },
-	cols: 80,
-	rows: 24,
-	onOutput: (bytes) => terminal.write(bytes),
-	onState: (state, detail) => showState(state, detail),
+  runtime,
+  cwd: "/home/user",
+  env: { PS1: "$ " },
+  lineEditor: { mode: "zsh" },
+  cols: 80,
+  rows: 24,
+  onOutput: (bytes) => terminal.write(bytes),
+  onState: (state, detail) => showState(state, detail),
 });
 
 session.input("echo hello\r");
@@ -22,13 +55,13 @@ console.log(session.lastExit); // 1
 await session.dispose();
 ```
 
-## Options and lifetime
+### Options and lifetime
 
-`SessionOptions` derives from `ShellOptions`, excluding `terminal` and `script`. It forwards those shell options directly to `createShell`, including asset URLs, working directory, environment, line-editor mode, and `prompt`. The session always owns its terminal bridge and starts an interactive shell.
+`SessionOptions` includes asset selection, working directory, environment, line-editor mode, and `prompt`. Omit `cols` and `rows` for an initial grid of 80 by 24. You can omit both callbacks and attach a view after the session starts.
 
 `create` resolves after the first atomic prompt receipt, not merely worker admission. `onState` receives `starting`, `ready`, `running`, `exited`, or `failed`. A failure includes a second message argument. `state` holds the latest reported state. `running` also includes queued programmatic submissions.
 
-`signal` cancels both startup and a resolved session. `dispose()` aborts pending submissions, closes the bridge, stops the pump, and awaits shell disposal. Repeated calls return the same promise and never dispose the shell twice. Neither path disposes the borrowed runtime.
+`signal` cancels startup and the running session. `dispose()` aborts pending submissions, closes the bridge, stops the pump, and awaits shell disposal. Repeated calls return the same promise. `done` returns the shell's exit code and any guest error after cleanup.
 
 Storage readiness precedes shell admission. `onStorageState` reports filesystem transitions separately from shell states. `storageStartup` can supply the page's existing lock-acquisition observation. `startupTimeoutMs` bounds shell admission and the first prompt after storage is ready; it defaults to 60 seconds.
 
@@ -54,6 +87,6 @@ The promise resolves with no return value after the resulting prompt receipt and
 
 ## Limits and checks
 
-This is a display session, not a script runner, terminal renderer, runtime owner, or prompt provider. It requires cross-origin isolation, `SharedArrayBuffer`, and `Atomics.waitAsync`. `markRendered`, `metrics`, and `runtimeSnapshot` retain the demo's optional diagnostics; `crash()` exercises its failure path.
+Both entry points require cross-origin isolation, `SharedArrayBuffer`, and `Atomics.waitAsync`. `markRendered`, `metrics`, and `runtimeSnapshot` expose optional diagnostics for interactive views. `crash()` exercises the interactive failure path.
 
-`npm run test:session` checks lifecycle, input bounds, newline conversion, receipts, submission, resize, cancellation, and disposal with real shared bridges and a controlled shell-admission fixture. `tests/session-submit.spec.ts` exercises multiline replacement, exactly-once execution, final status, and refusal without draft loss in both editing modes. `tests/session-drain.spec.ts` checks worker wakeups and bounded drains. These tests make no claim about bun-wasm's consumer browser suite.
+`npm run test:session` checks lifecycle, replay, input, prompt receipts, and disposal with real shared bridges. `tests/session-job.spec.ts` starts a job with a collapsed pane and exercises remount, Ctrl+C, admission cancellation, and cleanup with the shipped worker and WASM guest. `tests/session-submit.spec.ts` checks interactive submission in both editing modes. `tests/session-drain.spec.ts` checks worker wakeups and bounded drains.

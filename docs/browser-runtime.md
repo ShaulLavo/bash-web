@@ -217,7 +217,8 @@ prestat metadata. See [guest libc and build provenance](wasi-libc.md).
 ## Serve the assets
 
 The browser uses the **`shell-runtime.wasm`** binary, built from the local
-`shell/` workspace. The default served asset is:
+`shell/` workspace. The library loads and verifies the asset selected by the
+packaged guest descriptor. The demo serves its copy at:
 
 ```text
 /programs/shell-engine.wasm
@@ -233,8 +234,8 @@ The default worker is the package's already-bundled `dist/shell-worker.js`,
 resolved relative to the package, not a raw `.ts` worker or a Vite-specific
 `?worker&url` import. Package preparation and the browser build emit that asset;
 the final browser-output step preserves it. Supply `workerUrl` to use another
-emitted JavaScript worker URL. The default shell WASM URL is the origin-root
-path `/programs/shell-engine.wasm`; `wasmUrl` overrides it.
+emitted JavaScript worker URL. Pass `wasm` for a different verified guest
+descriptor or `wasmUrl` for a caller-managed guest URL.
 
 The build also bundles Waffle's public `@waffle-os/runtime/browser/fs-worker` entry into
 `.build/browser/fs-worker.js` and `dist/fs-worker.js`. Both stable worker files
