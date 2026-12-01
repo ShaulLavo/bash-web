@@ -253,19 +253,7 @@ test("tracked file that grows after lookup past remaining hash budget fails clos
   assert.equal(recorded[0]?.maxBytes, HASH_LIMIT);
 });
 
-test("tracked symlink exceeding its concurrent batch share still succeeds within the remaining 8 MiB budget", async (t) => {
-  const parent = await fixture(t, "s17-symlink-batch-retry");
-  const root = await makeRepository(parent, "repo");
-  await writeFile(join(root, "big0.bin"), new Uint8Array(4 * MiB).fill(65));
-  await writeFile(join(root, "big1.bin"), new Uint8Array(4 * MiB - 100).fill(66));
-  await mkdir(join(root, "sub"), { recursive: true });
-  await writeFile(join(root, "sub", "tiny.txt"), "0123456789");
-  await symlink("x".repeat(80), join(root, "sub", "link"));
-  await git(root, "add", ".");
-  await git(root, "commit", "-qm", "initial");
-  // Remaining budget entering sub/ is 100 bytes; 2-way batch share is 50 bytes < 80-byte symlink target,
-  // while tiny.txt (10 B) + link (80 B) = 90 B fits cleanly inside the 8 MiB budget.
-  const snapshot = await scanWorktree(root, realFilesystem(root, true));
+function assertCleanWorktree(snapshot: Awaited<ReturnType<typeof scanWorktree>>): void {
   assert.equal(snapshot.value.worktree.kind, "known");
   assert.deepEqual(snapshot.value.worktree.value, {
     conflicted: 0,
@@ -274,32 +262,95 @@ test("tracked symlink exceeding its concurrent batch share still succeeds within
     typeChanged: 0,
     untracked: 0,
   });
+}
+
+async function makeBudgetBoundaryRepo(
+  parent: string,
+  remainingBytes: number,
+  populateSub: (subDir: string) => Promise<void>,
+): Promise<string> {
+  const root = await makeRepository(parent, "repo");
+  await writeFile(join(root, "big0.bin"), new Uint8Array(4 * MiB).fill(65));
+  await writeFile(join(root, "big1.bin"), new Uint8Array(4 * MiB - remainingBytes).fill(66));
+  const sub = join(root, "sub");
+  await mkdir(sub, { recursive: true });
+  await populateSub(sub);
+  await git(root, "add", ".");
+  await git(root, "commit", "-qm", "initial");
+  return root;
+}
+
+test("tracked symlink exceeding its concurrent batch share still succeeds within the remaining 8 MiB budget", async (t) => {
+  const root = await makeBudgetBoundaryRepo(
+    await fixture(t, "s17-symlink-batch-retry"),
+    100,
+    async (sub) => {
+      await writeFile(join(sub, "tiny.txt"), "0123456789");
+      await symlink("x".repeat(80), join(sub, "link"));
+    },
+  );
+  // Remaining budget entering sub/ is 100 bytes; 2-way batch share is 50 bytes < 80-byte symlink target,
+  // while tiny.txt (10 B) + link (80 B) = 90 B fits cleanly inside the 8 MiB budget.
+  assertCleanWorktree(await scanWorktree(root, realFilesystem(root, true)));
 });
 
-test("ObjectReader serializes admission, deduplicates concurrent paths, reduces cap past 32 MiB, and never rejects a file that fits once an earlier read misses", async () => {
+test("empty tracked file still succeeds after exactly 8 MiB of tracked bytes have been hashed", async (t) => {
+  const root = await makeBudgetBoundaryRepo(
+    await fixture(t, "s17-empty-at-limit"),
+    0,
+    async (sub) => {
+      await writeFile(join(sub, "empty.txt"), new Uint8Array(0));
+    },
+  );
+  const baseFs = realFilesystem(root, true);
+  const emptyReads: RecordedRead[] = [];
+  const wrapped: PromptFilesystem = {
+    lookup: (path) => baseFs.lookup(path),
+    readFile(path, options) {
+      if (path.endsWith("/sub/empty.txt")) emptyReads.push({ path, maxBytes: options?.maxBytes });
+      return baseFs.readFile(path, options);
+    },
+  };
+  assertCleanWorktree(await scanWorktree(root, wrapped));
+  assert.equal(emptyReads.length, 1);
+  assert.equal(emptyReads[0]?.maxBytes, 0);
+});
+
+test("ObjectReader serializes admission, deduplicates concurrent paths, enforces reduced cap past 32 MiB before returning bytes, and never rejects a file that fits once an earlier read misses", async () => {
   const alpha = makeLooseObject(new TextEncoder().encode("alpha"));
   const beta = makeLooseObject(new TextEncoder().encode("beta"));
   const bigOidA = "a".repeat(40);
   const bigOidB = "b".repeat(40);
+  const overBudgetOid = "c".repeat(40);
   const missingOid = "1".repeat(40);
   const pathAlpha = `/git/objects/${alpha.oid.slice(0, 2)}/${alpha.oid.slice(2)}`;
   const pathBeta = `/git/objects/${beta.oid.slice(0, 2)}/${beta.oid.slice(2)}`;
   const pathBigA = `/git/objects/${bigOidA.slice(0, 2)}/${bigOidA.slice(2)}`;
   const pathBigB = `/git/objects/${bigOidB.slice(0, 2)}/${bigOidB.slice(2)}`;
+  const pathOverBudget = `/git/objects/${overBudgetOid.slice(0, 2)}/${overBudgetOid.slice(2)}`;
   const pathMissing = `/git/objects/${missingOid.slice(0, 2)}/${missingOid.slice(2)}`;
   // Two 20 MiB object files push fileBytes past 32 MiB so the 64 MiB aggregate budget narrows the
   // next read's maxBytes below the 32 MiB per-file limit before the concurrent miss + beta reads.
   const bigPayload = new Uint8Array(20 * MiB);
+  const usedBytes = alpha.compressed.length + 2 * bigPayload.length;
+  const expectedRemaining = OBJECT_AGGREGATE_LIMIT - usedBytes;
+  assert.ok(usedBytes > OBJECT_FILE_LIMIT);
+  assert.ok(expectedRemaining > 0 && expectedRemaining < OBJECT_FILE_LIMIT);
+  // Fits the 32 MiB per-file limit, but exceeds the narrowed aggregate remaining budget by 1 byte.
+  const overBudgetPayload = new Uint8Array(expectedRemaining + 1);
+  assert.ok(overBudgetPayload.length <= OBJECT_FILE_LIMIT);
   const files = new Map<string, Uint8Array>([
     [pathAlpha, alpha.compressed],
     [pathBeta, beta.compressed],
     [pathBigA, bigPayload],
     [pathBigB, bigPayload],
+    [pathOverBudget, overBudgetPayload],
   ]);
   const counts = new Map<string, number>();
   const caps: Array<{ readonly path: string; readonly maxBytes: number | undefined }> = [];
   let active = 0;
   let maxActive = 0;
+  let returnedOversized = false;
   const fs: PromptFilesystem = {
     lookup: makeStaticFs(files).lookup,
     async readFile(path, options) {
@@ -309,7 +360,12 @@ test("ObjectReader serializes admission, deduplicates concurrent paths, reduces 
       maxActive = Math.max(maxActive, active);
       try {
         await new Promise((resolve) => setTimeout(resolve, 10));
-        return files.get(path);
+        const bytes = files.get(path);
+        if (bytes && options?.maxBytes !== undefined && bytes.length > options.maxBytes) {
+          throw new FileSizeLimitError(path, options.maxBytes);
+        }
+        if (path === pathOverBudget && bytes) returnedOversized = true;
+        return bytes;
       } finally {
         active--;
       }
@@ -325,23 +381,26 @@ test("ObjectReader serializes admission, deduplicates concurrent paths, reduces 
   const [bigResA, bigResB] = await Promise.allSettled([reader.read(bigOidA), reader.read(bigOidB)]);
   assert.equal(bigResA.status, "rejected");
   assert.equal(bigResB.status, "rejected");
-  const usedBytes = alpha.compressed.length + 2 * bigPayload.length;
-  const expectedRemaining = OBJECT_AGGREGATE_LIMIT - usedBytes;
-  assert.ok(usedBytes > OBJECT_FILE_LIMIT);
-  assert.ok(expectedRemaining > 0 && expectedRemaining < OBJECT_FILE_LIMIT);
 
-  // Remaining aggregate budget is now ~24 MiB (< 32 MiB): a concurrent missing read + beta read must
-  // serialize cleanly so the missing read charges 0 bytes and beta still receives expectedRemaining.
-  const [missResult, betaResult] = await Promise.allSettled([
+  // Remaining aggregate budget is now ~24 MiB (< 32 MiB): an oversized read exceeding the narrowed
+  // aggregate cap rejects in readFile before returning bytes, a concurrent missing read charges 0
+  // bytes, and beta still receives expectedRemaining and succeeds.
+  const [overResult, missResult, betaResult] = await Promise.allSettled([
+    reader.read(overBudgetOid),
     reader.read(missingOid),
     reader.read(beta.oid),
   ]);
+  assert.equal(overResult.status, "rejected");
+  assert.equal(isFileSizeLimitError(overResult.reason), true);
+  assert.equal(returnedOversized, false);
   assert.equal(missResult.status, "rejected");
   assert.equal(betaResult.status, "fulfilled");
   assert.equal(new TextDecoder().decode(betaResult.value.bytes), "beta");
   assert.equal(maxActive, 1);
+  const overCap = caps.find((c) => c.path === pathOverBudget)?.maxBytes;
   const missingCap = caps.find((c) => c.path === pathMissing)?.maxBytes;
   const betaCap = caps.find((c) => c.path === pathBeta)?.maxBytes;
+  assert.equal(overCap, expectedRemaining);
   assert.equal(missingCap, expectedRemaining);
   assert.equal(betaCap, expectedRemaining);
 });

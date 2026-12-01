@@ -320,7 +320,7 @@ function classifyTracked(
 async function hashBatch(run: Run, batch: readonly HashCandidate[]): Promise<void> {
   if (!run.request.config.counts && run.counts.modified) return;
   const remaining = HASH_LIMIT - run.hashed;
-  if (remaining <= 0) throw new Error("hash limit");
+  if (remaining < 0) throw new Error("hash limit");
   if (batch.length === 1 || remaining < batch.length) {
     await hashSerially(run, batch);
     return;
@@ -380,7 +380,7 @@ async function cleanFile(
   const version = stamp(entry);
   if (run.cache.clean.get(path) === version) return true;
   run.request.budget.check();
-  if (cap <= 0) throw new Error("hash limit");
+  if (cap < 0) throw new Error("hash limit");
   let bytes: Uint8Array | undefined;
   if (entry.kind === "symlink") {
     bytes = encoder.encode(entry.target);
