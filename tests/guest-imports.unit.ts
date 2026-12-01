@@ -1,14 +1,12 @@
 // Shell metadata regressions. Bun guest libc/host-slot internals are tested by bun-wasm.
 import assert from "node:assert/strict";
-import { bootstrap, type RuntimeWorkerMessage } from "@waffle-os/runtime/browser/worker";
-import { createFilesystemConnection } from "@waffle-os/runtime/fs";
-import {
-  createWorkerProcessTransport,
-  type WorkerProcessTransport,
-} from "@waffle-os/runtime/proc/worker-client";
+import { bootstrap, type RuntimeWorkerMessage } from "@waffle-os/runtime/adapter/worker";
+import { createFilesystemConnection } from "@waffle-os/runtime/adapter/worker";
+import { createWorkerProcessTransport } from "@waffle-os/runtime/adapter/host";
+import { type WorkerProcessTransport } from "@waffle-os/runtime/adapter/worker";
 import { shellExecutor, type ShellWorkerRequest } from "../src/runtime/worker";
 import { test, type TestContext } from "node:test";
-import { MAX_DESCRIPTOR } from "@waffle-os/runtime/core/descriptors";
+import { MAX_DESCRIPTOR } from "@waffle-os/runtime/adapter/worker";
 import { SharedBridge, control } from "../src/bridge";
 import { shellTerminalImports } from "../src/runtime/guest-imports";
 import { createTerminalProducer } from "../src/runtime/terminal-producer";

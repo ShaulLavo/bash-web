@@ -1,8 +1,9 @@
-import type { PromptEntry, TurnFilesystem } from "../fs";
+import { isFileSizeLimitError, type PromptEntry, type TurnFilesystem } from "../fs";
 import { defaultPromptConfig, resolvePromptConfig } from "./defaults";
 import type { Color, PromptConfig, ResolvedPromptConfig, SegmentName } from "../types";
 
 const decoder = new TextDecoder();
+const maxConfigBytes = 1024 * 1024;
 const segmentNames = Object.keys(defaultPromptConfig.segments);
 const styleKeys = ["fg", "bg", "bold", "dim", "italic", "underline", "inverse", "strike"] as const;
 const globalKeys = ["layout", "newline", "paintMs", "backgroundMs", "palette", "segments"] as const;
@@ -211,8 +212,21 @@ export class PromptConfigFile {
     }
     const identity = `${entry.ino}:${entry.mtime}`;
     if (this.state?.identity === identity) return this.state.config;
-    const bytes = await filesystem.readFile(path);
+    let bytes: Uint8Array | undefined;
+    try {
+      bytes = await filesystem.readFile(path, { maxBytes: maxConfigBytes });
+    } catch (error) {
+      if (isFileSizeLimitError(error)) {
+        this.report("prompt config exceeds 1 MiB limit");
+        return this.state?.config ?? resolvePromptConfig(base);
+      }
+      throw error;
+    }
     if (!bytes) return this.state?.config ?? resolvePromptConfig(base);
+    if (bytes.length > maxConfigBytes) {
+      this.report("prompt config exceeds 1 MiB limit");
+      return this.state?.config ?? resolvePromptConfig(base);
+    }
     const parsed = parsePromptConfig(parseJson(bytes));
     if (parsed.errors.length) {
       for (const error of parsed.errors) this.report(`${error.path}: ${error.message}`);

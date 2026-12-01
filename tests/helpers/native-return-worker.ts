@@ -1,6 +1,6 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { captureProcessObserver } from "@waffle-os/runtime/proc/observation";
-import type { ProcessObservationTransfer } from "@waffle-os/runtime/proc/observation";
+import { captureProcessObserver } from "@waffle-os/runtime/adapter/worker";
+import type { ProcessObservationTransfer } from "@waffle-os/runtime/adapter/host";
 import type { ShellWorkerRequest } from "../../src/runtime/worker";
 
 if (!parentPort) throw new Error("Native-return control has no parent port");

@@ -3,8 +3,8 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { TestContext } from "node:test";
 import { Worker, MessagePort } from "node:worker_threads";
-import type { ProcessObservationTransfer } from "@waffle-os/runtime/proc/observation";
-import type { RuntimeWorkerMessage } from "@waffle-os/runtime/browser/worker";
+import type { ProcessObservationTransfer } from "@waffle-os/runtime/adapter/host";
+import type { RuntimeWorkerMessage } from "@waffle-os/runtime/adapter/worker";
 import type { ShellWorkerRequest } from "../../src/runtime/worker";
 
 type Reply = { id: number; observed?: unknown; completed?: boolean; error?: string };

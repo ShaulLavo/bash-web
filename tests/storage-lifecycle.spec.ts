@@ -2,8 +2,14 @@ import { randomUUID } from "node:crypto";
 import { navigateTestPage } from "./helpers/navigate-test-page.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { STORAGE_READY_TIMEOUT_MS } from "../src/runtime/storage.ts";
-import { workspaceLockNames } from "../src/browser/indexeddb-workspace.ts";
 import { startupReady } from "./helpers/readiness.ts";
+
+function workspaceLockNames(workspace: string): [string, string] {
+  return [
+    `bun-wasm:filesystem:indexeddb-maintenance:${workspace}`,
+    `bun-wasm:filesystem:indexeddb:${workspace}`,
+  ];
+}
 import { opfsTest } from "./helpers/opfs-test.ts";
 import { OUTCOME_HANG_MS } from "./helpers/outcome-timeouts.ts";
 

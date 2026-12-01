@@ -1,4 +1,4 @@
-import type { TurnFilesystem } from "../fs";
+import { isFileSizeLimitError, type TurnFilesystem } from "../fs";
 
 const decoder = new TextDecoder();
 const recordDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -31,7 +31,13 @@ export async function resolveRef(
     const entry = await filesystem.lookup(path);
     if (!entry) return packedRef(filesystem, commonDir, (candidate) => candidate === current);
     if (entry.kind !== "file") return { kind: "unknown" };
-    const bytes = await filesystem.readFile(path);
+    let bytes: Uint8Array | undefined;
+    try {
+      bytes = await filesystem.readFile(path, { maxBytes: maxRefBytes });
+    } catch (error) {
+      if (isFileSizeLimitError(error)) return { kind: "unknown" };
+      throw error;
+    }
     if (!bytes || bytes.length > maxRefBytes) return { kind: "unknown" };
     await filesystem.checkpoint();
     const text = decoder.decode(bytes).trim();
@@ -60,7 +66,13 @@ async function packedRef(
   const entry = await filesystem.lookup(path);
   if (!entry) return { kind: "missing" };
   if (entry.kind !== "file") return { kind: "unknown" };
-  const bytes = await filesystem.readFile(path);
+  let bytes: Uint8Array | undefined;
+  try {
+    bytes = await filesystem.readFile(path, { maxBytes: maxPackedBytes });
+  } catch (error) {
+    if (isFileSizeLimitError(error)) return { kind: "unknown" };
+    throw error;
+  }
   if (!bytes || bytes.length > maxPackedBytes || (bytes.length && bytes[bytes.length - 1] !== 10))
     return { kind: "unknown" };
   await filesystem.checkpoint();

@@ -157,10 +157,10 @@ case "$url" in
     printf '{"name":"@waffle-os/runtime","version":"%s","waffleHostInterface":%s}\n' "$RELEASE_RUNTIME" "${RUNTIME_INTERFACE:-1}" > "$TEST_ROOT/runtime-archive/package/package.json"
     tar -czf - -C "$TEST_ROOT/runtime-archive" package
     ;;
-  */program-release.json)
+  */program-release-manifest.json)
     jq -n --arg version "$RELEASE_PROGRAM" --arg source "$PROGRAM_SOURCE_REVISION" \
       --slurpfile selected "$TEST_ROOT/sources.lock.json" \
-      '{schema:"waffle-program-release/2", version:$version, sourceCommit:$source,
+      '{schema:"waffle-program-release/3", version:$version, sourceCommit:$source,
         tagState:"tagged", dirty:false,
         runtime:{waffleHostInterface:1, url:($ENV.PROGRAM_RUNTIME_URL // $selected[0].waffle.tarball),
           bytes:$selected[0].waffle.archiveBytes, sha256:$selected[0].waffle.archiveSha256},

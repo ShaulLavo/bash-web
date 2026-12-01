@@ -1,18 +1,18 @@
 export { createRuntime, pages } from "@waffle-os/runtime";
-export { Wasi } from "@waffle-os/runtime/core/wasi";
-export { MemFS } from "@waffle-os/runtime/fs/memory";
-export { ProcessABI } from "@waffle-os/runtime/proc/abi";
-export { PipeController } from "@waffle-os/runtime/proc/pipes";
-export { ExecutableRegistry } from "@waffle-os/runtime/proc/registry";
-export { ProcessSupervisor } from "@waffle-os/runtime/proc/supervisor";
+export { Wasi } from "@waffle-os/runtime/adapter/node";
+export { MemFS } from "@waffle-os/runtime/adapter/node";
+export { ProcessABI } from "@waffle-os/runtime/adapter/node";
+export { PipeController } from "@waffle-os/runtime/adapter/node";
+export { ExecutableRegistry } from "@waffle-os/runtime/adapter/node";
+export { ProcessSupervisor } from "@waffle-os/runtime/adapter/node";
 export { createSignalParent } from "./own-shell-signal-parent.ts";
 export {
   createWorkerProcessTransport,
   workerProcessSlots,
   workerProcessState,
-} from "@waffle-os/runtime/proc/worker-client";
-export { claimOutcome, readOutcome } from "@waffle-os/runtime/proc/outcome";
-export { waitStatus } from "@waffle-os/runtime/proc/wait-status";
+} from "@waffle-os/runtime/adapter/node";
+export { claimOutcome, readOutcome } from "@waffle-os/runtime/adapter/node";
+export { waitStatus } from "@waffle-os/runtime/adapter/node";
 export { installPrograms } from "@waffle-os/runtime/programs";
 export { basePackages, installBase } from "@waffle-os/base";
 export { launchTerminalWorker, guestLauncher } from "../../src/runtime/worker-launcher";

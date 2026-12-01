@@ -6,7 +6,7 @@ import { fixture } from "../own-shell-runner-fixture.ts";
 import { runRoot } from "../../waffle-compat.ts";
 import type * as Api from "../../build/waffle-node-api.ts";
 import type { Runtime } from "@waffle-os/runtime";
-import type { RuntimeWorkerMessage } from "@waffle-os/runtime/browser/worker";
+import type { RuntimeWorkerMessage } from "@waffle-os/runtime/adapter/worker";
 
 const waffle = (await import(
   new URL("../../../.build/node/api.mjs", import.meta.url).href
@@ -18,8 +18,10 @@ type Supervisor = Awaited<ReturnType<ProcessService["ready"]>>;
 function createRootRuntime() {
   return waffle.createRuntime({
     filesystem: {
-      workerURL: new URL("../../../.build/node/fs.mjs", import.meta.url),
       mode: "memory",
+    },
+    workers: {
+      fs: new URL("../../../.build/node/fs.mjs", import.meta.url),
     },
   });
 }

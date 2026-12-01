@@ -1,7 +1,8 @@
 // Original installer for bash-web's separately linked utility programs. Each program is
 // its own WASM guest on the caller's single Waffle Runtime; nothing here creates a
 // Runtime, a process service, a worker or a fetch until the shell actually spawns it.
-import type { ProgramDefinition, Runtime } from "@waffle-os/runtime";
+import type { ProgramDefinition } from "@waffle-os/runtime/programs";
+import type { Runtime } from "@waffle-os/runtime";
 import { guestLauncher } from "../runtime/worker-launcher";
 
 type UtilityModule = WebAssembly.Module | (() => WebAssembly.Module | Promise<WebAssembly.Module>);

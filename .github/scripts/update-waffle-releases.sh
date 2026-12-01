@@ -37,7 +37,7 @@ release_source_revision() {
 }
 
 update_runtime() {
-  local tag version current_version revision specifier tarball archive_sha archive_bytes builder_sha patch_sha tmp
+  local tag version current_version revision specifier tarball archive_sha archive_bytes builder_sha patch_sha cwd_patch_sha tmp
   tag=$(latest_release_tag ShaulLavo/waffle '@waffle-os/runtime@')
   version=${tag#@waffle-os/runtime@}
   current_version=$(jq -r '.waffle.version' sources.lock.json)
@@ -58,6 +58,9 @@ update_runtime() {
   patch_sha=$(curl --fail --location --silent --show-error \
     "https://raw.githubusercontent.com/ShaulLavo/waffle/${revision}/packages/waffle/patches/wasi-libc/preopen-scan.patch" |
     sha256sum | cut -d ' ' -f 1)
+  cwd_patch_sha=$(curl --fail --location --silent --show-error \
+    "https://raw.githubusercontent.com/ShaulLavo/waffle/${revision}/packages/waffle/patches/wasi-libc/command-cwd-startup.patch" |
+    sha256sum | cut -d ' ' -f 1)
 
   jq --arg version "$version" '.devDependencies["@waffle-os/runtime"] = $version' \
     package.json > "$scratch/package.json"
@@ -65,7 +68,7 @@ update_runtime() {
   tmp=$(mktemp)
   jq --arg version "$version" --arg tag "$tag" --arg revision "$revision" \
     --arg specifier "$specifier" --arg tarball "$tarball" --arg archive_sha "$archive_sha" \
-    --arg builder_sha "$builder_sha" --arg patch_sha "$patch_sha" --argjson archive_bytes "$archive_bytes" \
+    --arg builder_sha "$builder_sha" --arg patch_sha "$patch_sha" --arg cwd_patch_sha "$cwd_patch_sha" --argjson archive_bytes "$archive_bytes" \
     '.waffle.version = $version
      | .waffle.tag = $tag
      | .waffle.revision = $revision
@@ -75,6 +78,7 @@ update_runtime() {
      | .waffle.archiveBytes = $archive_bytes
      | .waffle.buildInputs.builderSha256 = $builder_sha
      | .waffle.buildInputs.patchSha256 = $patch_sha
+     | .waffle.buildInputs.commandCwdPatchSha256 = $cwd_patch_sha
      | .wasiLibc.patchPath |= sub("waffle-inputs/[0-9a-f]{40}/"; "waffle-inputs/" + $revision + "/")
      | .wasiLibc.builder |= sub("waffle-inputs/[0-9a-f]{40}/"; "waffle-inputs/" + $revision + "/")' \
     sources.lock.json > "$tmp"
@@ -90,12 +94,12 @@ update_programs() {
   current_version=$(jq -r '.wafflePrograms.version' sources.lock.json)
   [[ "$version" == "$current_version" ]] && return 0
   local manifest_url manifest_sha manifest_bytes tmp
-  manifest_url="https://github.com/ShaulLavo/waffle/releases/download/${tag}/program-release.json"
+  manifest_url="https://github.com/ShaulLavo/waffle/releases/download/${tag}/program-release-manifest.json"
   # A program release without a receipt for the pinned runtime must not block a runtime update
   # in the same run. Leave the program pins as they are and say so; nothing is written before this.
   if ! curl --fail --location --silent --show-error "$manifest_url" > "$scratch/program-release.json" ||
     ! node scripts/build/check-waffle-release.ts programs "$scratch/program-release.json" "$version"; then
-    echo "::warning::Skipped Waffle programs ${tag}: its program-release.json is missing or does not match the pinned runtime."
+    echo "::warning::Skipped Waffle programs ${tag}: its program-release-manifest.json is missing or does not match the pinned runtime."
     return 0
   fi
   manifest_sha=$(sha256sum "$scratch/program-release.json" | cut -d ' ' -f 1)

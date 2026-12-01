@@ -1,7 +1,13 @@
+import type { ReadFileOptions } from "@waffle-os/runtime";
 import type { WorkBudget } from "./live";
 import type { PromptFilesystem } from "./types";
 
 export type PromptEntry = Awaited<ReturnType<PromptFilesystem["lookup"]>>;
+
+export function isFileSizeLimitError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  return (error as { readonly name?: unknown }).name === "FileSizeLimitError";
+}
 
 export class TurnFilesystem {
   private readonly lookups = new Map<string, Promise<PromptEntry>>();
@@ -25,14 +31,18 @@ export class TurnFilesystem {
     return request;
   }
 
-  readFile(path: string): Promise<Uint8Array | undefined> {
-    const existing = this.reads.get(path);
+  readFile(path: string, options?: ReadFileOptions): Promise<Uint8Array | undefined> {
+    const maxBytes = options?.maxBytes;
+    const key = `${path}\0${maxBytes ?? "unbounded"}`;
+    const existing = this.reads.get(key);
     if (existing) return existing;
     if (this.budget && !this.budget.active) return Promise.resolve(undefined);
-    const request = this.budget
-      ? this.budget.run(() => this.filesystem.readFile(path))
-      : this.filesystem.readFile(path);
-    this.reads.set(path, request);
+    const run = () =>
+      maxBytes === undefined
+        ? this.filesystem.readFile(path)
+        : this.filesystem.readFile(path, { maxBytes });
+    const request = this.budget ? this.budget.run(run) : run();
+    this.reads.set(key, request);
     this.count++;
     return request;
   }

@@ -1,10 +1,10 @@
 // Original worker telemetry regressions; no guest execution or filesystem service is needed.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { DescriptorTable } from "@waffle-os/runtime/core/descriptors";
+import { DescriptorTable } from "@waffle-os/runtime/adapter/worker";
 import { SharedBridge, control } from "../bridge";
 import { shellExecutor, type ShellWorkerRequest } from "./worker";
-import { createWorkerProcessTransport } from "@waffle-os/runtime/proc/worker-client";
+import { createWorkerProcessTransport } from "@waffle-os/runtime/adapter/host";
 import { createTerminalProducer } from "./terminal-producer";
 
 function fixture(terminal?: SharedArrayBuffer, owner?: TestContext) {

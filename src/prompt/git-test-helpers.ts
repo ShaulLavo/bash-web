@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { TestContext } from "node:test";
+import { FileSizeLimitError } from "@waffle-os/runtime";
 import { TurnFilesystem } from "./fs";
 import { readRepository } from "./sources/repo";
 import type { PromptContext, PromptFilesystem } from "./types";
@@ -85,9 +86,17 @@ export function realFilesystem(boundary?: string, detailed = false): PromptFiles
         return missing(error);
       }
     },
-    async readFile(path) {
+    async readFile(path, options) {
       try {
-        return await readFile(path);
+        const maxBytes = options?.maxBytes;
+        if (maxBytes !== undefined) {
+          const stat = await lstat(path);
+          if (stat.isFile() && stat.size > maxBytes) throw new FileSizeLimitError(path, maxBytes);
+        }
+        const bytes = await readFile(path);
+        if (maxBytes !== undefined && bytes.length > maxBytes)
+          throw new FileSizeLimitError(path, maxBytes);
+        return bytes;
       } catch (error) {
         return missing(error);
       }

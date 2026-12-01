@@ -11,7 +11,10 @@ declare global {
 function fixture() {
   const pane = document.querySelector<HTMLDetailsElement>("#terminal");
   if (!pane) throw new Error("Missing terminal pane");
-  const runtime = createRuntime({ filesystem: { mode: "memory", workerURL: "/fs-worker.js" } });
+  const runtime = createRuntime({
+    filesystem: { mode: "memory" },
+    workers: { fs: "/fs-worker.js" },
+  });
   const cwd = "/work space/quote's";
   let running: BashRun | undefined;
   let detach: (() => void) | undefined;

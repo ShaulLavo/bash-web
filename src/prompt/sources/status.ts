@@ -142,6 +142,10 @@ function add(run: Run, kind: keyof StatusCounts): void {
   if (run.request.config.counts || !run.counts[kind]) run.counts[kind]++;
 }
 
+const MAX_INDEX_BYTES = 16 * 1024 * 1024;
+const MAX_IGNORE_BYTES = 64 * 1024;
+const HASH_LIMIT = 8 * 1024 * 1024;
+
 async function readIndex(request: StatusRequest, cache: Cache): Promise<ParsedIndex> {
   const directory = await request.filesystem.lookup(request.repository.gitDir);
   request.budget.check();
@@ -150,7 +154,9 @@ async function readIndex(request: StatusRequest, cache: Cache): Promise<ParsedIn
   const key = entry ? stamp(entry) : "absent";
   if (key === cache.stamp && cache.index) return cache.index;
   const bytes = entry
-    ? await request.filesystem.readFile(`${request.repository.gitDir}/index`)
+    ? await request.filesystem.readFile(`${request.repository.gitDir}/index`, {
+        maxBytes: MAX_INDEX_BYTES,
+      })
     : undefined;
   request.budget.check();
   if (entry && !bytes) throw new Error("unreadable index");
@@ -200,10 +206,10 @@ async function baseRules(run: Run): Promise<IgnoreRule[]> {
 }
 async function readRules(run: Run, path: string, base: string): Promise<IgnoreRule[]> {
   run.request.budget.check();
-  const bytes = await run.request.filesystem.readFile(path);
+  const bytes = await run.request.filesystem.readFile(path, { maxBytes: MAX_IGNORE_BYTES });
   run.request.budget.check();
   if (!bytes) return [];
-  if (bytes.length > 64 * 1024) throw new Error("ignore limit");
+  if (bytes.length > MAX_IGNORE_BYTES) throw new Error("ignore limit");
   const rules = await parseIgnore(decoder.decode(bytes), base, run.request.budget);
   await run.request.budget.checkpoint();
   return rules;
@@ -259,34 +265,10 @@ async function trackedFiles(
   tree: Tree,
   directory: Directory | undefined,
 ): Promise<void> {
-  const pending: Promise<{ error: unknown } | undefined>[] = [];
-  try {
-    for (const [name, entry] of tree.files) {
-      await run.request.budget.checkpoint();
-      pending.push(
-        checkTracked(
-          run,
-          path ? `${path}/${name}` : name,
-          entry,
-          directory?.children.get(name),
-        ).then(
-          () => undefined,
-          (error: unknown) => ({ error }),
-        ),
-      );
-      if (pending.length < 8) continue;
-      await finishHashes(pending);
-      pending.length = 0;
-    }
-  } finally {
-    await finishHashes(pending);
+  for (const [name, entry] of tree.files) {
+    await run.request.budget.checkpoint();
+    await checkTracked(run, path ? `${path}/${name}` : name, entry, directory?.children.get(name));
   }
-}
-async function finishHashes(
-  pending: readonly Promise<{ error: unknown } | undefined>[],
-): Promise<void> {
-  const results = await Promise.all(pending);
-  for (const result of results) if (result) throw result.error;
 }
 
 async function checkTracked(
@@ -324,14 +306,16 @@ async function cleanFile(
   const version = stamp(entry);
   if (run.cache.clean.get(path) === version) return true;
   run.request.budget.check();
+  const remaining = HASH_LIMIT - run.hashed;
+  if (remaining <= 0) throw new Error("hash limit");
   const bytes =
     entry.kind === "symlink"
       ? encoder.encode(entry.target)
-      : await run.request.filesystem.readFile(pathAt(run, path));
+      : await run.request.filesystem.readFile(pathAt(run, path), { maxBytes: remaining });
   run.request.budget.check();
   if (!bytes) throw new Error("unreadable tracked file");
   run.hashed += bytes.length;
-  if (run.hashed > 8 * 1024 * 1024) throw new Error("hash limit");
+  if (run.hashed > HASH_LIMIT) throw new Error("hash limit");
   const header = encoder.encode(`blob ${bytes.length}\0`);
   const blob = new Uint8Array(header.length + bytes.length);
   blob.set(header);

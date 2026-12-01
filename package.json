@@ -146,10 +146,10 @@
     "changeset": "changeset"
   },
   "dependencies": {
-    "@waffle-os/base": "0.0.24",
-    "@waffle-os/git": "0.0.24",
-    "@waffle-os/python": "0.0.24",
-    "@waffle-os/ripgrep": "0.0.24"
+    "@waffle-os/base": "0.0.25",
+    "@waffle-os/git": "0.0.25",
+    "@waffle-os/python": "0.0.25",
+    "@waffle-os/ripgrep": "0.0.25"
   },
   "devDependencies": {
     "@changesets/cli": "^3.0.3",
@@ -159,7 +159,7 @@
     "@singapore-editor/textbuffer": "https://github.com/ShaulLavo/singapore/releases/download/singapore-47d5f77a721ef68572f8f729dac7342230f178cb/singapore-editor-textbuffer-0.2.9.tgz",
     "@types/bun": "1.4.4",
     "@types/node": "26.6.3",
-    "@waffle-os/runtime": "0.0.160",
+    "@waffle-os/runtime": "0.0.163",
     "@webgpu/types": "0.1.74",
     "esbuild": "0.28.2",
     "ghostty-public": "https://github.com/ShaulLavo/ghostty-webgpu/releases/download/v0.3.34-feeb78fa9/ghostty-webgpu.tgz",
@@ -189,5 +189,5 @@
   "trustedDependencies": [
     "esbuild"
   ],
-  "waffleHostInterface": 3
+  "waffleHostInterface": 4
 }

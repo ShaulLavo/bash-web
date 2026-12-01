@@ -1,20 +1,21 @@
-import type { ProcessService, RootDescendantPreparation, Runtime } from "@waffle-os/runtime";
-import type { RuntimeDescendant } from "@waffle-os/runtime/browser/process-broker";
+import type { ProcessService, Runtime } from "@waffle-os/runtime";
+import type { RootDescendantPreparation } from "@waffle-os/runtime/adapter/host";
+import type { RuntimeDescendant } from "@waffle-os/runtime/adapter/host";
 import type {
   TerminalGroup,
   TerminalMember,
   TerminalResult,
   TerminalGeometry,
   TerminalControlTurn,
-} from "@waffle-os/runtime/browser/runtime-terminals";
-import { controlLoad } from "@waffle-os/runtime/proc/control";
-import { readOutcome } from "@waffle-os/runtime/proc/outcome";
-import { ProcessError, ProcessErrno } from "@waffle-os/runtime/proc/types";
+} from "@waffle-os/runtime/adapter/host";
+import { controlLoad } from "@waffle-os/runtime/adapter/host";
+import { readOutcome } from "@waffle-os/runtime/adapter/host";
+import { ProcessError, ProcessErrno } from "@waffle-os/runtime/adapter/host";
 import {
   workerProcessDirectoryId,
   workerProcessState,
   type WorkerProcessTransport,
-} from "@waffle-os/runtime/proc/worker-client";
+} from "@waffle-os/runtime/adapter/host";
 import { SharedBridge, control } from "../bridge";
 import {
   createTerminalProducer,

@@ -11,7 +11,12 @@ export const wasiBuildScripts = [
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
-export function waffleBuildFixture(root: string, builder: string, patch: string) {
+export function waffleBuildFixture(
+  root: string,
+  builder: string,
+  patch: string,
+  commandCwdPatch = "exact command-cwd patch",
+) {
   const waffle = {
     hostInterface: 1,
     revision: hash(builder + patch).slice(0, 40),
@@ -22,6 +27,7 @@ export function waffleBuildFixture(root: string, builder: string, patch: string)
       packagePath: "packages/waffle",
       builderSha256: hash(builder),
       patchSha256: hash(patch),
+      commandCwdPatchSha256: hash(commandCwdPatch),
     },
   };
   const put = (path: string, text: string) => {
@@ -44,16 +50,17 @@ export function waffleBuildFixture(root: string, builder: string, patch: string)
       name: "@waffle-os/runtime",
       waffleHostInterface: waffle.hostInterface,
       version: waffle.version,
-      exports: { "./program-build-tools": "./program-build-tools.mjs" },
+      exports: { "./tooling": "./tooling.mjs" },
     }),
   );
   put(
-    "node_modules/@waffle-os/runtime/program-build-tools.mjs",
-    `export * from ${JSON.stringify(import.meta.resolve("@waffle-os/runtime/program-build-tools"))};\n`,
+    "node_modules/@waffle-os/runtime/tooling.mjs",
+    `export * from ${JSON.stringify(import.meta.resolve("@waffle-os/runtime/tooling"))};\n`,
   );
   put("node_modules/@waffle-os/runtime/scripts/build-wasi-libc.sh", builder);
   const staged = `.build/waffle-inputs/${waffle.revision}/packages/waffle`;
   put(`${staged}/scripts/build-wasi-libc.sh`, builder);
   put(`${staged}/patches/wasi-libc/preopen-scan.patch`, patch);
+  put(`${staged}/patches/wasi-libc/command-cwd-startup.patch`, commandCwdPatch);
   return waffle;
 }

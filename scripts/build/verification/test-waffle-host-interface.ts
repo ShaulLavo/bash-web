@@ -62,7 +62,7 @@ function fixture(context: TestContext) {
       put(`node_modules/${pkg.name}/${artifact.path}`, artifact.path);
   }
   const release = {
-    schema: "waffle-program-release/2",
+    schema: "waffle-program-release/3",
     version: "15",
     sourceCommit: "0123456789012345678901234567890123456789",
     tagState: "tagged",

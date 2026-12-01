@@ -39,10 +39,12 @@ function waffleRelease(root: string) {
     packagePath: text(inputs.packagePath),
     builderSha256: text(inputs.builderSha256),
     patchSha256: text(inputs.patchSha256),
+    commandCwdPatchSha256: text(inputs.commandCwdPatchSha256),
   };
   assert.match(release.revision, /^[0-9a-f]{40}$/);
   assert.match(release.builderSha256, /^[0-9a-f]{64}$/);
   assert.match(release.patchSha256, /^[0-9a-f]{64}$/);
+  assert.match(release.commandCwdPatchSha256, /^[0-9a-f]{64}$/);
   assert.equal(release.packagePath, "packages/waffle");
   return release;
 }
@@ -100,6 +102,7 @@ export function prepareWaffleBuildInputs(root: string, download: Download = down
   const files = [
     ["scripts/build-wasi-libc.sh", release.builderSha256],
     ["patches/wasi-libc/preopen-scan.patch", release.patchSha256],
+    ["patches/wasi-libc/command-cwd-startup.patch", release.commandCwdPatchSha256],
   ];
   for (const [path, sha256] of files) {
     pinnedSource(

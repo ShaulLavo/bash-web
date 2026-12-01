@@ -110,7 +110,8 @@ async function disposeRuntime(runtime: Runtime, restore: () => void) {
 async function create() {
   const admissions: { stage: string; pid: number; time: number }[] = [];
   const runtime = createRuntime({
-    filesystem: { mode: "memory", workerURL: "/fs-worker.js" },
+    filesystem: { mode: "memory" },
+    workers: { fs: "/fs-worker.js" },
     onProcessAdmission: (event) => {
       admissions.push({ stage: event.stage, pid: event.pid, time: now() });
     },

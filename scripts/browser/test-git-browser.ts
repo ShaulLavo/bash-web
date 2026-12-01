@@ -36,7 +36,7 @@ try {
   await build({
     entryPoints: {
       "git-tests": "tests/helpers/git-consumer.ts",
-      "fs-worker": "@waffle-os/runtime/browser/fs-worker",
+      "fs-worker": "@waffle-os/runtime/workers/fs",
     },
     outdir: directory,
     bundle: true,

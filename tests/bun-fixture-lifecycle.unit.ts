@@ -4,7 +4,7 @@ import type { Runtime } from "@waffle-os/runtime";
 import {
   createFilesystemIdentity,
   type FilesystemConnection,
-} from "@waffle-os/runtime/fs/protocol";
+} from "@waffle-os/runtime/adapter/host";
 import { createBunRuntimeLease, type InstallBunAdapters } from "./helpers/bun-fixture";
 
 function browserOwner(context: TestContext) {
