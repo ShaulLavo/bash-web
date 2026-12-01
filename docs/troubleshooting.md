@@ -38,7 +38,7 @@ Check `self.crossOriginIsolated` in the console. It must be `true`. Any cross-or
 
 `createShell` fetches `/programs/shell-engine.wasm` from the origin root. Two failures look alike. The file is missing and the server returns 404, or the server answers with an HTML fallback page, which the WASM compiler rejects. Serve the file at that URL, or pass `wasmUrl`. Serve it as `application/wasm`, and make a missing path return 404, not your app's index page.
 
-The same applies to `workerUrl` (`dist/shell-worker.js`) and, for the filesystem, `filesystem.workerURL` in `createRuntime`. Those are two different options.
+The same applies to `workerUrl` (`dist/shell-worker.js`) and, for the filesystem, `workers.fs` in `createRuntime`. Those are two different options.
 
 ## `Shell adapters on one Runtime must use the same worker and guest URLs`
 

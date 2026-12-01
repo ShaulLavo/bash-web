@@ -35,7 +35,7 @@ import { createRuntime } from "@waffle-os/runtime";
 import { createShell } from "bash-web";
 
 const runtime = createRuntime({
-  filesystem: { workerURL: new URL("/fs-worker.js", location.href) },
+  workers: { fs: new URL("/fs-worker.js", location.href) },
 });
 const shell = await createShell({ runtime, script: "echo hello" });
 const { code } = await shell.done; // output arrives in shell.terminal

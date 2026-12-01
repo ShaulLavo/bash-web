@@ -34,8 +34,7 @@ export class ObjectReader {
   private readonly files = new Map<string, Promise<Uint8Array | undefined>>();
   private retained = 0;
   private fileBytes = 0;
-  private reservedBytes = 0;
-  private readonly fileWaiters: Array<() => void> = [];
+  private fileTail: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly filesystem: TurnFilesystem,
@@ -209,40 +208,29 @@ export class ObjectReader {
   private file(path: string): Promise<Uint8Array | undefined> {
     const cached = this.files.get(path);
     if (cached) return cached;
-    const pending = this.readBoundedFile(path);
+    const prev = this.fileTail;
+    const pending = prev.then(() => this.readBoundedFile(path));
+    this.fileTail = pending.then(
+      () => undefined,
+      () => undefined,
+    );
     this.files.set(path, pending);
     return pending;
   }
 
   private async readBoundedFile(path: string): Promise<Uint8Array | undefined> {
     this.work.check();
-    while (
-      this.fileBytes + this.reservedBytes >= MAX_AGGREGATE_OBJECT_BYTES &&
-      this.reservedBytes > 0
-    ) {
-      await new Promise<void>((resolve) => this.fileWaiters.push(resolve));
-      this.work.check();
-    }
-    const remaining = MAX_AGGREGATE_OBJECT_BYTES - (this.fileBytes + this.reservedBytes);
+    const remaining = MAX_AGGREGATE_OBJECT_BYTES - this.fileBytes;
     requireObject(remaining > 0, "Git object files exceed 64 MiB");
     const cap = Math.min(MAX_OBJECT_FILE_BYTES, remaining);
-    this.reservedBytes += cap;
-    try {
-      const bytes = await this.filesystem.readFile(path, { maxBytes: cap });
-      this.work.check();
-      requireObject(!bytes || bytes.length <= cap, "Git object file exceeds 32 MiB");
-      if (bytes) {
-        this.fileBytes += bytes.length;
-        requireObject(
-          this.fileBytes <= MAX_AGGREGATE_OBJECT_BYTES,
-          "Git object files exceed 64 MiB",
-        );
-      }
-      return bytes;
-    } finally {
-      this.reservedBytes -= cap;
-      for (const wake of this.fileWaiters.splice(0)) wake();
+    const bytes = await this.filesystem.readFile(path, { maxBytes: cap });
+    this.work.check();
+    requireObject(!bytes || bytes.length <= cap, "Git object file exceeds 32 MiB");
+    if (bytes) {
+      this.fileBytes += bytes.length;
+      requireObject(this.fileBytes <= MAX_AGGREGATE_OBJECT_BYTES, "Git object files exceed 64 MiB");
     }
+    return bytes;
   }
 }
 

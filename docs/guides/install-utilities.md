@@ -21,7 +21,7 @@ try {
 }
 ```
 
-`launcher` is the application's `GuestLauncher` for Waffle's generic preview1 worker, `@waffle-os/runtime/browser/preview1-worker`. It is not bash-web's shell worker or a second runtime. `installBase` registers the programs without fetching, compiling, or starting them. Each guest loads on first use. Families install at `/usr/bin/<name>` and declare their `/bin/<name>` aliases. The returned `path` lists the installed directories.
+`launcher` is the application's `GuestLauncher` for Waffle's generic preview1 worker, `@waffle-os/runtime/workers/preview1`. It is not bash-web's shell worker or a second runtime. `installBase` registers the programs without fetching, compiling, or starting them. Each guest loads on first use. Families install at `/usr/bin/<name>` and declare their `/bin/<name>` aliases. The returned `path` lists the installed directories.
 
 `@waffle-os/base` includes `cat`, `cut`, `env`, `find`, `grep`, `head`, `ls`, `mkdir`, `rg`, `sed`, `seq`, `sort`, `tail`, `uniq`, `wc`, `xargs`, and the other everyday coreutils. Separate optional families `@waffle-os/python` and `@waffle-os/git` follow the same `@waffle-os/runtime` peer and `waffleHostInterface` contract. Check `package.json` and `sources.lock.json` under `wafflePrograms` for the pinned program-family release. Each family package owns its behavior, assets, notices, and limits.
 

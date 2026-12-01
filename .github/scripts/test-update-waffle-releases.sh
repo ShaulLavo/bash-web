@@ -229,7 +229,7 @@ assert_support_revision() {
 
 assert_common_calls() {
   local root=$1
-  grep -Fxq "update --manifest-path shell/Cargo.toml -p git+https://github.com/ShaulLavo/waffle?rev=${old_revision}#waffle-program-support -p git+https://github.com/ShaulLavo/waffle?rev=${old_revision}#waffle-coreutils" "$root/cargo-calls"
+  test ! -s "$root/cargo-calls"
   grep -Fxq -- 'install --package-lock-only --ignore-scripts --force' "$root/npm-calls"
   grep -Fxq -- 'install --lockfile-only --ignore-scripts' "$root/bun-calls"
 }
@@ -243,7 +243,7 @@ run_pair_fixture() {
   test "$(jq -r '.waffle.tag' "$root/sources.lock.json")" = "@waffle-os/runtime@${runtime}"
   test "$(jq -r '.devDependencies["@waffle-os/runtime"]' "$root/package.json")" = "${runtime}"
   test "$(jq -r '.waffle.tarball' "$root/sources.lock.json")" = "https://registry.npmjs.org/@waffle-os/runtime/-/runtime-${runtime}.tgz"
-  assert_support_revision "$root" "$([[ "$mode" == annotated ]] && printf '%s' "$runtime_revision" || printf '%s' "$runtime_direct_revision")"
+  assert_support_revision "$root" "$old_revision"
   test "$(jq -r '.wafflePrograms.revision' "$root/sources.lock.json")" = "$program_revision"
   jq -e '.wafflePrograms.runtime == (.waffle | {url: .tarball, bytes: .archiveBytes, sha256: .archiveSha256})' "$root/sources.lock.json" > /dev/null
   test "$(jq -r '.dependencies["@waffle-os/base"]' "$root/package.json")" = "0.0.14"
@@ -253,7 +253,7 @@ run_pair_fixture() {
   RELEASE_RUNTIME="$runtime" RELEASE_PROGRAM=0.0.14 GIT_REF_MODE="$mode" run_updater "$root"
   after=$($real_git -C "$root" diff)
   test "$before" = "$after"
-  test "$(wc -l < "$root/cargo-calls")" = 1
+  test ! -s "$root/cargo-calls"
 }
 
 run_no_runtime_fixture() {
@@ -314,7 +314,7 @@ run_runtime_only_fixture() {
   RELEASE_RUNTIME=0.0.108 RELEASE_PROGRAM=0.0.15 GIT_REF_MODE=annotated run_updater "$root"
   test "$(jq -r '.peerDependencies["@waffle-os/runtime"]' "$root/package.json")" = '*'
   test "$(jq -r '.dependencies["@waffle-os/base"]' "$root/package.json")" = '0.0.15'
-  assert_support_revision "$root" "$runtime_revision"
+  assert_support_revision "$root" "$old_revision"
   test "$(jq -r '.wafflePrograms.runtime.url' "$root/sources.lock.json")" = 'https://registry.npmjs.org/@waffle-os/runtime/-/runtime-0.0.107.tgz'
 }
 run_runtime_only_fixture

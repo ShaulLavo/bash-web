@@ -9,7 +9,7 @@ import { genericProgramLauncher } from "../src/runtime/program-launcher";
 import { installShellCommands } from "../src/shell-commands";
 import { registerTestPrograms } from "./helpers/test-programs";
 import filesystemWorkerUrl from "../.build/browser/fs-worker.js?url";
-import programWorkerUrl from "../node_modules/@waffle-os/runtime/workers/preview1.ts?worker&url";
+import programWorkerUrl from "@waffle-os/runtime/workers/preview1?worker&url";
 
 declare global {
   interface Window {

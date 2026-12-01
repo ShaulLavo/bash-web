@@ -41,7 +41,7 @@ The script example below runs only when all of these hold:
 
 - `@waffle-os/runtime` is installed at the exact version in `sources.lock.json`, matching `waffleHostInterface`.
 - `bash-web` resolves. It is not on npm, so import it from a checkout or point your bundler at `src/index.ts`.
-- Your server serves `dist/fs-worker.js` at `/fs-worker.js`. `npm run build:browser` bundles it from `@waffle-os/runtime/browser/fs-worker`.
+- Your server serves `dist/fs-worker.js` at `/fs-worker.js`. `npm run build:browser` bundles it from `@waffle-os/runtime/workers/fs`.
 - Your server serves the emitted shell guest and worker with the cross-origin isolation headers above.
 
 ## Run a script
@@ -54,7 +54,7 @@ import { createShell } from "bash-web";
 
 const runtime = createRuntime({
   // Serve dist/fs-worker.js at this URL.
-  filesystem: { workerURL: new URL("/fs-worker.js", location.href) },
+  workers: { fs: new URL("/fs-worker.js", location.href) },
 });
 try {
   const shell = await createShell({ runtime, script: "echo hello; exit 3" });

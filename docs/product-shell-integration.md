@@ -8,7 +8,7 @@
 
 The Wasm guest and both worker scripts come from the current workspace browser build and the installed `@waffle-os/runtime` package:
 
-- `scripts/build/build-worker.ts` bundles `src/runtime/worker.ts` into `/shell-worker.js` and `@waffle-os/runtime/browser/fs-worker` into `/fs-worker.js`.
+- `scripts/build/build-worker.ts` bundles `src/runtime/worker.ts` into `/shell-worker.js` and `@waffle-os/runtime/workers/fs` into `/fs-worker.js`.
 - `scripts/build/finish-build.ts` copies both workers into `dist/` after Vite builds the demo, so `/shell-worker.js` and `/fs-worker.js` stay at stable URLs.
 - `scripts/build/build-product-shell-test.ts` builds `tests/product-shell.html` into `dist/product-shell/` and copies `public/programs/shell-engine.wasm` to `/product-shell/shell-engine.wasm`.
 - Both `npm run build:browser` and `npm run build:browser:assets:ci` run `build:test:product-shell` after the ordinary browser asset build. In CI, `build:browser:assets:ci` reuses the native job's shell guest.
