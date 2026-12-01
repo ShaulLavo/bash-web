@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { deflateSync } from "node:zlib";
@@ -253,16 +253,48 @@ test("tracked file that grows after lookup past remaining hash budget fails clos
   assert.equal(recorded[0]?.maxBytes, HASH_LIMIT);
 });
 
-test("ObjectReader serializes admission, deduplicates concurrent paths, and never rejects a file that fits once an earlier read misses", async () => {
-  const a = makeLooseObject(new TextEncoder().encode("alpha"));
-  const b = makeLooseObject(new TextEncoder().encode("beta"));
+test("tracked symlink exceeding its concurrent batch share still succeeds within the remaining 8 MiB budget", async (t) => {
+  const parent = await fixture(t, "s17-symlink-batch-retry");
+  const root = await makeRepository(parent, "repo");
+  await writeFile(join(root, "big0.bin"), new Uint8Array(4 * MiB).fill(65));
+  await writeFile(join(root, "big1.bin"), new Uint8Array(4 * MiB - 100).fill(66));
+  await mkdir(join(root, "sub"), { recursive: true });
+  await writeFile(join(root, "sub", "tiny.txt"), "0123456789");
+  await symlink("x".repeat(80), join(root, "sub", "link"));
+  await git(root, "add", ".");
+  await git(root, "commit", "-qm", "initial");
+  // Remaining budget entering sub/ is 100 bytes; 2-way batch share is 50 bytes < 80-byte symlink target,
+  // while tiny.txt (10 B) + link (80 B) = 90 B fits cleanly inside the 8 MiB budget.
+  const snapshot = await scanWorktree(root, realFilesystem(root, true));
+  assert.equal(snapshot.value.worktree.kind, "known");
+  assert.deepEqual(snapshot.value.worktree.value, {
+    conflicted: 0,
+    deleted: 0,
+    modified: 0,
+    typeChanged: 0,
+    untracked: 0,
+  });
+});
+
+test("ObjectReader serializes admission, deduplicates concurrent paths, reduces cap past 32 MiB, and never rejects a file that fits once an earlier read misses", async () => {
+  const alpha = makeLooseObject(new TextEncoder().encode("alpha"));
+  const beta = makeLooseObject(new TextEncoder().encode("beta"));
+  const bigOidA = "a".repeat(40);
+  const bigOidB = "b".repeat(40);
   const missingOid = "1".repeat(40);
-  const pathA = `/git/objects/${a.oid.slice(0, 2)}/${a.oid.slice(2)}`;
-  const pathB = `/git/objects/${b.oid.slice(0, 2)}/${b.oid.slice(2)}`;
+  const pathAlpha = `/git/objects/${alpha.oid.slice(0, 2)}/${alpha.oid.slice(2)}`;
+  const pathBeta = `/git/objects/${beta.oid.slice(0, 2)}/${beta.oid.slice(2)}`;
+  const pathBigA = `/git/objects/${bigOidA.slice(0, 2)}/${bigOidA.slice(2)}`;
+  const pathBigB = `/git/objects/${bigOidB.slice(0, 2)}/${bigOidB.slice(2)}`;
   const pathMissing = `/git/objects/${missingOid.slice(0, 2)}/${missingOid.slice(2)}`;
+  // Two 20 MiB object files push fileBytes past 32 MiB so the 64 MiB aggregate budget narrows the
+  // next read's maxBytes below the 32 MiB per-file limit before the concurrent miss + beta reads.
+  const bigPayload = new Uint8Array(20 * MiB);
   const files = new Map<string, Uint8Array>([
-    [pathA, a.compressed],
-    [pathB, b.compressed],
+    [pathAlpha, alpha.compressed],
+    [pathBeta, beta.compressed],
+    [pathBigA, bigPayload],
+    [pathBigB, bigPayload],
   ]);
   const counts = new Map<string, number>();
   const caps: Array<{ readonly path: string; readonly maxBytes: number | undefined }> = [];
@@ -285,27 +317,33 @@ test("ObjectReader serializes admission, deduplicates concurrent paths, and neve
   };
   const work = new WorkBudget(new AbortController().signal, 5000);
   const reader = new ObjectReader(new TurnFilesystem(fs, work), "/git", work);
-  // Concurrent same-path read + missing object + distinct object must serialize cleanly and deduplicate pathA.
-  const [r1, r2, missResult, r3] = await Promise.allSettled([
-    reader.read(a.oid),
-    reader.read(a.oid),
+  const [a1, a2] = await Promise.all([reader.read(alpha.oid), reader.read(alpha.oid)]);
+  assert.equal(a1, a2);
+  assert.equal(new TextDecoder().decode(a1.bytes), "alpha");
+  assert.equal(counts.get(pathAlpha), 1);
+
+  const [bigResA, bigResB] = await Promise.allSettled([reader.read(bigOidA), reader.read(bigOidB)]);
+  assert.equal(bigResA.status, "rejected");
+  assert.equal(bigResB.status, "rejected");
+  const usedBytes = alpha.compressed.length + 2 * bigPayload.length;
+  const expectedRemaining = OBJECT_AGGREGATE_LIMIT - usedBytes;
+  assert.ok(usedBytes > OBJECT_FILE_LIMIT);
+  assert.ok(expectedRemaining > 0 && expectedRemaining < OBJECT_FILE_LIMIT);
+
+  // Remaining aggregate budget is now ~24 MiB (< 32 MiB): a concurrent missing read + beta read must
+  // serialize cleanly so the missing read charges 0 bytes and beta still receives expectedRemaining.
+  const [missResult, betaResult] = await Promise.allSettled([
     reader.read(missingOid),
-    reader.read(b.oid),
+    reader.read(beta.oid),
   ]);
-  assert.equal(r1.status, "fulfilled");
-  assert.equal(r2.status, "fulfilled");
   assert.equal(missResult.status, "rejected");
-  assert.equal(r3.status, "fulfilled");
-  assert.equal(r1.value, r2.value);
-  assert.equal(new TextDecoder().decode(r1.value.bytes), "alpha");
-  assert.equal(new TextDecoder().decode(r3.value.bytes), "beta");
-  assert.equal(counts.get(pathA), 1);
+  assert.equal(betaResult.status, "fulfilled");
+  assert.equal(new TextDecoder().decode(betaResult.value.bytes), "beta");
   assert.equal(maxActive, 1);
   const missingCap = caps.find((c) => c.path === pathMissing)?.maxBytes;
-  const capB = caps.find((c) => c.path === pathB)?.maxBytes;
-  assert.equal(missingCap, OBJECT_FILE_LIMIT);
-  // Missing object consumed 0 bytes, so pathB still gets the full 32 MiB per-file cap (within 64 MiB aggregate).
-  assert.equal(capB, Math.min(OBJECT_FILE_LIMIT, OBJECT_AGGREGATE_LIMIT - a.compressed.length));
+  const betaCap = caps.find((c) => c.path === pathBeta)?.maxBytes;
+  assert.equal(missingCap, expectedRemaining);
+  assert.equal(betaCap, expectedRemaining);
 });
 
 test("bounded prompt read sites forward exact maxBytes and reject oversized index, ignore, refs, stash, metadata, config, and manifest", async (t) => {

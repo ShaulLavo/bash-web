@@ -381,10 +381,16 @@ async function cleanFile(
   if (run.cache.clean.get(path) === version) return true;
   run.request.budget.check();
   if (cap <= 0) throw new Error("hash limit");
-  const bytes =
-    entry.kind === "symlink"
-      ? encoder.encode(entry.target)
-      : await run.request.filesystem.readFile(pathAt(run, path), { maxBytes: cap });
+  let bytes: Uint8Array | undefined;
+  if (entry.kind === "symlink") {
+    bytes = encoder.encode(entry.target);
+    if (bytes.length > cap) {
+      // Allow hashBatch to retry a symlink serially with the full remaining hash budget.
+      throw Object.assign(new Error("hash limit"), { name: "FileSizeLimitError" });
+    }
+  } else {
+    bytes = await run.request.filesystem.readFile(pathAt(run, path), { maxBytes: cap });
+  }
   run.request.budget.check();
   if (!bytes) throw new Error("unreadable tracked file");
   if (bytes.length > cap) throw new Error("hash limit");

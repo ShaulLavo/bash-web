@@ -283,7 +283,7 @@ run_guard_negative_fixture() {
     echo 'FAIL: unrelated engine manifest change passed the updater guard' >&2
     exit 1
   fi
-  grep -q 'beyond native Waffle revision pins' "$root/guard.log"
+  grep -q 'forbidden path: shell/engine/Cargo.toml' "$root/guard.log"
 }
 
 run_bad_ref_fixture() {
