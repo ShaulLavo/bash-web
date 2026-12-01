@@ -255,7 +255,11 @@ async function abiControls(runtime: Runtime, fs: FilesystemClient) {
     assert.equal(query(3, 64, path.length, 0, 128), 76);
     assert.ok(bytes.slice(128, 144).every((byte) => byte === 0xa5));
     entry.rightsBase = rights;
+    // Waffle interface 4 supports raw non-UTF-8 POSIX path bytes (ENOENT when absent) while rejecting NUL bytes (EINVAL).
     bytes[64] = 0xff;
+    assert.equal(query(3, 64, 1, 0, 128), 44);
+    assert.ok(bytes.slice(128, 144).every((byte) => byte === 0xa5));
+    bytes[64] = 0x00;
     assert.equal(query(3, 64, 1, 0, 128), 28);
     assert.ok(bytes.slice(128, 144).every((byte) => byte === 0xa5));
   } finally {
