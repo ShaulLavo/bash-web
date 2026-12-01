@@ -7,7 +7,7 @@ import { GitStatusSource } from "../../src/prompt/sources/status";
 import type { PromptContext, PromptFilesystem } from "../../src/prompt/types";
 import { OUTCOME_HANG_MS } from "./outcome-timeouts.ts";
 
-const runtime = createRuntime({ filesystem: { mode: "memory", workerURL: "/fs-worker.js" } });
+const runtime = createRuntime({ filesystem: { mode: "memory" }, workers: { fs: "/fs-worker.js" } });
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -59,9 +59,9 @@ async function measure(root: string, turns = 50) {
   let hashes = 0;
   const filesystem: PromptFilesystem = {
     lookup: (path) => runtime.filesystem.lookup(path),
-    readFile(path) {
+    readFile(path, options) {
       if (/\/f-\d+$/u.test(path)) hashes++;
-      return runtime.filesystem.readFile(path);
+      return runtime.filesystem.readFile(path, options);
     },
   };
   for (let turn = 0; turn <= turns; turn++) {
@@ -103,12 +103,12 @@ function blockFile(path: string) {
   });
   const filesystem: PromptFilesystem = {
     lookup: (name) => runtime.filesystem.lookup(name),
-    async readFile(name) {
+    async readFile(name, options) {
       if (name === path) {
         admitted = true;
         await gate;
       }
-      return runtime.filesystem.readFile(name);
+      return runtime.filesystem.readFile(name, options);
     },
   };
   return {
@@ -141,8 +141,8 @@ function observeFilesystem() {
   const paths = new Set<string>();
   const filesystem: PromptFilesystem = {
     lookup: (path) => runtime.filesystem.lookup(path),
-    async readFile(path) {
-      const bytes = await runtime.filesystem.readFile(path);
+    async readFile(path, options) {
+      const bytes = await runtime.filesystem.readFile(path, options);
       const kind = readKind(path);
       if (kind && bytes) {
         counts[kind].reads++;

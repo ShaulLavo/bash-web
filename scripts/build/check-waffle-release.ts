@@ -45,7 +45,7 @@ export function checkReleaseMetadata(
     return;
   }
   assert.equal(kind, "programs");
-  assert.equal(release.schema, "waffle-program-release/2");
+  assert.equal(release.schema, "waffle-program-release/3");
   assert.equal(release.tagState, "tagged");
   assert.equal(release.dirty, false);
   assert.match(String(release.sourceCommit), /^[a-f0-9]{40}$/);

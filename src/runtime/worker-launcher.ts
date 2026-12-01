@@ -1,15 +1,16 @@
 // Original shared-terminal policy, adapted from brush-web src/runtime/browser-runtime.ts
 // and src/runtime/subprocess-broker.ts at a2a4e96. Waffle owns worker launch, admission,
 // descriptor transport, outcomes and supervision; the shell only fences its terminal ring.
-import type { GuestLauncher, ProcessService, Runtime } from "@waffle-os/runtime";
-import type { WorkerLaunchOptions } from "@waffle-os/runtime/browser/process-broker";
-import type { RuntimeWorkerRequest } from "@waffle-os/runtime/browser/worker";
-import type { FilesystemIdentity } from "@waffle-os/runtime/fs";
-import type { ProcessContext, ProcessHandle } from "@waffle-os/runtime/proc/types";
+import type { GuestLauncher } from "@waffle-os/runtime/programs";
+import type { ProcessService, Runtime } from "@waffle-os/runtime";
+import type { WorkerLaunchOptions } from "@waffle-os/runtime/adapter/host";
+import type { RuntimeWorkerRequest } from "@waffle-os/runtime/adapter/worker";
+import type { FilesystemIdentity } from "@waffle-os/runtime/adapter/host";
+import type { ProcessContext, ProcessHandle } from "@waffle-os/runtime/adapter/host";
 import {
   workerProcessDirectoryId,
   type WorkerProcessTransport,
-} from "@waffle-os/runtime/proc/worker-client";
+} from "@waffle-os/runtime/adapter/host";
 import { observeGuest } from "./diagnostics";
 import type { ShellWorkerRequest } from "./worker";
 import type { TerminalMetadata } from "./terminal-producer";
@@ -153,7 +154,7 @@ export function guestLauncher(
 ): GuestLauncher {
   return (context, service) =>
     launchTerminalWorker<ShellWorkerRequest>(runtime, service, context, {
-      workerUrl,
+      worker: workerUrl,
       request: {
         module: context.module,
         args: guestArguments(context.request.argv, argv0),

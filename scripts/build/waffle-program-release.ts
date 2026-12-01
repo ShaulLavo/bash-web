@@ -25,7 +25,7 @@ function readProgramRelease(root: string, bytes: Uint8Array, required: HostInter
   assertBytesIdentity(bytes, selected.releaseManifest, "program release manifest");
   const value: unknown = JSON.parse(Buffer.from(bytes).toString("utf8"));
   const release = metadataRecord(value);
-  assert.equal(release.schema, "waffle-program-release/2");
+  assert.equal(release.schema, "waffle-program-release/3");
   assert.equal(release.tagState, "tagged");
   assert.equal(release.dirty, false);
   assert.equal(release.version, selected.version);
@@ -66,9 +66,9 @@ export function verifyInstalledPrograms(root: string, bytes: Uint8Array) {
   const installed = verifyInstalledWaffle(root);
   const release = readProgramRelease(root, bytes, installed.required);
   assert.ok(Array.isArray(release.packages));
-  assert.equal(release.packages.length, installed.directories.size);
   const locks = metadataRecord(readMetadata(resolve(root, "package-lock.json")).packages);
   const names = new Set<string>();
+  const verified = new Set<string>();
   let artifactCount = 0;
   for (const value of release.packages) {
     const pkg = metadataRecord(value);
@@ -77,7 +77,8 @@ export function verifyInstalledPrograms(root: string, bytes: Uint8Array) {
     assert.ok(!names.has(name), `Duplicate release package ${name}`);
     names.add(name);
     const directory = installed.directories.get(name);
-    assert.ok(directory, `Unselected family ${name}`);
+    if (!directory) continue;
+    verified.add(name);
     assert.equal(
       metadataRecord(locks[`node_modules/${name}`]).resolved,
       pkg.url,
@@ -88,6 +89,8 @@ export function verifyInstalledPrograms(root: string, bytes: Uint8Array) {
     assertProgramDependencies(metadata, pkg);
     artifactCount += verifyArtifacts(directory, pkg.artifacts);
   }
+  for (const name of installed.directories.keys())
+    assert.ok(verified.has(name), `Missing release package ${name}`);
   return { ...installed, artifactCount };
 }
 

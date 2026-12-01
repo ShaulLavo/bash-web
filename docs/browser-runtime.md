@@ -237,11 +237,11 @@ the final browser-output step preserves it. Supply `workerUrl` to use another
 emitted JavaScript worker URL. Pass `wasm` for a different verified guest
 descriptor or `wasmUrl` for a caller-managed guest URL.
 
-The build also bundles Waffle's public `@waffle-os/runtime/browser/fs-worker` entry into
+The build also bundles Waffle's public `@waffle-os/runtime/workers/fs` entry into
 `.build/browser/fs-worker.js` and `dist/fs-worker.js`. Both stable worker files
 are restored after Vite replaces `dist`; the demo uses the emitted filesystem
 worker URL. Applications must serve their bundled filesystem worker and pass
-its URL as `createRuntime({ filesystem: { workerURL } })`, as in the example.
+its URL as `createRuntime({ workers: { fs: workerUrl } })`, as in the example.
 That runtime option is distinct from `createShell`'s shell `workerUrl` option.
 Bundling the public dependency entry does not vendor a runtime source tree.
 

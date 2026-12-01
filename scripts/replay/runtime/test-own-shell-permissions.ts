@@ -12,7 +12,7 @@ import { runRoot } from "../../waffle-compat.ts";
 import { familyWasmPath } from "../../build/family-assets.ts";
 import type * as Api from "../../build/waffle-node-api.ts";
 import type { Runtime } from "@waffle-os/runtime";
-import type { FilesystemClient } from "@waffle-os/runtime/fs/client";
+import type { FilesystemClient } from "@waffle-os/runtime/adapter/worker";
 
 const waffle = (await import(
   new URL("../../../.build/node/api.mjs", import.meta.url).href
@@ -25,7 +25,7 @@ const guest = resolve(
 const testApiBundle = await build({
   stdin: {
     contents:
-      'export { Wasi } from "@waffle-os/runtime/core"; export { FilesystemClient } from "@waffle-os/runtime/fs/client";',
+      'export { Wasi } from "@waffle-os/runtime/adapter/worker"; export { FilesystemClient } from "@waffle-os/runtime/adapter/worker";',
     resolveDir: import.meta.dirname,
   },
   bundle: true,
@@ -37,15 +37,16 @@ const testApiBundle = await build({
 const testApi = (await import(
   "data:text/javascript;base64," +
     Buffer.from(testApiBundle.outputFiles[0].contents).toString("base64")
-)) as Pick<typeof import("@waffle-os/runtime/core"), "Wasi"> &
-  Pick<typeof import("@waffle-os/runtime/fs/client"), "FilesystemClient">;
+)) as Pick<typeof import("@waffle-os/runtime/adapter/worker"), "Wasi" | "FilesystemClient">;
 
 async function withRuntime(body: (runtime: Runtime, fs: FilesystemClient) => Promise<void>) {
   installNodeWorkers();
   const runtime = waffle.createRuntime({
     filesystem: {
       mode: "memory",
-      workerURL: new URL("../../../.build/node/fs.mjs", import.meta.url),
+    },
+    workers: {
+      fs: new URL("../../../.build/node/fs.mjs", import.meta.url),
     },
   });
   let client: FilesystemClient | undefined;
@@ -254,7 +255,11 @@ async function abiControls(runtime: Runtime, fs: FilesystemClient) {
     assert.equal(query(3, 64, path.length, 0, 128), 76);
     assert.ok(bytes.slice(128, 144).every((byte) => byte === 0xa5));
     entry.rightsBase = rights;
+    // Waffle interface 4 supports raw non-UTF-8 POSIX path bytes (ENOENT when absent) while rejecting NUL bytes (EINVAL).
     bytes[64] = 0xff;
+    assert.equal(query(3, 64, 1, 0, 128), 44);
+    assert.ok(bytes.slice(128, 144).every((byte) => byte === 0xa5));
+    bytes[64] = 0x00;
     assert.equal(query(3, 64, 1, 0, 128), 28);
     assert.ok(bytes.slice(128, 144).every((byte) => byte === 0xa5));
   } finally {

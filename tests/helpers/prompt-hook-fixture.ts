@@ -3,7 +3,7 @@ import { buildHostedShellFixture as build } from "./build-hosted-shell-fixture.t
 const helpers = `
 import { createRuntime } from "@waffle-os/runtime";
 import { createShell, control, SharedBridge } from "./src/index";
-const runtime = createRuntime({filesystem:{workerURL:"/fs-worker.js",mode:"memory"}});
+const runtime = createRuntime({filesystem:{mode:"memory"},workers:{fs:"/fs-worker.js"}});
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 function terminal() {
@@ -228,7 +228,7 @@ try {
   await shell.dispose();
   await runtime.dispose();
 }
-const stored = createRuntime({filesystem:{workerURL:"/fs-worker.js",mode:"fast",name:${name}}});
+const stored = createRuntime({filesystem:{mode:"fast",name:${name}},workers:{fs:"/fs-worker.js"}});
 const fastLookups = await lookups(stored.filesystem);
 await stored.dispose();
 return {

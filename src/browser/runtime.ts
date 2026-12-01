@@ -50,7 +50,8 @@ export function acquireBrowserRuntime(
   if (mode !== "fast" && mode !== "memory")
     throw new VfsError("UNSUPPORTED_VFS", String(mode), `Unsupported VFS mode: ${String(mode)}`);
   const runtime = createRuntime({
-    filesystem: { mode, workerURL: creation.workerURL },
+    filesystem: { mode },
+    workers: { fs: creation.workerURL },
     onStartupStage: creation.onStartupStage,
   });
   return {

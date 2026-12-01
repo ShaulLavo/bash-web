@@ -4,7 +4,6 @@ import {
   createTerminalInputPolicy,
   createTerminalSession,
   pushTerminalInput,
-  attachTerminal,
   terminalControls,
   TERMINAL_SESSION_LIMITS,
   type TerminalContext,
@@ -18,8 +17,9 @@ import {
   type TerminalFailure,
   type TerminalControlReceipt,
   type TerminalControlTurn,
-} from "@waffle-os/runtime/browser/runtime-terminals";
-import type { WorkerProcessTransport } from "@waffle-os/runtime/proc/worker-client";
+} from "@waffle-os/runtime/adapter/host";
+import { attachTerminal } from "@waffle-os/runtime/adapter/worker";
+import type { WorkerProcessTransport } from "@waffle-os/runtime/adapter/host";
 
 export interface TerminalMetadata {
   terminalContext: TerminalContext;

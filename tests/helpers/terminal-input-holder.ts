@@ -1,6 +1,6 @@
 import { workerData } from "node:worker_threads";
-import type { TerminalContext } from "@waffle-os/runtime/browser/runtime-terminals";
-import type { WorkerProcessTransport } from "@waffle-os/runtime/proc/worker-client";
+import type { TerminalContext } from "@waffle-os/runtime/adapter/host";
+import type { WorkerProcessTransport } from "@waffle-os/runtime/adapter/host";
 
 const data: {
   context: TerminalContext;
@@ -46,7 +46,7 @@ Atomics.notify = new Proxy(notify, {
   },
 });
 const { attachTerminal, createTerminalInputPolicy } =
-  await import("@waffle-os/runtime/browser/runtime-terminals");
+  await import("@waffle-os/runtime/adapter/worker");
 const base = createTerminalInputPolicy({ input: data.input });
 const attachment = attachTerminal({
   context: data.context,

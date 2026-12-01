@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { Wasi, type Stream } from "@waffle-os/runtime/core";
-import { MemFS } from "@waffle-os/runtime/fs/memory";
+import { Wasi, type Stream } from "@waffle-os/runtime/adapter/worker";
+import { MemFS } from "@waffle-os/runtime/adapter/worker";
 
 import { leb, name, section } from "./wasm-binary";
 

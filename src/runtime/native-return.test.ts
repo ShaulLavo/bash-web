@@ -1,19 +1,16 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { claimOutcome, readOutcome } from "@waffle-os/runtime/proc/outcome";
+import { claimOutcome, readOutcome } from "@waffle-os/runtime/adapter/host";
 import {
   captureNativeReturn,
   captureProcessObserver,
   type ProcessObservation,
-} from "@waffle-os/runtime/proc/observation";
-import {
-  createWorkerProcessTransport,
-  workerProcessState,
-} from "@waffle-os/runtime/proc/worker-client";
+} from "@waffle-os/runtime/adapter/host";
+import { createWorkerProcessTransport, workerProcessState } from "@waffle-os/runtime/adapter/host";
 import {
   createFilesystemIdentity,
   connectFilesystemIdentity,
-} from "@waffle-os/runtime/fs/protocol";
+} from "@waffle-os/runtime/adapter/host";
 import { pages } from "@waffle-os/runtime";
 import { createFixtureRuntime } from "../../tests/helpers/runtime-owner";
 import { name, section } from "../../tests/helpers/wasm-binary";

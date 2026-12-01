@@ -4,13 +4,13 @@ import {
   createRuntime,
   VfsError,
   type Runtime,
-  type SharedFilesystemOptions,
   type SharedFilesystemState,
 } from "@waffle-os/runtime";
-import { FilesystemError, type FilesystemConnection } from "@waffle-os/runtime/fs/protocol";
-import { FilesystemService } from "@waffle-os/runtime/fs/service";
-import { withVfsImplementation } from "../../node_modules/@waffle-os/runtime/fs/vfs-internal.ts";
-import { MemoryBackend } from "@waffle-os/runtime/fs/backend";
+import { type SharedFilesystemOptions } from "@waffle-os/runtime/adapter/host";
+import { FilesystemError, type FilesystemConnection } from "@waffle-os/runtime/adapter/host";
+import { FilesystemService } from "@waffle-os/runtime/adapter/host";
+import { withVfsImplementation } from "@waffle-os/runtime/testing/vfs-selector";
+import { MemoryBackend } from "@waffle-os/runtime/adapter/host";
 import { BrowserSession } from "bash-web/session";
 import { acquireBrowserRuntime, type BrowserHostOptions } from "./runtime";
 import { createStartupDiagnostics } from "../runtime/startup-diagnostics";
@@ -106,7 +106,8 @@ function storageWorker(context: TestContext) {
     create(options: Parameters<typeof createRuntime>[0] = {}) {
       runtime = createRuntime({
         ...options,
-        filesystem: { workerURL: "https://example.test/fs-worker.js", ...options.filesystem },
+        filesystem: { mode: "fast", ...options.filesystem },
+        workers: { fs: "https://example.test/fs-worker.js", ...options.workers },
       });
       const worker = workers.at(-1)!;
       const implementation = runtime.filesystem.vfs.implementation;
@@ -603,7 +604,7 @@ test("a borrowed session bounds acquired recovery without disposing its runtime"
 test("SAFE selection preserves its typed error before allocating a worker", (context) => {
   storageWorker(context);
   assert.throws(
-    () => createRuntime({ filesystem: { mode: "safe" } }),
+    () => createRuntime({ filesystem: { mode: "safe" as never } }),
     (error: unknown) =>
       error instanceof VfsError && error.code === "UNSUPPORTED_VFS" && error.vfs === "safe",
   );

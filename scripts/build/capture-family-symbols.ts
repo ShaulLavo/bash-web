@@ -59,7 +59,7 @@ function main() {
   );
   verifyInstalledPrograms(resolve(import.meta.dirname, "../.."), readFileSync(manifestPath));
   const release = json(manifestPath);
-  assert.equal(release.schema, "waffle-program-release/2");
+  assert.equal(release.schema, "waffle-program-release/3");
   assert.equal(release.tagState, "tagged");
   assert.equal(release.dirty, false);
   assert.ok(

@@ -9,7 +9,7 @@ import {
   wasiCargoEnvironment as waffleCargoEnvironment,
   wasiTarget,
   type WasiBuildRecipe,
-} from "@waffle-os/runtime/program-build-tools";
+} from "@waffle-os/runtime/tooling";
 import { verifyWasiGuest } from "./build/verify-wasi-guests.ts";
 import { prepareWaffleBuildInputs } from "./build/waffle-release-inputs.ts";
 

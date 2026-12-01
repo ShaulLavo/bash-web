@@ -29,6 +29,7 @@ set -eu
 printf 'build\\n' >> "$PWD/builds"
 mkdir -p "$1/lib/wasm32-wasip1"
 printf 'fixture archive' > "$1/lib/wasm32-wasip1/libc.a"
+printf 'fixture object' > "$1/lib/wasm32-wasip1/waffle-command-cwd.o"
 `;
 
 const libcTools = ["cmake", "ninja", "curl", "tar", "patch", "sha256sum", "setsid", "timeout"];

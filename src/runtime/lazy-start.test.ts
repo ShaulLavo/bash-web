@@ -1,22 +1,22 @@
 // Original regression: real runtime_proc admission must stay quiet before adapter launch.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { BrowserProcessBroker } from "@waffle-os/runtime/browser/process-broker";
-import { createRuntimeTerminalCodec } from "@waffle-os/runtime/browser/runtime-terminals";
+import type { BrowserProcessBroker } from "@waffle-os/runtime/adapter/host";
+import { createRuntimeTerminalCodec } from "@waffle-os/runtime/adapter/worker";
 import { createFixtureBroker } from "../../tests/helpers/runtime-owner";
-import { DescriptorTable } from "@waffle-os/runtime/core/descriptors";
-import { createFilesystemIdentity } from "@waffle-os/runtime/fs/protocol";
-import { ProcessIdentityAllocator } from "@waffle-os/runtime/proc/identity";
-import { PipeController, type PipeEndpoint } from "@waffle-os/runtime/proc/pipes";
-import { ExecutableRegistry } from "@waffle-os/runtime/proc/registry";
-import { ProcessTable } from "@waffle-os/runtime/proc/table";
-import type { ProcessExit } from "@waffle-os/runtime/proc/types";
+import { DescriptorTable } from "@waffle-os/runtime/adapter/worker";
+import { createFilesystemIdentity } from "@waffle-os/runtime/adapter/host";
+import { ProcessIdentityAllocator } from "@waffle-os/runtime/adapter/host";
+import { PipeController, type PipeEndpoint } from "@waffle-os/runtime/adapter/host";
+import { ExecutableRegistry } from "@waffle-os/runtime/adapter/host";
+import { ProcessTable } from "@waffle-os/runtime/adapter/host";
+import type { ProcessExit } from "@waffle-os/runtime/adapter/host";
 import {
   createWorkerProcessTransport,
-  WorkerProcessClient,
   type WorkerProcessMessage,
-} from "@waffle-os/runtime/proc/worker-client";
-import { createWorkerPipeCodec } from "@waffle-os/runtime/proc/worker-pipes";
+} from "@waffle-os/runtime/adapter/host";
+import { WorkerProcessClient } from "@waffle-os/runtime/adapter/worker";
+import { createWorkerPipeCodec } from "@waffle-os/runtime/adapter/worker";
 
 async function verifyRuntimeChild(
   parent: WorkerProcessClient,

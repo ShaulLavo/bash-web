@@ -400,7 +400,7 @@ test("Python browser coverage consumes published family assets and remains block
     );
   const preparation = readFileSync(new URL("../test-own-shell-python.ts", import.meta.url), "utf8");
   assert.match(preparation, /node_modules\/@waffle-os\/python\/assets/);
-  assert.match(preparation, /@waffle-os\/runtime\/browser\/preview1-worker/);
+  assert.match(preparation, /@waffle-os\/runtime\/workers\/preview1/);
 });
 
 test("compatibility keeps frozen identity, diagnostics, echo and target baseline wiring", () => {

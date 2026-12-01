@@ -609,7 +609,7 @@ test("cached packed bytes still check cancellation before parsing", async () => 
   const filesystem = refFiles(packedMain, false, work);
   await filesystem.lookup("/git/refs/heads/main");
   await filesystem.lookup("/git/packed-refs");
-  await filesystem.readFile("/git/packed-refs");
+  await filesystem.readFile("/git/packed-refs", { maxBytes: 1024 * 1024 });
   controller.abort();
   await assert.rejects(resolveRef(filesystem, "/git", "refs/heads/main"), /cancelled/u);
   assert.equal(work.checkpoints, 1);

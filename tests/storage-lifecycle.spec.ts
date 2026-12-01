@@ -2,8 +2,14 @@ import { randomUUID } from "node:crypto";
 import { navigateTestPage } from "./helpers/navigate-test-page.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { STORAGE_READY_TIMEOUT_MS } from "../src/runtime/storage.ts";
-import { workspaceLockNames } from "../src/browser/indexeddb-workspace.ts";
 import { startupReady } from "./helpers/readiness.ts";
+
+function workspaceLockNames(workspace: string): [string, string] {
+  return [
+    `bun-wasm:filesystem:indexeddb-maintenance:${workspace}`,
+    `bun-wasm:filesystem:indexeddb:${workspace}`,
+  ];
+}
 import { opfsTest } from "./helpers/opfs-test.ts";
 import { OUTCOME_HANG_MS } from "./helpers/outcome-timeouts.ts";
 
@@ -297,7 +303,9 @@ async function oldFormatWorkspace(page: Page, name: string) {
         request.onsuccess = () => {
           const database = request.result;
           const transaction = database.transaction("metadata", "readwrite");
-          transaction.objectStore("metadata").put("waffle-indexeddb-v0", "format");
+          const metadata = transaction.objectStore("metadata");
+          metadata.put("waffle-fast-workspace", "waffle:owner");
+          metadata.put("waffle-indexeddb-v0", "format");
           transaction.oncomplete = () => {
             database.close();
             resolve();

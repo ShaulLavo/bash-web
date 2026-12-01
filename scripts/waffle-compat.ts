@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Runtime } from "@waffle-os/runtime";
 import { familyWasmPath } from "./build/family-assets.ts";
-import type { RuntimeWorkerMessage, RuntimeWorkerRequest } from "@waffle-os/runtime/browser/worker";
+import type { RuntimeWorkerMessage, RuntimeWorkerRequest } from "@waffle-os/runtime/adapter/worker";
 import type { ProgramPackage } from "@waffle-os/runtime/programs";
 import { installNodeWorkers, stopNodeWorkers } from "./build/node-worker-host.ts";
 import type * as Api from "./build/waffle-node-api.ts";
@@ -49,11 +49,11 @@ function loadApi(): Promise<typeof Api> {
 }
 type RootModule = Awaited<ReturnType<typeof compileShellModule>>;
 type RootApi = Pick<
-  typeof import("@waffle-os/runtime/proc/worker-client"),
+  typeof import("@waffle-os/runtime/adapter/host"),
   "createWorkerProcessTransport" | "workerProcessState" | "workerProcessSlots"
 > &
-  Pick<typeof import("@waffle-os/runtime/proc/outcome"), "claimOutcome" | "readOutcome"> &
-  Pick<typeof import("@waffle-os/runtime/proc/wait-status"), "waitStatus"> &
+  Pick<typeof import("@waffle-os/runtime/adapter/host"), "claimOutcome" | "readOutcome"> &
+  Pick<typeof import("@waffle-os/runtime/adapter/host"), "waitStatus"> &
   Pick<typeof import("../src/runtime/native-stop.ts"), "captureShellWorkerStop">;
 const modules = new Map<string, Promise<RootModule>>();
 function compiled(path: string): Promise<RootModule> {
@@ -114,7 +114,7 @@ async function provision(runtime: Runtime, options: WaffleCaseOptions, waffle: t
     const { argv, cwd, env } = context.request;
     const request = { module: context.module, args: argv, env: { ...env, PWD: cwd } };
     return waffle.launchTerminalWorker<RuntimeWorkerRequest>(runtime, service, context, {
-      workerUrl,
+      worker: workerUrl,
       request: { ...request, interruptible: context.interruptible },
     });
   });
@@ -141,7 +141,8 @@ export async function createWaffleRunner(options: WaffleCaseOptions) {
   return async (code: string): Promise<WaffleCaseResult> => {
     traceCase(code, "create");
     const runtime = waffle.createRuntime({
-      filesystem: { workerURL: new URL("fs.mjs", nodeDirectory), mode: "memory" },
+      filesystem: { mode: "memory" },
+      workers: { fs: new URL("fs.mjs", nodeDirectory) },
     });
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];

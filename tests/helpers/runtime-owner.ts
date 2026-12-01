@@ -1,12 +1,12 @@
 import type { TestContext } from "node:test";
 import { createRuntime, type RuntimeOptions } from "@waffle-os/runtime";
-import { MemoryBackend } from "@waffle-os/runtime/fs/backend";
-import type { FilesystemConnection } from "@waffle-os/runtime/fs/protocol";
-import { FilesystemService } from "@waffle-os/runtime/fs/service";
+import { MemoryBackend } from "@waffle-os/runtime/adapter/host";
+import type { FilesystemConnection } from "@waffle-os/runtime/adapter/host";
+import { FilesystemService } from "@waffle-os/runtime/adapter/host";
 import {
   BrowserProcessBroker,
   type BrowserProcessBrokerOptions,
-} from "@waffle-os/runtime/browser/process-broker";
+} from "@waffle-os/runtime/adapter/host";
 
 // Only the browser Worker boundary is local. The runtime, reservation ledger,
 // filesystem protocol and process broker keep their public ownership paths.
@@ -47,7 +47,8 @@ export function createFixtureRuntime(context: TestContext, options: RuntimeOptio
   try {
     const runtime = createRuntime({
       ...options,
-      filesystem: { workerURL: "https://fixture.test/fs-worker.js", ...options.filesystem },
+      filesystem: options.filesystem,
+      workers: { fs: "https://fixture.test/fs-worker.js", ...options.workers },
     });
     context.after(() => runtime.dispose());
     return runtime;

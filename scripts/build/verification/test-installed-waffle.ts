@@ -52,7 +52,6 @@ test("Bun-prepared Waffle resolves and shares its real Node exports", async () =
   const imports = Array.from(closure.directories.keys()).concat([
     "@waffle-os/python/payload",
     "@waffle-os/python/install",
-    "@waffle-os/python/launcher",
     "@waffle-os/git/program",
   ]);
   execFileSync(
@@ -64,8 +63,9 @@ test("Bun-prepared Waffle resolves and shares its real Node exports", async () =
   );
   console.log(`Imported ${imports.length} family exports after metadata and artifact validation`);
   const node = await import("@waffle-os/runtime");
-  const runtime = await import("@waffle-os/runtime/runtime");
-  assert.equal(node.createRuntime, runtime.createRuntime);
+  const workspaces = await import("@waffle-os/runtime/workspaces");
+  assert.equal(typeof node.createRuntime, "function");
+  assert.equal(node.VfsError, workspaces.VfsError);
   assert.equal(node.getVfsDescriptor("fast").mode, "fast");
   assert.equal(node.getVfsDescriptor("memory").persistent, false);
   assert.throws(() => node.getVfsDescriptor("safe"), { code: "UNSUPPORTED_VFS" });

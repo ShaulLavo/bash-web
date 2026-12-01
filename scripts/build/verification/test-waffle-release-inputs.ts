@@ -16,6 +16,7 @@ function fixture(context: TestContext) {
   const downloads = new Map([
     ["scripts/build-wasi-libc.sh", "exact builder"],
     ["patches/wasi-libc/preopen-scan.patch", "exact patch"],
+    ["patches/wasi-libc/command-cwd-startup.patch", "exact command-cwd patch"],
   ]);
   const requests: string[] = [];
   const download = (url: string) => {
@@ -35,9 +36,9 @@ test("exact-source builder and patch stage together, reuse verified bytes and le
   assert.equal(readFileSync(first.builder, "utf8"), "exact builder");
   assert.equal(readFileSync(first.patch, "utf8"), "exact patch");
   assert.equal(first.revision, f.selected.revision);
-  assert.equal(f.requests.length, 2);
+  assert.equal(f.requests.length, 3);
   assert.deepEqual(prepareWaffleBuildInputs(f.root, f.download), first);
-  assert.equal(f.requests.length, 2);
+  assert.equal(f.requests.length, 3);
   assert.equal(existsSync(resolve(f.root, "node_modules/@waffle-os/runtime/patches")), false);
   writeFileSync(first.patch, "corrupt cached source");
   assert.throws(() => prepareWaffleBuildInputs(f.root, f.download), /checksum mismatch/);

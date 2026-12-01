@@ -5,10 +5,10 @@
     "": {
       "name": "bash-web",
       "dependencies": {
-        "@waffle-os/base": "0.0.24",
-        "@waffle-os/git": "0.0.24",
-        "@waffle-os/python": "0.0.24",
-        "@waffle-os/ripgrep": "0.0.24",
+        "@waffle-os/base": "0.0.25",
+        "@waffle-os/git": "0.0.25",
+        "@waffle-os/python": "0.0.25",
+        "@waffle-os/ripgrep": "0.0.25",
       },
       "devDependencies": {
         "@changesets/cli": "^3.0.3",
@@ -18,7 +18,7 @@
         "@singapore-editor/textbuffer": "https://github.com/ShaulLavo/singapore/releases/download/singapore-47d5f77a721ef68572f8f729dac7342230f178cb/singapore-editor-textbuffer-0.2.9.tgz",
         "@types/bun": "1.4.4",
         "@types/node": "26.6.3",
-        "@waffle-os/runtime": "0.0.160",
+        "@waffle-os/runtime": "0.0.163",
         "@webgpu/types": "0.1.74",
         "esbuild": "0.28.2",
         "ghostty-public": "https://github.com/ShaulLavo/ghostty-webgpu/releases/download/v0.3.34-feeb78fa9/ghostty-webgpu.tgz",
@@ -605,23 +605,23 @@
 
     "@ungap/structured-clone": ["@ungap/structured-clone@1.4.0", "", {}, "sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ=="],
 
-    "@waffle-os/base": ["@waffle-os/base@0.0.24", "", { "dependencies": { "@waffle-os/coreutils": "0.0.24", "@waffle-os/findutils": "0.0.24", "@waffle-os/grep": "0.0.24", "@waffle-os/ripgrep": "0.0.24", "@waffle-os/sed": "0.0.24" }, "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-AqZJbB/2+TfspBMyF/W6Rgvz+A0Pi1xN6X13YeeVFuT/woi2uDoKEBGCKxDWSDklxwf8d/PRkyNCg5YwDcLrRA=="],
+    "@waffle-os/base": ["@waffle-os/base@0.0.25", "", { "dependencies": { "@waffle-os/coreutils": "0.0.25", "@waffle-os/findutils": "0.0.25", "@waffle-os/grep": "0.0.25", "@waffle-os/ripgrep": "0.0.25", "@waffle-os/sed": "0.0.25" }, "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-gcsnW5HPjk/M6YHW0w8oGA6VybvAfH8g6L76BtN+MLn/deMIZb/86/cmcQy3X83/KR8xXFCpom3Zh7vKI9w/dw=="],
 
-    "@waffle-os/coreutils": ["@waffle-os/coreutils@0.0.24", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-CVsPsErqNb/MxEfveL5AAezIQIeLl36Kj+m5LV9CAUymVAxNzcPdOJGqxUl3bANiC8Qg5LR6R6oWzu3vU5At1g=="],
+    "@waffle-os/coreutils": ["@waffle-os/coreutils@0.0.25", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-jN7FN2DYQdlouEf0Php/ZwL3i2UXdp0p+F3x/fDEtiQV9wsydKW2z6ZSXS476HAPML6vah3G/wQ2ZUT+OB3Taw=="],
 
-    "@waffle-os/findutils": ["@waffle-os/findutils@0.0.24", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-/sIqLg//tLhSalpX6G1QUOKj/u0YD9n3ugUJI0dD7YH4RvrQK/laa+BlvA3uoeQg4f+vgmPv/tgK4JGGEkdReQ=="],
+    "@waffle-os/findutils": ["@waffle-os/findutils@0.0.25", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-MhJq3gJrm+SXVkrBVNpJLM2HOsJ0+cptUnQg+lCqF8s458TarzGWlIJRsMQCAl2KRLa+sXaawu48k5bOWe9KYg=="],
 
-    "@waffle-os/git": ["@waffle-os/git@0.0.24", "", { "dependencies": { "buffer": "6.0.3", "diff": "8.0.2", "isomorphic-git": "1.44.5" }, "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-1FdQqyQvlMZjQgTVTe8iW0j+kYxzp/z9GG/cHba+TrcHqYDA3dfTmML2O0FzygE05tz+72IXsxpPtOLbBc2esw=="],
+    "@waffle-os/git": ["@waffle-os/git@0.0.25", "", { "dependencies": { "buffer": "6.0.3", "diff": "8.0.2", "isomorphic-git": "1.44.5" }, "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-agD60VCfUZkNhagW2i8tqbv0KVKdwvZNYERv7iVpFPf/gupwy9qLLm7LOIXnZgnzsBOhnzBBKWCuF8n7WnnaEQ=="],
 
-    "@waffle-os/grep": ["@waffle-os/grep@0.0.24", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-if2JMDxQzsz3GpNZFER9cJDhqYLZFpnD6CgOtR9UINaiS+gcBeZjUmL+wxpyDZ0Ta/ha2AObcAJUX6BcX3JNiw=="],
+    "@waffle-os/grep": ["@waffle-os/grep@0.0.25", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-rnQuTZ1c0/VE54ATjqUwRRuz6HDAqIdE5KLe0t1JIXNxQ9X8QB76aR/LxNczOr91t2jDxlGg8qYbeNix9ygsWw=="],
 
-    "@waffle-os/python": ["@waffle-os/python@0.0.24", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-7KxsU3q349v75s5WeHOu/uUi5sqYJ5sjYcxdwxdvD5uBdRZ50gj4NFa59eLhVfoXyLQw89zvDBwAZOF0g3p22A=="],
+    "@waffle-os/python": ["@waffle-os/python@0.0.25", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-ldO6oHUO40HxciZe0iqpDt9dUNINT821EC9KxZihcBQ4S+UsmSlAa+u1ZqmYiIhNVutZDsis+RvdQUkSLg173Q=="],
 
-    "@waffle-os/ripgrep": ["@waffle-os/ripgrep@0.0.24", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-kp523wj9QWeW9Nmz36HLYMTkhPWj9uVMIxi+cwikHdfcc8xsZNvSrffsVeyLnmvQHeRfwOWH18jw9Yv/weG/YA=="],
+    "@waffle-os/ripgrep": ["@waffle-os/ripgrep@0.0.25", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-5tdWKrMM+YKf6BRuYJLwduCRodT5G1TYXwfEBGucHQUvwavXUzgffbaVBxU0T/jrskCt0kkUxgDy9RG+S39buA=="],
 
-    "@waffle-os/runtime": ["@waffle-os/runtime@0.0.160", "", {}, "sha512-HEKU4HCmvzXvUtL/mczCqb0TFET4dUEzY8hjuHzcN73npc8b0gWDpYwwUMoegn0e54Hnjb9l5gpgDjkIaburJg=="],
+    "@waffle-os/runtime": ["@waffle-os/runtime@0.0.163", "", {}, "sha512-pDVlEIHIixuRiJgfSVGGbML/uGLFJUZv0MPryJzJwxjlIXrBlBUTRZGUYl7K0cEQ0V13hU1zfRp93a1BS4nFIQ=="],
 
-    "@waffle-os/sed": ["@waffle-os/sed@0.0.24", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-LmVGEOezuVRdGOYGWU0lUHlqTQzv80AHZ9h6TPWBjlGoB7D5OpbNWRi/N0MjqvLEP81pX6FAv6QOJhzWZJXA/A=="],
+    "@waffle-os/sed": ["@waffle-os/sed@0.0.25", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-i6Hyu0KC1/mHR50RN947yTsMoA3KftucXPT804GklrmSjzsxhNycdgi9KDU5dF9c0Q1KDhgINflOP4H3wINHsg=="],
 
     "@webgpu/types": ["@webgpu/types@0.1.74", "", {}, "sha512-lgiI4hbuLcI9unnm2cL/tvCaQU45dp0xcLWJh5uB/9MBGvIA4F8XIk7nSiBeg+K4xWGYwgZKn80LmERI5CxoTA=="],
 

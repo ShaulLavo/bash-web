@@ -1,5 +1,5 @@
 import { hex } from "./git-bytes";
-import type { PromptEntry } from "../fs";
+import { isFileSizeLimitError, type PromptEntry } from "../fs";
 import { parseIndex } from "./index-file";
 import type { IndexEntry, ParsedIndex } from "./index-types";
 import { ignored, parseIgnore, type IgnoreRule } from "./ignore";
@@ -142,6 +142,17 @@ function add(run: Run, kind: keyof StatusCounts): void {
   if (run.request.config.counts || !run.counts[kind]) run.counts[kind]++;
 }
 
+const MAX_INDEX_BYTES = 16 * 1024 * 1024;
+const MAX_IGNORE_BYTES = 64 * 1024;
+const HASH_LIMIT = 8 * 1024 * 1024;
+const MAX_HASH_BATCH = 8;
+
+interface HashCandidate {
+  readonly path: string;
+  readonly entry: IndexEntry;
+  readonly metadata: Metadata;
+}
+
 async function readIndex(request: StatusRequest, cache: Cache): Promise<ParsedIndex> {
   const directory = await request.filesystem.lookup(request.repository.gitDir);
   request.budget.check();
@@ -150,7 +161,9 @@ async function readIndex(request: StatusRequest, cache: Cache): Promise<ParsedIn
   const key = entry ? stamp(entry) : "absent";
   if (key === cache.stamp && cache.index) return cache.index;
   const bytes = entry
-    ? await request.filesystem.readFile(`${request.repository.gitDir}/index`)
+    ? await request.filesystem.readFile(`${request.repository.gitDir}/index`, {
+        maxBytes: MAX_INDEX_BYTES,
+      })
     : undefined;
   request.budget.check();
   if (entry && !bytes) throw new Error("unreadable index");
@@ -200,10 +213,10 @@ async function baseRules(run: Run): Promise<IgnoreRule[]> {
 }
 async function readRules(run: Run, path: string, base: string): Promise<IgnoreRule[]> {
   run.request.budget.check();
-  const bytes = await run.request.filesystem.readFile(path);
+  const bytes = await run.request.filesystem.readFile(path, { maxBytes: MAX_IGNORE_BYTES });
   run.request.budget.check();
   if (!bytes) return [];
-  if (bytes.length > 64 * 1024) throw new Error("ignore limit");
+  if (bytes.length > MAX_IGNORE_BYTES) throw new Error("ignore limit");
   const rules = await parseIgnore(decoder.decode(bytes), base, run.request.budget);
   await run.request.budget.checkpoint();
   return rules;
@@ -259,60 +272,102 @@ async function trackedFiles(
   tree: Tree,
   directory: Directory | undefined,
 ): Promise<void> {
-  const pending: Promise<{ error: unknown } | undefined>[] = [];
-  try {
-    for (const [name, entry] of tree.files) {
-      await run.request.budget.checkpoint();
-      pending.push(
-        checkTracked(
-          run,
-          path ? `${path}/${name}` : name,
-          entry,
-          directory?.children.get(name),
-        ).then(
-          () => undefined,
-          (error: unknown) => ({ error }),
-        ),
-      );
-      if (pending.length < 8) continue;
-      await finishHashes(pending);
-      pending.length = 0;
-    }
-  } finally {
-    await finishHashes(pending);
+  const batch: HashCandidate[] = [];
+  for (const [name, entry] of tree.files) {
+    await run.request.budget.checkpoint();
+    const candidate = classifyTracked(
+      run,
+      path ? `${path}/${name}` : name,
+      entry,
+      directory?.children.get(name),
+    );
+    if (!candidate) continue;
+    batch.push(candidate);
+    if (batch.length < MAX_HASH_BATCH) continue;
+    await hashBatch(run, batch);
+    batch.length = 0;
   }
-}
-async function finishHashes(
-  pending: readonly Promise<{ error: unknown } | undefined>[],
-): Promise<void> {
-  const results = await Promise.all(pending);
-  for (const result of results) if (result) throw result.error;
+  if (batch.length > 0) await hashBatch(run, batch);
 }
 
-async function checkTracked(
+function classifyTracked(
   run: Run,
   path: string,
   entry: IndexEntry,
   metadata: Metadata | undefined,
-): Promise<void> {
+): HashCandidate | undefined {
   if (
     entry.stage ||
     entry.assumeValid ||
     entry.skipWorktree ||
     (entry.mode & 0o170000) === 0o160000
   )
-    return;
+    return undefined;
   if (!metadata || metadata.kind === "dir" || metadata.kind === "socket") {
     add(run, "deleted");
-    return;
+    return undefined;
   }
   const expected = (entry.mode & 0o170000) === 0o120000 ? "symlink" : "file";
   if (metadata.kind !== expected) {
     add(run, "typeChanged");
+    return undefined;
+  }
+  if (!run.request.config.counts && run.counts.modified) return undefined;
+  if (run.cache.clean.get(path) === stamp(metadata)) return undefined;
+  return { path, entry, metadata };
+}
+
+async function hashBatch(run: Run, batch: readonly HashCandidate[]): Promise<void> {
+  if (!run.request.config.counts && run.counts.modified) return;
+  const remaining = HASH_LIMIT - run.hashed;
+  if (remaining < 0) throw new Error("hash limit");
+  if (batch.length === 1 || remaining < batch.length) {
+    await hashSerially(run, batch);
     return;
   }
-  if (!run.request.config.counts && run.counts.modified) return;
-  if (!(await cleanFile(run, path, entry, metadata))) add(run, "modified");
+  // Divide the remaining hash budget across the batch so acceptedBytes + inFlightCaps <= HASH_LIMIT.
+  const perFileCap = Math.floor(remaining / batch.length);
+  const settled = await Promise.all(
+    batch.map((candidate) => hashCandidateSafe(run, candidate, perFileCap)),
+  );
+  const retries: Array<{ readonly candidate: HashCandidate; readonly error: unknown }> = [];
+  for (const failure of settled) {
+    if (!failure) continue;
+    if (!isFileSizeLimitError(failure.error)) throw failure.error;
+    retries.push(failure);
+  }
+  for (const { candidate, error } of retries) {
+    if (!run.request.config.counts && run.counts.modified) return;
+    const fullRemaining = HASH_LIMIT - run.hashed;
+    if (fullRemaining <= perFileCap) throw error;
+    await hashCandidate(run, candidate, fullRemaining);
+  }
+}
+
+async function hashSerially(run: Run, batch: readonly HashCandidate[]): Promise<void> {
+  for (const candidate of batch) {
+    if (!run.request.config.counts && run.counts.modified) return;
+    await hashCandidate(run, candidate, HASH_LIMIT - run.hashed);
+  }
+}
+
+async function hashCandidateSafe(
+  run: Run,
+  candidate: HashCandidate,
+  cap: number,
+): Promise<{ readonly candidate: HashCandidate; readonly error: unknown } | undefined> {
+  try {
+    await hashCandidate(run, candidate, cap);
+    return undefined;
+  } catch (error) {
+    return { candidate, error };
+  }
+}
+
+async function hashCandidate(run: Run, candidate: HashCandidate, cap: number): Promise<void> {
+  if (!(await cleanFile(run, candidate.path, candidate.entry, candidate.metadata, cap))) {
+    add(run, "modified");
+  }
 }
 
 async function cleanFile(
@@ -320,18 +375,27 @@ async function cleanFile(
   path: string,
   indexed: IndexEntry,
   entry: Metadata,
+  cap: number,
 ): Promise<boolean> {
   const version = stamp(entry);
   if (run.cache.clean.get(path) === version) return true;
   run.request.budget.check();
-  const bytes =
-    entry.kind === "symlink"
-      ? encoder.encode(entry.target)
-      : await run.request.filesystem.readFile(pathAt(run, path));
+  if (cap < 0) throw new Error("hash limit");
+  let bytes: Uint8Array | undefined;
+  if (entry.kind === "symlink") {
+    bytes = encoder.encode(entry.target);
+    if (bytes.length > cap) {
+      // Allow hashBatch to retry a symlink serially with the full remaining hash budget.
+      throw Object.assign(new Error("hash limit"), { name: "FileSizeLimitError" });
+    }
+  } else {
+    bytes = await run.request.filesystem.readFile(pathAt(run, path), { maxBytes: cap });
+  }
   run.request.budget.check();
   if (!bytes) throw new Error("unreadable tracked file");
+  if (bytes.length > cap) throw new Error("hash limit");
   run.hashed += bytes.length;
-  if (run.hashed > 8 * 1024 * 1024) throw new Error("hash limit");
+  if (run.hashed > HASH_LIMIT) throw new Error("hash limit");
   const header = encoder.encode(`blob ${bytes.length}\0`);
   const blob = new Uint8Array(header.length + bytes.length);
   blob.set(header);

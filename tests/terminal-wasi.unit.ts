@@ -7,10 +7,10 @@ import { resolve } from "node:path";
 const { build } = createRequire(resolve(process.cwd(), "package.json"))(
   "esbuild",
 ) as typeof import("esbuild");
-import type { Wasi, Descriptor } from "@waffle-os/runtime/core";
+import type { Wasi, Descriptor } from "@waffle-os/runtime/adapter/worker";
 import { terminalGuest } from "./helpers/terminal-wasi-guest";
-import { PipeController } from "@waffle-os/runtime/proc/pipes";
-import { createRuntimeTerminalCodec } from "@waffle-os/runtime/browser/runtime-terminals";
+import { PipeController } from "@waffle-os/runtime/adapter/host";
+import { createRuntimeTerminalCodec } from "@waffle-os/runtime/adapter/worker";
 import { SharedBridge, control, OUTPUT_CAPACITY } from "../src/bridge";
 import { createBridgeTerminal } from "../src/runtime/runtime-terminals";
 import {

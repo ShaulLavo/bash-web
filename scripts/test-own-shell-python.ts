@@ -43,7 +43,7 @@ async function prepareBrowser() {
   await build({
     entryPoints: {
       "python-tests": "scripts/measure-python.ts",
-      "program-worker": "@waffle-os/runtime/browser/preview1-worker",
+      "program-worker": "@waffle-os/runtime/workers/preview1",
     },
     outdir: "dist",
     bundle: true,

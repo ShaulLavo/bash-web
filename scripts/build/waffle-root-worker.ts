@@ -2,7 +2,7 @@ import {
   bootstrap,
   preview1Executor,
   type RuntimeWorkerRequest,
-} from "@waffle-os/runtime/browser/worker";
+} from "@waffle-os/runtime/adapter/worker";
 import { shellTerminalImports } from "../../src/runtime/guest-imports";
 
 const PIPE = 1;

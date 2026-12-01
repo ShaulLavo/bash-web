@@ -1,14 +1,15 @@
 // Acceptance/demo composition. Everyday programs come from Waffle's base package.
 import { installBase } from "@waffle-os/base";
-import { createRuntime, type Runtime, type SharedFilesystemOptions } from "@waffle-os/runtime";
-import { withVfsImplementation } from "../node_modules/@waffle-os/runtime/fs/vfs-internal.ts";
+import { createRuntime, type Runtime } from "@waffle-os/runtime";
+import { type SharedFilesystemOptions } from "@waffle-os/runtime/adapter/host";
+import { withVfsImplementation } from "@waffle-os/runtime/testing/vfs-selector";
 import { mountBrowser, type BrowserRuntimeLease } from "../src/browser/main";
 import { DEFAULT_WORKSPACE } from "../src/browser/start-fresh";
 import { genericProgramLauncher } from "../src/runtime/program-launcher";
 import { installShellCommands } from "../src/shell-commands";
 import { registerTestPrograms } from "./helpers/test-programs";
 import filesystemWorkerUrl from "../.build/browser/fs-worker.js?url";
-import programWorkerUrl from "../node_modules/@waffle-os/runtime/browser/preview1-worker.ts?worker&url";
+import programWorkerUrl from "@waffle-os/runtime/workers/preview1?worker&url";
 
 declare global {
   interface Window {
@@ -50,15 +51,16 @@ async function prepareRg(runtime: ReturnType<typeof createRuntime>): Promise<voi
   };
 }
 
-function filesystemOptions(): SharedFilesystemOptions {
+function filesystemOptions(): Omit<SharedFilesystemOptions, "worker" | "mode"> & {
+  readonly mode?: "fast" | "memory";
+} {
   const query = new URLSearchParams(location.search);
   const defaults = {
     mode: "fast",
-    workerURL: filesystemWorkerUrl,
-  } satisfies SharedFilesystemOptions;
+  } as const;
   if (query.get("test") !== "1") return defaults;
   const name = query.get("workspace") ?? undefined;
-  if (query.get("storage") === "safe") return { ...defaults, name, mode: "safe" };
+  if (query.get("storage") === "safe") return { ...defaults, name, mode: "safe" as never };
   const whenBusy = query.get("whenBusy");
   if (query.get("storage") === "opfs") {
     if (whenBusy === "takeover") throw new TypeError('OPFS storage only supports whenBusy: "wait"');
@@ -74,7 +76,11 @@ function filesystemOptions(): SharedFilesystemOptions {
 mountBrowser({
   acquireRuntime(onStartupStage): BrowserRuntimeLease {
     const filesystem = filesystemOptions();
-    const runtime = createRuntime({ filesystem, onStartupStage });
+    const runtime = createRuntime({
+      filesystem,
+      workers: { fs: filesystemWorkerUrl },
+      onStartupStage,
+    });
     const query = new URLSearchParams(location.search);
     if (query.get("test") === "1") window.readSortUniqOutput = () => readSortUniqOutput(runtime);
     if (

@@ -2,16 +2,17 @@
 // only browser workers and the page's already-owned service capabilities are stubbed.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import type { ProcessService, Runtime, RuntimeConsumer } from "@waffle-os/runtime";
+import type { ProcessService, Runtime } from "@waffle-os/runtime";
+import type { RuntimeConsumer } from "@waffle-os/runtime/adapter/host";
 import {
   type ProcessController,
   type RuntimeRootOptions,
   type WorkerLaunchOptions,
-} from "@waffle-os/runtime/browser/process-broker";
-import { createProcessIdentity } from "@waffle-os/runtime/browser/process-context";
-import { ExecutableRegistry } from "@waffle-os/runtime/proc/registry";
-import { ProcessTable } from "@waffle-os/runtime/proc/table";
-import type { ChildExitEvent, ProcessContext } from "@waffle-os/runtime/proc/types";
+} from "@waffle-os/runtime/adapter/host";
+import { createProcessIdentity } from "@waffle-os/runtime/adapter/host";
+import { ExecutableRegistry } from "@waffle-os/runtime/adapter/host";
+import { ProcessTable } from "@waffle-os/runtime/adapter/host";
+import type { ChildExitEvent, ProcessContext } from "@waffle-os/runtime/adapter/host";
 import type { ShellWorkerRequest } from "./worker";
 import {
   connectFilesystemIdentity,
@@ -20,17 +21,17 @@ import {
   revokeFilesystem,
   reapFilesystem,
   type FilesystemIdentity,
-} from "@waffle-os/runtime/fs/protocol";
-import { ProcessIdentityAllocator } from "@waffle-os/runtime/proc/identity";
-import { DescriptorTable } from "@waffle-os/runtime/core/descriptors";
-import { claimOutcome } from "@waffle-os/runtime/proc/outcome";
+} from "@waffle-os/runtime/adapter/host";
+import { ProcessIdentityAllocator } from "@waffle-os/runtime/adapter/host";
+import { DescriptorTable } from "@waffle-os/runtime/adapter/worker";
+import { claimOutcome } from "@waffle-os/runtime/adapter/host";
 import { SharedBridge, control, OUTPUT_CAPACITY } from "../bridge";
 import {
   createWorkerProcessTransport,
-  WorkerProcessClient,
   workerProcessState,
   type WorkerProcessTransport,
-} from "@waffle-os/runtime/proc/worker-client";
+} from "@waffle-os/runtime/adapter/host";
+import { WorkerProcessClient } from "@waffle-os/runtime/adapter/worker";
 import { createFixtureBroker } from "../../tests/helpers/runtime-owner";
 import { createShell } from "../shell";
 import { runtimeSnapshot } from "./diagnostics";
@@ -916,7 +917,7 @@ test("direct terminal child gets owned output and cleanup stays behind its fence
         request,
       } as unknown as ProcessContext,
       {
-        workerUrl: host.options.workerUrl,
+        worker: host.options.workerUrl,
         request: { module: rootRequest.module, args: request.argv, env: request.env },
       },
     );

@@ -6,6 +6,7 @@ import { resolveRef, validRef } from "./repo-refs";
 export { readRef } from "./repo-refs";
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const maxStashLogBytes = 64 * 1024;
+const maxMetadataBytes = 1024 * 1024;
 type Candidate = { readonly root: string; readonly gitDir: string };
 type Directory = Extract<PromptEntry, { kind: "dir" }>;
 
@@ -174,7 +175,7 @@ async function readStashCount(
   try {
     const entry = await filesystem.lookup(path);
     if (entry?.kind !== "file") return undefined;
-    const bytes = await filesystem.readFile(path);
+    const bytes = await filesystem.readFile(path, { maxBytes: maxStashLogBytes });
     if (!bytes?.length || bytes.length > maxStashLogBytes || bytes[bytes.length - 1] !== 10)
       return undefined;
     const lines = decoder.decode(bytes).slice(0, -1).split("\n");
@@ -205,8 +206,8 @@ function unsupportedFormat(config: string): boolean {
 }
 
 async function requiredText(filesystem: TurnFilesystem, path: string): Promise<string> {
-  const bytes = await filesystem.readFile(path);
-  if (!bytes) throw new Error("Missing git metadata");
+  const bytes = await filesystem.readFile(path, { maxBytes: maxMetadataBytes });
+  if (!bytes || bytes.length > maxMetadataBytes) throw new Error("Missing git metadata");
   const text = decoder.decode(bytes).trim();
   if (!text || text.includes("\0")) throw new Error("Invalid git metadata");
   return text;
