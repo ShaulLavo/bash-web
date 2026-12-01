@@ -65,7 +65,7 @@ test("loads all eight actual prepared roots and all 2,650 released payload rows 
     prepared.inventory.map((row) => row.url),
     urls,
   );
-  assert.equal(prepared.payloadBytes, 52_635_638);
+  assert.equal(prepared.payloadBytes, 52_639_608);
   let payloadBytes = 0;
   for (const row of prepared.inventory) {
     const asset = assets[row.url];
@@ -78,7 +78,7 @@ test("loads all eight actual prepared roots and all 2,650 released payload rows 
     assert.equal(sha256(bytes), row.sha256, row.url);
     if (row.path !== null) payloadBytes += row.bytes;
   }
-  assert.equal(payloadBytes, 52_635_638);
+  assert.equal(payloadBytes, 52_639_608);
   assert.deepEqual(
     prepared.inventory
       .filter((row) => row.path !== null)
@@ -92,18 +92,18 @@ test("loads all eight actual prepared roots and all 2,650 released payload rows 
   );
 }, 30_000);
 
-test("records the selected installed .23 interpreter and manifest raw identities", async () => {
+test("records the selected installed .25 interpreter and manifest raw identities", async () => {
   assert.equal(prepared.source.package, "@waffle-os/python");
-  assert.equal(prepared.source.version, "0.0.24");
-  assert.equal(prepared.source.interpreter.bytes, 5_765_839);
+  assert.equal(prepared.source.version, "0.0.25");
+  assert.equal(prepared.source.interpreter.bytes, 5_765_951);
   assert.equal(
     prepared.source.interpreter.sha256,
-    "8850079e84b85771518e699dfb818c18590deb645a1a3a79cfa749d56122194f",
+    "9141e3245eca5f9b6b789674cca4a1d0fc9928999c50fca112c0682cb1e404b4",
   );
   assert.equal(prepared.source.manifest.bytes, 623_352);
   assert.equal(
     prepared.source.manifest.sha256,
-    "ef787bea5d15b89e64efc901923ecd054ec449ea44728311f7494bd4e86af8a0",
+    "bef9b9b73a264943dc9b99507bd1fe4db68e25e63f1b2ca0f2850a8618dae2b7",
   );
   const installedRoot = await realpath(
     resolve(dirname(fileURLToPath(import.meta.resolve("@waffle-os/python/payload"))), "../assets"),

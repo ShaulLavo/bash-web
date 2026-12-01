@@ -17,16 +17,16 @@ const runtimeRoots = [
 ];
 const releasedPython = {
   interpreter: {
-    bytes: 5_765_839,
-    sha256: "8850079e84b85771518e699dfb818c18590deb645a1a3a79cfa749d56122194f",
+    bytes: 5_765_951,
+    sha256: "9141e3245eca5f9b6b789674cca4a1d0fc9928999c50fca112c0682cb1e404b4",
   },
   manifest: {
     bytes: 623_352,
-    sha256: "ef787bea5d15b89e64efc901923ecd054ec449ea44728311f7494bd4e86af8a0",
+    sha256: "bef9b9b73a264943dc9b99507bd1fe4db68e25e63f1b2ca0f2850a8618dae2b7",
   },
 };
 const payloadCount = 2_650;
-const payloadBytes = 52_635_638;
+const payloadBytes = 52_639_608;
 
 type Digest = { bytes: number; sha256: string };
 type InventoryRow = Digest & { url: string; contentType: string; path: string | null };
@@ -102,10 +102,10 @@ async function selectedPython(signal: AbortSignal) {
   );
   if (!value || typeof value !== "object" || !("name" in value) || !("version" in value))
     throw new Error("Missing selected Python package identity");
-  if (value.name !== "@waffle-os/python" || value.version !== "0.0.24")
-    throw new Error("Expected selected installed @waffle-os/python 0.0.24");
-  if (!("waffleHostInterface" in value) || value.waffleHostInterface !== 3)
-    throw new Error("Expected Python host interface 3");
+  if (value.name !== "@waffle-os/python" || value.version !== "0.0.25")
+    throw new Error("Expected selected installed @waffle-os/python 0.0.25");
+  if (!("waffleHostInterface" in value) || value.waffleHostInterface !== 4)
+    throw new Error("Expected Python host interface 4");
   return { root: await realpath(resolve(root, "assets")), version: value.version };
 }
 

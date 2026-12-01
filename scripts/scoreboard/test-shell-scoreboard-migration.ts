@@ -318,6 +318,7 @@ async function fixture(
 set -eu
 mkdir -p "$1/lib/wasm32-wasip1"
 printf fixture > "$1/lib/wasm32-wasip1/libc.a"
+printf fixture > "$1/lib/wasm32-wasip1/waffle-command-cwd.o"
 `,
         "fixture patch",
       ),
