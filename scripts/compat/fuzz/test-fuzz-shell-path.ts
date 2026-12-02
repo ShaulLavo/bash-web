@@ -1,6 +1,10 @@
 import * as fuzzer from "../../fuzz-shell-path.ts";
 import {
   assertFuzzSourceIdentity,
+  assertFixtureRejections,
+  assertSeededGrammar,
+  assertStrictMatches,
+  grammarSeeds,
   observation,
   syntheticFixture,
 } from "./fuzz-test-observation.ts";
@@ -97,23 +101,15 @@ test("scratch roots use explicit job storage, runner storage or the platform tem
 test("finite PATH grammar is deterministic, unique and bounded for every seed", () => {
   const matrix = matrixCases();
   assert.equal(matrix.length, 156);
-  for (const seed of [0, 1, 42, 0xffffffff]) {
-    const cases = generateCases(seed);
-    assert.deepEqual(cases, generateCases(seed));
-    assert.deepEqual(cases.slice(0, matrix.length), matrix);
-    assert.equal(cases.length, matrix.length + defaultCount);
-    assert.equal(new Set(cases.map((item) => item.id)).size, cases.length);
-    assert.equal(new Set(cases.map((item) => item.script)).size, cases.length);
+  for (const seed of grammarSeeds) {
+    const cases = assertSeededGrammar(fuzzer, seed);
     for (const item of cases) {
-      assert.equal(item.script, render(item));
       assert.ok(item.script.length < 1100);
       assert.ok(
         item.script.endsWith(
           'path_status=$?; command printf "status=%s\\n" "$path_status"; exit "$path_status"\n',
         ),
       );
-      assert.ok(!Object.hasOwn(item, "skip"));
-      assert.ok(!Object.hasOwn(item, "unsupported"));
       assert.ok(!/\b(?:sleep|timeout|trap|bash|chmod|mkdir|rm)\b|`|\$\$/.test(item.script));
     }
     for (const item of cases.slice(matrix.length)) {
@@ -385,29 +381,14 @@ test("manifest schema and limits reject the whole input before filesystem mutati
 
 test("all transitive harness sources are pinned and raw bytes/status stay strict", () => {
   assertFuzzSourceIdentity(fuzzer, "fuzz-shell-path.ts");
-  assert.ok(matches(observation(), observation()));
+  assertStrictMatches(matches);
   assert.ok(matches(observation({ status: 127 }), observation({ status: 127 })));
-  assert.ok(
-    matches(
-      observation({ stdout: Buffer.from([0, 255]) }),
-      observation({ stdout: Buffer.from([0, 255]) }),
-    ),
-  );
   assert.ok(
     matches(
       observation(),
       observation({ stderr: Buffer.from("diagnostics differ, retained only\n") }),
     ),
   );
-  for (const patch of [
-    { status: 1 },
-    { stdout: Buffer.from("ok") },
-    { signal: "SIGKILL" },
-    { timedOut: true },
-    { error: "ETIMEDOUT" },
-    { status: 2, stdout: Buffer.alloc(0), stderr: Buffer.from("unsupported syntax\n") },
-  ])
-    assert.equal(matches(observation(), observation(patch)), false);
   for (const status of [-1, 256, null, 1.5]) assert.equal(healthy(observation({ status })), false);
 });
 
@@ -438,18 +419,10 @@ test("fixture identity rejects schema, grammar, oracle, environment, subset and 
     (f) => (f.cases[0].bash.stderrBase64 = "YQ"),
     (f) => (f.cases[0].bash.stdoutBase64 = Buffer.alloc(outputLimit + 1).toString("base64")),
   ];
-  for (const mutate of mutations) {
-    const fixture = structuredClone(fixtureFor());
-    mutate(fixture);
-    assert.throws(() => validateFixture(fixturePath, fixture, options));
-  }
+  assertFixtureRejections(validateFixture, { path: fixturePath, options, fixtureFor, mutations });
   assert.throws(
     () => validateFixture("shell-path-seed-42.json", fixtureFor(), options),
     /filename/,
-  );
-  assert.throws(
-    () => validateFixture(fixturePath, fixtureFor(), { ...options, explicitSeed: true, seed: 42 }),
-    /seed/,
   );
 });
 

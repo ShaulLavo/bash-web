@@ -26,6 +26,17 @@ Share synthetic process observations and encoded empty case records in `scripts/
 Use one typed synthetic fixture builder in the functions, path, job-lifetime, and printf tests.
 No fuzzer source, frozen fixture, Bash observation, or protected pin changes.
 
+The functions, job-lifetime, path and printf fuzz tests share the seeded-grammar invariants, strict comparator probes, fixture mutation rejection and CLI bounds in `scripts/compat/fuzz/fuzz-test-observation.ts`. Each test still lists its own mutations and grammar-specific checks. Test files are not part of any fixture fingerprint.
+
+<a id="frozen-fuzzer-sources"></a>
+## Blocked: frozen fuzzer sources
+
+The four fuzzer groups below are blocked, not deferred.
+Every listed generator hashes its own source, `fuzz-shell-control-flow.ts`, `fuzz-shell-results.ts` and `shell-process-group.ts` into the `sourceHash` and `sourceHashes` of its committed `scripts/fixtures/*-seed-*.json` record (see each generator's `fingerprint()`; `fuzz-shell-process.ts` hashes the entry script).
+Any edit to these files therefore requires rewriting those records, even when case and oracle bytes stay identical.
+AGENTS.md "Do not touch" forbids touching `scripts/fixtures/` without exception.
+Unblocking needs the owner to allow a `sourceHash`-only fixture update, as #185 did when it migrated these scripts to TypeScript.
+
 <a id="stale-fingerprints"></a>
 ## Remove stale fingerprints
 
@@ -46,7 +57,7 @@ Starting evidence contains 5 exact and 0 structural occurrences.
 
 Move the repeated Options, Case, RecordedCase, Execution, and Report shapes into fuzz-shell-results.ts without broadening scenario-specific case unions.
 
-These source modules participate in frozen fixture source hashes. Their migration cannot safely land here without the prohibited fixture metadata changes.
+Blocked by [frozen fuzzer sources](#frozen-fuzzer-sources).
 
 Affected paths:
 
@@ -66,7 +77,7 @@ Starting evidence contains 27 exact and 0 structural occurrences.
 
 Extract shared process result codecs, child drain handling, mismatch accounting, replay execution, recording, and report output. Keep each grammar and reduction policy local.
 
-The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.
+Blocked by [frozen fuzzer sources](#frozen-fuzzer-sources). Process teardown and recording changes must also keep the existing failure probes.
 
 Affected paths:
 
@@ -89,7 +100,7 @@ Starting evidence contains 16 exact and 0 structural occurrences.
 
 Extract the common option fields, numeric validation, queue flag, and xorshift generator into one typed helper. Preserve each grammar's defaults and zero-seed convention.
 
-Fuzzer source files and shared helpers are hashed into frozen scripts/fixtures records. This lane may not change those records. Extraction needs a separate provenance-reviewed change that proves frozen case and oracle bytes stay identical.
+Blocked by [frozen fuzzer sources](#frozen-fuzzer-sources). Extraction must prove frozen case and oracle bytes stay identical.
 
 Affected paths:
 
@@ -112,7 +123,7 @@ Starting evidence contains 49 exact and 0 structural occurrences.
 
 Consolidate the scalar header checks, oracle identity checks, case byte comparison, and output validation in fuzz-shell-results.ts. Keep schema-specific coverage and filename rules as explicit inputs.
 
-The clone includes release evidence validation. A mistake could admit a changed Bash observation. The protected fixture hashes and all existing negative probes must be reviewed together outside this lane.
+Blocked by [frozen fuzzer sources](#frozen-fuzzer-sources). The clone includes release evidence validation, so a mistake could admit a changed Bash observation; one shared validator must take schema-specific inputs and keep every existing negative probe failing.
 
 Affected paths:
 
