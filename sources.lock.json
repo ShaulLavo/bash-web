@@ -1514,6 +1514,14 @@
         ],
         "change": "Enumerate malformed-substitution header characters instead of maintaining a loop counter.",
         "reason": "Pass the blocking explicit_counter_loop lint while preserving Unicode character offsets and existing recovery decisions."
+      },
+      {
+        "paths": [
+          "shell/parser/src/parser/mod.rs",
+          "shell/parser/src/parser/tokens.rs"
+        ],
+        "change": "Add Token::word_text for word tokens of any quoting and use it in the arithmetic for header, [[ ]], regex-pattern, (( )) and case-pattern readers; delete the unused current-word helpers. Read ${...} test operators with their operands, plain ${#a[...]}/${!a[...]} subscripts and $name/${name} names through one helper each, call read_parameter_operand directly for ${x/pattern/replacement}, share the [[ ]] || and && list parser, build prompt bodies from the here-document piece scanner, and share the lazy substitution work budget and parser setup. tick delegates to tick_units(1).",
+        "reason": "Remove duplicated parameter and word-operand code reported by the duplicate-code gate. Token, AST, diagnostic and fuel/work behavior is unchanged: parse, lexer, lazy-token, prompt-body and printer output match the previous parser byte for byte across the compatibility and fuzz-fixture corpus. No upstream test removed."
       }
     ],
     "removedUpstreamTests": [
