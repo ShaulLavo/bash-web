@@ -811,6 +811,15 @@ mod tests {
             parent: None,
         }
     }
+    /// A host whose `/home/guest/wait` child never exits on its own.
+    fn host_with_pending_wait() -> (Executor, InProcessHost) {
+        let ex = Executor::new();
+        let host = InProcessHost::new(ex.clone());
+        host.register("/home/guest/wait", |_, _| {
+            Box::pin(futures::future::pending())
+        });
+        (ex, host)
+    }
     #[test]
     fn executable_registration_admits_only_the_exact_canonical_path_and_never_runs_queries() {
         let ex = Executor::new();
@@ -959,11 +968,7 @@ mod tests {
     #[test]
     fn dropping_wait_observers_does_not_retain_inprocess_host() {
         for polled in [false, true] {
-            let ex = Executor::new();
-            let host = InProcessHost::new(ex.clone());
-            host.register("/home/guest/wait", |_, _| {
-                Box::pin(futures::future::pending())
-            });
+            let (ex, host) = host_with_pending_wait();
             let group = host.allocate_group();
             host.spawn(request("wait", group)).unwrap();
             ex.drive(64);
@@ -1021,11 +1026,7 @@ mod tests {
     }
     #[test]
     fn dropped_pending_finish_preserves_abandon_cleanup() {
-        let ex = Executor::new();
-        let host = InProcessHost::new(ex.clone());
-        host.register("/home/guest/wait", |_, _| {
-            Box::pin(futures::future::pending())
-        });
+        let (ex, host) = host_with_pending_wait();
         let group = host.allocate_group();
         let pid = host.spawn(request("wait", group)).unwrap();
         let wait = host.wait(pid);
@@ -1123,11 +1124,7 @@ mod tests {
     }
     #[test]
     fn pid_kill_leaves_descendants_for_group_cleanup_without_background() {
-        let ex = Executor::new();
-        let host = InProcessHost::new(ex.clone());
-        host.register("/home/guest/wait", |_, _| {
-            Box::pin(futures::future::pending())
-        });
+        let (ex, host) = host_with_pending_wait();
         let root = host.spawn(request("wait", 1)).unwrap();
         let mut req = request("wait", 1);
         req.parent = Some(root);
@@ -1188,11 +1185,7 @@ mod tests {
     }
     #[test]
     fn pid_kill_leaves_orphan_after_intermediate_reaping_until_group_cleanup() {
-        let ex = Executor::new();
-        let host = InProcessHost::new(ex.clone());
-        host.register("/home/guest/wait", |_, _| {
-            Box::pin(futures::future::pending())
-        });
+        let (ex, host) = host_with_pending_wait();
         let gate = crate::executor::Event::default();
         let event = gate.clone();
         host.register("/home/guest/exit", move |_, _| {
@@ -1231,11 +1224,7 @@ mod tests {
     }
     #[test]
     fn dropped_group_transfers_confirmed_cleanup_to_executor() {
-        let ex = Executor::new();
-        let host = InProcessHost::new(ex.clone());
-        host.register("/home/guest/wait", |_, _| {
-            Box::pin(futures::future::pending())
-        });
+        let (ex, host) = host_with_pending_wait();
         host.spawn(request("wait", 1)).unwrap();
         ex.drive(10);
         {

@@ -3127,6 +3127,16 @@ fn indexed_name(name: &str) -> Option<(&str, &str)> {
     Some((name, index.strip_suffix(']')?))
 }
 
+/// Polls a test future with a no-op waker until it finishes, which bounded
+/// expansion work must do within `polls` polls.
+#[cfg(test)]
+pub(crate) fn finish_within<T>(polls: usize, future: impl std::future::Future<Output = T>) -> T {
+    futures::pin_mut!(future);
+    (0..polls)
+        .find_map(|_| future.as_mut().now_or_never())
+        .unwrap_or_else(|| panic!("bounded future did not finish within {polls} polls"))
+}
+
 #[cfg(test)]
 fn poll_argv(
     word: &Word,

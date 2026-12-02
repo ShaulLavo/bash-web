@@ -979,6 +979,18 @@ mod tests {
         panic!("arithmetic exceeded bounded executor turns");
     }
 
+    /// A shared state with these scalar variables assigned in order.
+    fn state_with<const N: usize>(variables: [(&str, String); N]) -> SharedState {
+        let state = State::default().shared();
+        for (name, value) in variables {
+            state
+                .borrow_mut()
+                .assign_parameter(name.into(), value)
+                .unwrap();
+        }
+        state
+    }
+
     #[test]
     fn completed_feature_futures_keep_their_exact_cumulative_storage_charge() {
         let bytes = std::mem::size_of::<futures::future::Ready<Result<usize, Error>>>();
@@ -999,11 +1011,7 @@ mod tests {
     fn future_frame_and_scalar_snapshot_storage_are_admitted_before_growth() {
         let ex = Executor::new();
         let job = ex.spawn(async {
-            let state = State::default().shared();
-            state
-                .borrow_mut()
-                .assign_parameter("x".into(), "7".repeat(1000))
-                .unwrap();
+            let state = state_with([("x", "7".repeat(1000))]);
             let cancel = Cancel::new();
             let mut empty = Work::new(100_000, 0, 1);
             assert!(matches!(
@@ -1067,15 +1075,7 @@ mod tests {
     fn recursive_cycles_are_domain_errors_but_parser_depth_is_resource_failure() {
         let ex = Executor::new();
         let job = ex.spawn(async {
-            let state = State::default().shared();
-            state
-                .borrow_mut()
-                .assign_parameter("x".into(), "y".into())
-                .unwrap();
-            state
-                .borrow_mut()
-                .assign_parameter("y".into(), "x".into())
-                .unwrap();
+            let state = state_with([("x", "y".to_owned()), ("y", "x".to_owned())]);
             let cancel = Cancel::new();
             let mut work = Work::new(1_000_000, 1_000_000, 1);
             assert!(matches!(
@@ -1096,19 +1096,11 @@ mod tests {
     fn rhs_leaf_inlining_preserves_postfix_precedence_and_scalar_bases() {
         let ex = Executor::new();
         let job = ex.spawn(async {
-            let state = State::default().shared();
-            state
-                .borrow_mut()
-                .assign_parameter("a".into(), "3".into())
-                .unwrap();
-            state
-                .borrow_mut()
-                .assign_parameter("oct".into(), "010".into())
-                .unwrap();
-            state
-                .borrow_mut()
-                .assign_parameter("min".into(), "-9223372036854775808".into())
-                .unwrap();
+            let state = state_with([
+                ("a", "3".to_owned()),
+                ("oct", "010".to_owned()),
+                ("min", "-9223372036854775808".to_owned()),
+            ]);
             let cancel = Cancel::new();
             let mut work = Work::new(1_000_000, 1_000_000, 1);
             assert_eq!(

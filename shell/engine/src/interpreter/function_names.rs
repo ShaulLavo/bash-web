@@ -238,10 +238,7 @@ mod tests {
     use futures::FutureExt;
 
     fn finish<T>(operation: impl std::future::Future<Output = T>) -> T {
-        futures::pin_mut!(operation);
-        (0..2048)
-            .find_map(|_| operation.as_mut().now_or_never())
-            .expect("function-name operation exceeded bounded polls")
+        crate::expand::finish_within(2048, operation)
     }
 
     #[test]

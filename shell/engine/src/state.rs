@@ -3104,6 +3104,47 @@ mod tests {
         panic!("bounded snapshot did not finish");
     }
 
+    fn assert_snapshot_exceeds_64_kib(state: &SharedState) {
+        let mut work = Work::new(1_000_000, 64 * 1024, 0);
+        assert!(matches!(
+            finish_snapshot(state, &Cancel::new(), &mut work),
+            Err(Error::Status(2))
+        ));
+    }
+
+    /// `ref` names a 100000-byte target that does not exist.
+    fn state_with_long_reference() -> SharedState {
+        let state = State::default().shared();
+        state
+            .borrow_mut()
+            .namerefs
+            .insert("ref".into(), "t".repeat(100_000));
+        state
+    }
+
+    /// `IFS` is a reference to `sep=:`.
+    fn state_with_ifs_reference() -> SharedState {
+        let state = State::default().shared();
+        state
+            .borrow_mut()
+            .variables
+            .insert("sep".into(), ":".into());
+        state
+            .borrow_mut()
+            .declare_nameref("IFS".into(), "sep".into(), false)
+            .unwrap();
+        state
+    }
+
+    /// A 16 KiB-budget state inside a function whose local `x` is `old`.
+    fn function_with_old_local_x() -> (crate::exec::StorageBudget, SharedState, FunctionFrame) {
+        let memory = crate::exec::StorageBudget::new(16_384);
+        let state = State::with_memory(memory.clone()).shared();
+        let outer = FunctionFrame::enter(state.clone(), Vec::new(), usize::MAX).unwrap();
+        state.borrow_mut().local("x".into(), "old".into()).unwrap();
+        (memory, state, outer)
+    }
+
     fn snapshot_at_exact_limit(state: &SharedState, bytes: usize) -> State {
         let mut small = Work::new(100_000, bytes - 1, 0);
         assert!(matches!(
@@ -3220,11 +3261,7 @@ mod tests {
             .borrow_mut()
             .local("ref".into(), "inner".into())
             .unwrap();
-        let mut work = Work::new(1_000_000, 64 * 1024, 0);
-        assert!(matches!(
-            finish_snapshot(&state, &Cancel::new(), &mut work),
-            Err(Error::Status(2))
-        ));
+        assert_snapshot_exceeds_64_kib(&state);
         assert_eq!(state.borrow().scalar_parameter("ref"), Some("inner"));
     }
 
@@ -3252,11 +3289,7 @@ mod tests {
         assert_eq!(state.resolve_scalar_target("r0"), ScalarResolution::Cycle);
         assert_eq!(state.scalar_parameter("r0"), None);
 
-        let state = State::default().shared();
-        state
-            .borrow_mut()
-            .namerefs
-            .insert("ref".into(), "t".repeat(100_000));
+        let state = state_with_long_reference();
         let cancel = Cancel::new();
         let mut work = Work::new(1_000_000, 0, 0);
         let mut access = Box::pin(State::admit_scalar_access(
@@ -3385,11 +3418,7 @@ mod tests {
 
     #[test]
     fn cancelled_or_cyclic_attribute_resolution_creates_no_attributes() {
-        let state = State::default().shared();
-        state
-            .borrow_mut()
-            .namerefs
-            .insert("ref".into(), "t".repeat(100_000));
+        let state = state_with_long_reference();
         let cancel = Cancel::new();
         let mut work = Work::new(1_000_000, 1_000_000, 0);
         let mut declaration = Box::pin(State::attribute_target(
@@ -3429,15 +3458,7 @@ mod tests {
 
     #[test]
     fn star_separator_is_fixed_size_snapshot_state_and_does_not_replace_live_ifs() {
-        let state = State::default().shared();
-        state
-            .borrow_mut()
-            .variables
-            .insert("sep".into(), ":".into());
-        state
-            .borrow_mut()
-            .declare_nameref("IFS".into(), "sep".into(), false)
-            .unwrap();
+        let state = state_with_ifs_reference();
         let members = short_ifs_members(&state);
         assert!(members.contains(':'));
         state
@@ -3493,15 +3514,7 @@ mod tests {
 
     #[test]
     fn ifs_field_binding_ignores_later_local_shadows_and_refreshes_on_return() {
-        let state = State::default().shared();
-        state
-            .borrow_mut()
-            .variables
-            .insert("sep".into(), ":".into());
-        state
-            .borrow_mut()
-            .declare_nameref("IFS".into(), "sep".into(), false)
-            .unwrap();
+        let state = state_with_ifs_reference();
         let members = short_ifs_members(&state);
         let frame = FunctionFrame::enter(state.clone(), Vec::new(), 8).unwrap();
         state.borrow_mut().local("sep".into(), " ".into()).unwrap();
@@ -3583,15 +3596,7 @@ mod tests {
 
     #[test]
     fn star_separator_restores_locals_and_refreshes_at_function_return() {
-        let state = State::default().shared();
-        state
-            .borrow_mut()
-            .variables
-            .insert("sep".into(), ":".into());
-        state
-            .borrow_mut()
-            .declare_nameref("IFS".into(), "sep".into(), false)
-            .unwrap();
+        let state = state_with_ifs_reference();
         let frame = FunctionFrame::enter(state.clone(), Vec::new(), 8).unwrap();
         state
             .borrow_mut()
@@ -3612,15 +3617,7 @@ mod tests {
 
     #[test]
     fn star_separator_access_still_admits_reference_work_and_cancellation() {
-        let state = State::default().shared();
-        state
-            .borrow_mut()
-            .variables
-            .insert("sep".into(), ":".into());
-        state
-            .borrow_mut()
-            .declare_nameref("IFS".into(), "sep".into(), false)
-            .unwrap();
+        let state = state_with_ifs_reference();
         let cancel = Cancel::new();
         let mut work = Work::new(0, 0, 0);
         assert!(matches!(
@@ -4174,11 +4171,7 @@ mod tests {
                     Some("x".repeat(128 * 1024).into()),
                 )]));
             }
-            let mut work = Work::new(1_000_000, 64 * 1024, 0);
-            assert!(matches!(
-                finish_snapshot(&state, &Cancel::new(), &mut work),
-                Err(Error::Status(2))
-            ));
+            assert_snapshot_exceeds_64_kib(&state);
         }
     }
 
@@ -4410,11 +4403,7 @@ mod tests {
 
     #[test]
     fn function_memory_assignment_only_prefix_commit_charges_owner_not_temporary_scope() {
-        use crate::exec::StorageBudget;
-        let memory = StorageBudget::new(16_384);
-        let state = State::with_memory(memory.clone()).shared();
-        let outer = FunctionFrame::enter(state.clone(), Vec::new(), usize::MAX).unwrap();
-        state.borrow_mut().local("x".into(), "old".into()).unwrap();
+        let (memory, state, outer) = function_with_old_local_x();
         let before = memory.observation().0;
         let prefix = PrefixFrame::test_enter(state.clone());
         prefix.reserve("x", 100).unwrap();
@@ -4431,11 +4420,8 @@ mod tests {
 
     #[test]
     fn function_memory_multi_assignment_commit_failure_restores_all_bindings_atomically() {
-        use crate::exec::{RESOURCE_STATUS, StorageBudget};
-        let memory = StorageBudget::new(16_384);
-        let state = State::with_memory(memory.clone()).shared();
-        let outer = FunctionFrame::enter(state.clone(), Vec::new(), usize::MAX).unwrap();
-        state.borrow_mut().local("x".into(), "old".into()).unwrap();
+        use crate::exec::RESOURCE_STATUS;
+        let (memory, state, outer) = function_with_old_local_x();
         state.borrow_mut().local("y".into(), "old".into()).unwrap();
         let before = memory.observation().0;
         let prefix = PrefixFrame::test_enter(state.clone());

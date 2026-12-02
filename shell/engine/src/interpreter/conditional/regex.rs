@@ -765,20 +765,10 @@ mod tests {
     use super::*;
     use crate::{executor::Executor, expand, state::State};
     use futures::FutureExt;
-    use std::{
-        future::Future,
-        task::{Context, Poll},
-    };
+    use std::future::Future;
 
     fn finish<T>(future: impl Future<Output = T>) -> T {
-        let mut future = Box::pin(future);
-        let mut context = Context::from_waker(futures::task::noop_waker_ref());
-        for _ in 0..100_000 {
-            if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-                return value;
-            }
-        }
-        panic!("bounded ERE operation did not finish");
+        expand::finish_within(100_000, future)
     }
     fn pattern(source: &str) -> Pattern {
         let mut word = shell_parser::Parser::parse_word_string_with_limits(source, 32, 65536);

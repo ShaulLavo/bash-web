@@ -888,21 +888,10 @@ mod tests {
         CooperativeOpen, Directory, DirectoryEntry, Endpoint, FileMetadata, MemoryFs, OpenOptions,
     };
     use futures::future::LocalBoxFuture;
-    use std::{
-        cell::Cell,
-        future::Future,
-        task::{Context, Poll},
-    };
+    use std::{cell::Cell, future::Future, task::Context};
 
     fn finish<T>(future: impl Future<Output = T>) -> T {
-        let mut future = Box::pin(future);
-        let mut context = Context::from_waker(futures::task::noop_waker_ref());
-        for _ in 0..100_000 {
-            if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-                return value;
-            }
-        }
-        panic!("bounded pathname expansion did not finish");
+        crate::expand::finish_within(100_000, future)
     }
 
     fn pattern_magic(text: &str, protection: &[bool]) -> Option<bool> {

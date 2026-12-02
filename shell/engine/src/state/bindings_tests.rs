@@ -299,14 +299,20 @@ fn builtin_inside_expansion_routes_durable_writes_to_only_the_last_expansion_sav
     assert_eq!(state.borrow().parameter("x"), "caller");
 }
 
-#[test]
-fn dropping_a_pending_builtin_restores_nested_function_bindings_and_refunds_storage() {
+/// A 64 KiB-budget state whose global `x` is `caller`.
+fn caller_state_with_memory() -> (crate::exec::StorageBudget, SharedState) {
     let memory = crate::exec::StorageBudget::new(65_536);
     let state = State::with_memory(memory.clone()).shared();
     state
         .borrow_mut()
         .assign_parameter("x".into(), "caller".into())
         .unwrap();
+    (memory, state)
+}
+
+#[test]
+fn dropping_a_pending_builtin_restores_nested_function_bindings_and_refunds_storage() {
+    let (memory, state) = caller_state_with_memory();
     let future_state = state.clone();
     let mut future = Box::pin(async move {
         let mut function =
@@ -340,12 +346,7 @@ fn dropping_a_pending_builtin_restores_nested_function_bindings_and_refunds_stor
 
 #[test]
 fn partial_builtin_admission_rolls_back_before_returning_the_error() {
-    let memory = crate::exec::StorageBudget::new(65_536);
-    let state = State::with_memory(memory.clone()).shared();
-    state
-        .borrow_mut()
-        .assign_parameter("x".into(), "caller".into())
-        .unwrap();
+    let (memory, state) = caller_state_with_memory();
     let assigned = [("x".into(), "a".into()), ("missing".into(), "b".into())];
     // Exactly the first replay's cumulative work storage; the second key fails
     // after x has been installed. Its guard must restore before returning Err.

@@ -372,14 +372,7 @@ mod tests {
     }
 
     fn finish<T>(future: impl std::future::Future<Output = T>) -> T {
-        let mut future = Box::pin(future);
-        let mut context = std::task::Context::from_waker(futures::task::noop_waker_ref());
-        for _ in 0..16384 {
-            if let std::task::Poll::Ready(value) = future.as_mut().poll(&mut context) {
-                return value;
-            }
-        }
-        panic!("bounded matcher did not finish");
+        crate::expand::finish_within(16384, future)
     }
 
     fn assert_cases(cases: &[(&str, &str, bool)]) {
