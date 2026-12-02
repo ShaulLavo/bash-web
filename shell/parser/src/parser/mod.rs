@@ -52,6 +52,70 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// The target a redirection operator token takes.
+#[derive(Clone, Copy)]
+enum RedirectTarget {
+    /// The next word (`> file`, `2>&word`).
+    Word,
+    /// A descriptor already read by the lexer (`2>&1`).
+    Fd(i32),
+    /// `-`, closing the descriptor (`2>&-`).
+    Close,
+}
+
+/// The redirection an operator token starts.
+#[derive(Clone, Copy)]
+struct RedirectOperator {
+    /// The descriptor; `None` means the kind's default.
+    fd: Option<i32>,
+    kind: RedirectKind,
+    target: RedirectTarget,
+    /// A preceding `{name}` word may name the descriptor (`{fd}>file`).
+    names_fd: bool,
+}
+
+impl RedirectOperator {
+    fn of(token: &tokens::Token) -> Option<Self> {
+        use tokens::Token;
+        let (fd, kind, target, names_fd) = match *token {
+            Token::RedirectOut => (None, RedirectKind::Output, RedirectTarget::Word, true),
+            Token::Clobber => (None, RedirectKind::Clobber, RedirectTarget::Word, true),
+            Token::RedirectAppend => (None, RedirectKind::Append, RedirectTarget::Word, true),
+            Token::RedirectIn => (None, RedirectKind::Input, RedirectTarget::Word, true),
+            Token::HereString => (None, RedirectKind::HereString, RedirectTarget::Word, true),
+            Token::RedirectBoth => (None, RedirectKind::OutputBoth, RedirectTarget::Word, true),
+            Token::RedirectReadWrite => (None, RedirectKind::ReadWrite, RedirectTarget::Word, true),
+            Token::DupOutput => (Some(1), RedirectKind::DupOutput, RedirectTarget::Word, true),
+            Token::DupInput => (Some(0), RedirectKind::DupInput, RedirectTarget::Word, true),
+            Token::RedirectFd(fd) => (Some(fd), RedirectKind::Output, RedirectTarget::Word, false),
+            Token::RedirectFdAppend(fd) => {
+                (Some(fd), RedirectKind::Append, RedirectTarget::Word, false)
+            }
+            Token::RedirectFdIn(fd) => (Some(fd), RedirectKind::Input, RedirectTarget::Word, false),
+            Token::RedirectFdReadWrite(fd) => {
+                (Some(fd), RedirectKind::ReadWrite, RedirectTarget::Word, false)
+            }
+            Token::HereStringFd(fd) => {
+                (Some(fd), RedirectKind::HereString, RedirectTarget::Word, false)
+            }
+            Token::DupFdWord(fd) => (Some(fd), RedirectKind::DupOutput, RedirectTarget::Word, false),
+            Token::DupFd(fd, to) => (Some(fd), RedirectKind::DupOutput, RedirectTarget::Fd(to), false),
+            Token::DupFdCloseOut(fd) => {
+                (Some(fd), RedirectKind::DupOutput, RedirectTarget::Close, false)
+            }
+            Token::DupFdIn(fd, to) => (Some(fd), RedirectKind::DupInput, RedirectTarget::Fd(to), false),
+            Token::DupFdClose(fd) => (Some(fd), RedirectKind::DupInput, RedirectTarget::Close, false),
+            _ => return None,
+        };
+        Some(Self {
+            fd,
+            kind,
+            target,
+            names_fd,
+        })
+    }
+}
+
 /// Shell state that changes how text parses, taken from the interpreter
 /// when a parse starts (bash reads and parses a line at a time, so an
 /// `alias` or `shopt -s extglob` affects the lines after it).
@@ -1328,213 +1392,8 @@ impl<'a> Parser<'a> {
         let mut redirects = Vec::new();
         loop {
             match &self.current_token {
-                Some(tokens::Token::RedirectOut) | Some(tokens::Token::Clobber) => {
-                    let kind = if matches!(&self.current_token, Some(tokens::Token::Clobber)) {
-                        RedirectKind::Clobber
-                    } else {
-                        RedirectKind::Output
-                    };
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: None,
-                            fd_var: None,
-                            kind,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::RedirectAppend) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: None,
-                            fd_var: None,
-                            kind: RedirectKind::Append,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::RedirectIn) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: None,
-                            fd_var: None,
-                            kind: RedirectKind::Input,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::RedirectBoth) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: None,
-                            fd_var: None,
-                            kind: RedirectKind::OutputBoth,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
                 Some(tokens::Token::RedirectBothAppend) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        Self::push_append_both(&mut redirects, None, target);
-                    }
-                }
-                Some(tokens::Token::DupOutput) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: Some(1),
-                            fd_var: None,
-                            kind: RedirectKind::DupOutput,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::RedirectFd(fd)) => {
-                    let fd = *fd;
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: Some(fd),
-                            fd_var: None,
-                            kind: RedirectKind::Output,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::RedirectFdAppend(fd)) => {
-                    let fd = *fd;
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: Some(fd),
-                            fd_var: None,
-                            kind: RedirectKind::Append,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::DupFd(src_fd, dst_fd)) => {
-                    let src_fd = *src_fd;
-                    let dst_fd = *dst_fd;
-                    self.advance();
-                    redirects.push(Redirect {
-                        expansion_line: None,
-                        fd: Some(src_fd),
-                        fd_var: None,
-                        kind: RedirectKind::DupOutput,
-                        target: Word::literal(dst_fd.to_string()),
-                        heredoc_delim: None,
-                    });
-                }
-                Some(tokens::Token::DupFdCloseOut(fd)) => {
-                    let fd = *fd;
-                    self.advance();
-                    redirects.push(Redirect {
-                        expansion_line: None,
-                        fd: Some(fd),
-                        fd_var: None,
-                        kind: RedirectKind::DupOutput,
-                        target: Word::literal("-"),
-                        heredoc_delim: None,
-                    });
-                }
-                Some(tokens::Token::DupFdWord(fd)) => {
-                    let fd = *fd;
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: Some(fd),
-                            fd_var: None,
-                            kind: RedirectKind::DupOutput,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::DupInput) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: Some(0),
-                            fd_var: None,
-                            kind: RedirectKind::DupInput,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::DupFdIn(src_fd, dst_fd)) => {
-                    let src_fd = *src_fd;
-                    let dst_fd = *dst_fd;
-                    self.advance();
-                    redirects.push(Redirect {
-                        expansion_line: None,
-                        fd: Some(src_fd),
-                        fd_var: None,
-                        kind: RedirectKind::DupInput,
-                        target: Word::literal(dst_fd.to_string()),
-                        heredoc_delim: None,
-                    });
-                }
-                Some(tokens::Token::DupFdClose(fd)) => {
-                    let fd = *fd;
-                    self.advance();
-                    redirects.push(Redirect {
-                        expansion_line: None,
-                        fd: Some(fd),
-                        fd_var: None,
-                        kind: RedirectKind::DupInput,
-                        target: Word::literal("-"),
-                        heredoc_delim: None,
-                    });
-                }
-                Some(tokens::Token::RedirectFdIn(fd)) => {
-                    let fd = *fd;
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: Some(fd),
-                            fd_var: None,
-                            kind: RedirectKind::Input,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::HereString) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: None,
-                            fd_var: None,
-                            kind: RedirectKind::HereString,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
+                    self.parse_append_both(&mut Vec::new(), &mut redirects)?;
                 }
                 Some(tokens::Token::HereDoc)
                 | Some(tokens::Token::HereDocStrip)
@@ -1542,13 +1401,6 @@ impl<'a> Parser<'a> {
                     // Rest-of-line tokens are re-injected by the lexer: more
                     // redirects may follow (`done <<A 3<<B`, `} <<A >out`).
                     self.parse_heredoc_redirect(&mut redirects, None)?;
-                }
-                Some(
-                    tokens::Token::RedirectReadWrite
-                    | tokens::Token::RedirectFdReadWrite(_)
-                    | tokens::Token::HereStringFd(_),
-                ) => {
-                    self.parse_simple_redirect(&mut Vec::new(), &mut redirects)?;
                 }
                 // `} {fd}>file`: a `{name}` word followed by a redirect
                 // operator names the fd variable.
@@ -1583,6 +1435,9 @@ impl<'a> Parser<'a> {
                         }
                         _ => self.parse_simple_redirect(&mut words, &mut redirects)?,
                     }
+                }
+                Some(token) if RedirectOperator::of(token).is_some() => {
+                    self.parse_simple_redirect(&mut Vec::new(), &mut redirects)?;
                 }
                 _ => break,
             }
@@ -1862,73 +1717,15 @@ impl<'a> Parser<'a> {
             return result;
         }
 
-        // Expect variable name
-        let variable = match &self.current_token {
-            Some(tokens::Token::Word(w))
-            | Some(tokens::Token::LiteralWord(w))
-            | Some(tokens::Token::QuotedWord(w))
-            | Some(tokens::Token::QuotedGlobWord(w)) => w.clone(),
-            _ => {
-                self.pop_depth();
-                return Err(Error::parse(
-                    "expected variable name in for loop".to_string(),
-                ));
-            }
-        };
-        self.advance();
+        let variable = self.expect_loop_variable("expected variable name in for loop")?;
         // `for i` NL `in a b`: newlines may come before `in` (not a `;`).
         self.skip_newlines()?;
 
         // Check for 'in' keyword
         let words = if self.is_keyword("in") {
             self.advance(); // consume 'in'
-
-            // Parse word list until a list terminator (newline/;)
             let mut words = Vec::new();
-            loop {
-                match &self.current_token {
-                    // `do`/`done` are reserved words only in command position.
-                    // Inside the `in` list they are ordinary words until a list
-                    // terminator (`;`/newline), matching bash: `for a in do; do
-                    // echo $a; done` iterates over the single word `do`.
-                    Some(tokens::Token::Word(w))
-                    | Some(tokens::Token::QuotedWord(w))
-                    | Some(tokens::Token::QuotedGlobWord(w)) => {
-                        let is_quoted = matches!(
-                            &self.current_token,
-                            Some(tokens::Token::QuotedWord(_))
-                                | Some(tokens::Token::QuotedGlobWord(_))
-                        );
-                        let mut word = self.parse_current_word(w.clone());
-                        if is_quoted {
-                            word.quoted = true;
-                        }
-                        if matches!(&self.current_token, Some(tokens::Token::QuotedGlobWord(_))) {
-                            word.has_unquoted_glob = true;
-                        }
-                        words.push(self.with_raw(word));
-                        self.advance();
-                    }
-                    Some(tokens::Token::LiteralWord(w)) => {
-                        words.push(Word {
-                            parts: vec![WordPart::Literal(w.clone())],
-                            quoted: true,
-                            has_unquoted_glob: false,
-                            part_quoted: Vec::new(),
-                            raw: self.current_raw.clone(),
-                        });
-                        self.advance();
-                    }
-                    Some(tokens::Token::ProcessSubIn | tokens::Token::ProcessSubOut) => {
-                        words.push(self.expect_word()?);
-                    }
-                    Some(tokens::Token::Newline) | Some(tokens::Token::Semicolon) => {
-                        self.advance();
-                        break;
-                    }
-                    _ => break,
-                }
-            }
+            self.parse_in_list(&mut words, true)?;
             Some(words)
         } else {
             // for var; do ... (iterates over positional params)
@@ -1939,17 +1736,7 @@ impl<'a> Parser<'a> {
             None
         };
 
-        self.skip_newlines()?;
-
-        let body = match self.parse_for_body() {
-            Ok(body) => body,
-            Err(e) => {
-                self.pop_depth();
-                return Err(e);
-            }
-        };
-
-        self.pop_depth();
+        let body = self.parse_list_loop_body()?;
         Ok(CompoundCommand::For(ForCommand {
             variable,
             words,
@@ -1984,18 +1771,7 @@ impl<'a> Parser<'a> {
         // Bash requires the next word on the same line (`select` then a newline
         // is "unexpected token `newline'").
 
-        // Expect variable name
-        let variable = match &self.current_token {
-            Some(tokens::Token::Word(w))
-            | Some(tokens::Token::LiteralWord(w))
-            | Some(tokens::Token::QuotedWord(w))
-            | Some(tokens::Token::QuotedGlobWord(w)) => w.clone(),
-            _ => {
-                self.pop_depth();
-                return Err(Error::parse("expected variable name in select".to_string()));
-            }
-        };
-        self.advance();
+        let variable = self.expect_loop_variable("expected variable name in select")?;
         // Bash's grammar matches `for`: newlines may come before `in`, and
         // without `in` the list is `"$@"` (`select i; do`, `select i NL do`).
         self.skip_newlines()?;
@@ -2013,20 +1789,10 @@ impl<'a> Parser<'a> {
             });
         } else {
             self.advance(); // consume 'in'
-            self.parse_select_words(&mut words)?;
+            self.parse_in_list(&mut words, false)?;
         }
 
-        self.skip_newlines()?;
-
-        let body = match self.parse_for_body() {
-            Ok(body) => body,
-            Err(e) => {
-                self.pop_depth();
-                return Err(e);
-            }
-        };
-
-        self.pop_depth();
+        let body = self.parse_list_loop_body()?;
         Ok(CompoundCommand::Select(SelectCommand {
             variable,
             words,
@@ -2035,13 +1801,41 @@ impl<'a> Parser<'a> {
         }))
     }
 
-    /// The `in` word list of a `select`, through its list terminator.
-    fn parse_select_words(&mut self, words: &mut Vec<Word>) -> Result<()> {
+    /// The loop variable after `for` or `select`; `message` is the error
+    /// when no word follows.
+    fn expect_loop_variable(&mut self, message: &str) -> Result<String> {
+        let variable = match &self.current_token {
+            Some(tokens::Token::Word(w))
+            | Some(tokens::Token::LiteralWord(w))
+            | Some(tokens::Token::QuotedWord(w))
+            | Some(tokens::Token::QuotedGlobWord(w)) => w.clone(),
+            _ => {
+                self.pop_depth();
+                return Err(Error::parse(message.to_string()));
+            }
+        };
+        self.advance();
+        Ok(variable)
+    }
+
+    /// The `do ... done` (or `{ ... }`) body of `for` and `select`, ending
+    /// the loop's depth frame.
+    fn parse_list_loop_body(&mut self) -> Result<Vec<Command>> {
+        self.skip_newlines()?;
+        let body = self.parse_for_body();
+        self.pop_depth();
+        body
+    }
+
+    /// The `in` word list of `for` or `select`, through its list terminator.
+    /// Only `for` lists admit process substitutions.
+    fn parse_in_list(&mut self, words: &mut Vec<Word>, process_substitutions: bool) -> Result<()> {
         loop {
             match &self.current_token {
                 // `do`/`done` are reserved words only in command position.
                 // Inside the `in` list they are ordinary words until a list
-                // terminator (`;`/newline), matching bash.
+                // terminator (`;`/newline), matching bash: `for a in do; do
+                // echo $a; done` iterates over the single word `do`.
                 Some(tokens::Token::Word(w))
                 | Some(tokens::Token::QuotedWord(w))
                 | Some(tokens::Token::QuotedGlobWord(w)) => {
@@ -2068,6 +1862,11 @@ impl<'a> Parser<'a> {
                         raw: self.current_raw.clone(),
                     });
                     self.advance();
+                }
+                Some(tokens::Token::ProcessSubIn | tokens::Token::ProcessSubOut)
+                    if process_substitutions =>
+                {
+                    words.push(self.expect_word()?);
                 }
                 Some(tokens::Token::Newline) | Some(tokens::Token::Semicolon) => {
                     self.advance();
@@ -2226,34 +2025,7 @@ impl<'a> Parser<'a> {
     /// Parse a while loop
     fn parse_while(&mut self) -> Result<CompoundCommand> {
         let start_span = self.current_span;
-        self.push_depth()?;
-        self.advance(); // consume 'while'
-        self.skip_newlines()?;
-
-        // Parse condition
-        let condition = self.parse_compound_list("do")?;
-        if condition.is_empty() {
-            self.pop_depth();
-            return Err(self.error("syntax error: empty while condition"));
-        }
-
-        // Expect 'do'
-        self.expect_keyword("do")?;
-        self.skip_newlines()?;
-
-        // Parse body
-        let body = self.parse_compound_list("done")?;
-
-        // Bash requires at least one command in loop body
-        if body.is_empty() {
-            self.pop_depth();
-            return Err(self.error("syntax error: empty while loop body"));
-        }
-
-        // Expect 'done'
-        self.expect_keyword("done")?;
-
-        self.pop_depth();
+        let (condition, body) = self.parse_condition_loop("while")?;
         Ok(CompoundCommand::While(WhileCommand {
             condition,
             body,
@@ -2264,15 +2036,26 @@ impl<'a> Parser<'a> {
     /// Parse an until loop
     fn parse_until(&mut self) -> Result<CompoundCommand> {
         let start_span = self.current_span;
+        let (condition, body) = self.parse_condition_loop("until")?;
+        Ok(CompoundCommand::Until(UntilCommand {
+            condition,
+            body,
+            span: start_span.merge(self.current_span),
+        }))
+    }
+
+    /// `while` and `until` share Bash's grammar: `keyword list; do list; done`.
+    /// `keyword` names the loop in the empty-condition and empty-body errors.
+    fn parse_condition_loop(&mut self, keyword: &str) -> Result<(Vec<Command>, Vec<Command>)> {
         self.push_depth()?;
-        self.advance(); // consume 'until'
+        self.advance(); // consume the keyword
         self.skip_newlines()?;
 
         // Parse condition
         let condition = self.parse_compound_list("do")?;
         if condition.is_empty() {
             self.pop_depth();
-            return Err(self.error("syntax error: empty until condition"));
+            return Err(self.error(format!("syntax error: empty {keyword} condition")));
         }
 
         // Expect 'do'
@@ -2285,18 +2068,14 @@ impl<'a> Parser<'a> {
         // Bash requires at least one command in loop body
         if body.is_empty() {
             self.pop_depth();
-            return Err(self.error("syntax error: empty until loop body"));
+            return Err(self.error(format!("syntax error: empty {keyword} loop body")));
         }
 
         // Expect 'done'
         self.expect_keyword("done")?;
 
         self.pop_depth();
-        Ok(CompoundCommand::Until(UntilCommand {
-            condition,
-            body,
-            span: start_span.merge(self.current_span),
-        }))
+        Ok((condition, body))
     }
 
     /// Parse a case statement: case WORD in pattern) commands ;; ... esac
@@ -3108,15 +2887,7 @@ impl<'a> Parser<'a> {
         };
         let name = self.current_raw.clone().unwrap_or_else(|| w.clone());
         let body = self.parse_function_keyword_rest();
-        let body = body?;
-        let end_offset = self.current_command_end_offset();
-
-        Ok(Command::Function(FunctionDef {
-            name,
-            body: Box::new(body),
-            source: self.source_slice(start_span.start.offset, end_offset),
-            span: start_span.merge(self.current_span),
-        }))
+        self.finish_function(name, start_span, body)
     }
 
     /// Parse POSIX-style function definition: name() { body }
@@ -3139,9 +2910,18 @@ impl<'a> Parser<'a> {
             return Err(self.error("expected ')' in function definition"));
         }
         let body = self.parse_function_posix_rest();
+        self.finish_function(name, start_span, body)
+    }
+
+    /// A function definition from `start_span` whose body has been parsed.
+    fn finish_function(
+        &mut self,
+        name: String,
+        start_span: Span,
+        body: Result<Command>,
+    ) -> Result<Command> {
         let body = body?;
         let end_offset = self.current_command_end_offset();
-
         Ok(Command::Function(FunctionDef {
             name,
             body: Box::new(body),
@@ -4222,245 +4002,38 @@ impl<'a> Parser<'a> {
         true
     }
 
-    /// One redirection of a simple command (outlined, see `parse_simple_word`).
+    /// One redirection of a simple command or compound-command suffix
+    /// (outlined, see `parse_simple_word`). A preceding `{name}` word in
+    /// `words` names the descriptor for operators that accept one.
     #[inline(never)]
     fn parse_simple_redirect(
         &mut self,
         words: &mut Vec<Word>,
         redirects: &mut Vec<Redirect>,
     ) -> Result<()> {
-        match &self.current_token {
-            Some(tokens::Token::RedirectOut) | Some(tokens::Token::Clobber) => {
-                let kind = if matches!(&self.current_token, Some(tokens::Token::Clobber)) {
-                    RedirectKind::Clobber
-                } else {
-                    RedirectKind::Output
-                };
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: None,
-                    fd_var,
-                    kind,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectAppend) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: None,
-                    fd_var,
-                    kind: RedirectKind::Append,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectIn) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: None,
-                    fd_var,
-                    kind: RedirectKind::Input,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::HereString) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: None,
-                    fd_var,
-                    kind: RedirectKind::HereString,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectBoth) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: None,
-                    fd_var,
-                    kind: RedirectKind::OutputBoth,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupOutput) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: if fd_var.is_some() { None } else { Some(1) },
-                    fd_var,
-                    kind: RedirectKind::DupOutput,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectFd(fd)) => {
-                let fd = *fd;
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind: RedirectKind::Output,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectFdAppend(fd)) => {
-                let fd = *fd;
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind: RedirectKind::Append,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupFd(src_fd, dst_fd)) => {
-                let src_fd = *src_fd;
-                let dst_fd = *dst_fd;
-                self.advance();
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(src_fd),
-                    fd_var: None,
-                    kind: RedirectKind::DupOutput,
-                    target: Word::literal(dst_fd.to_string()),
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupFdCloseOut(fd)) => {
-                let fd = *fd;
-                self.advance();
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind: RedirectKind::DupOutput,
-                    target: Word::literal("-"),
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupFdWord(fd)) => {
-                let fd = *fd;
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind: RedirectKind::DupOutput,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupInput) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: if fd_var.is_some() { None } else { Some(0) },
-                    fd_var,
-                    kind: RedirectKind::DupInput,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupFdIn(src_fd, dst_fd)) => {
-                let src_fd = *src_fd;
-                let dst_fd = *dst_fd;
-                self.advance();
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(src_fd),
-                    fd_var: None,
-                    kind: RedirectKind::DupInput,
-                    target: Word::literal(dst_fd.to_string()),
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupFdClose(fd)) => {
-                let fd = *fd;
-                self.advance();
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind: RedirectKind::DupInput,
-                    target: Word::literal("-"),
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectFdIn(fd)) => {
-                let fd = *fd;
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind: RedirectKind::Input,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectReadWrite) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: None,
-                    fd_var,
-                    kind: RedirectKind::ReadWrite,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectFdReadWrite(fd) | tokens::Token::HereStringFd(fd)) => {
-                let fd = *fd;
-                let kind = if matches!(self.current_token, Some(tokens::Token::HereStringFd(_))) {
-                    RedirectKind::HereString
-                } else {
-                    RedirectKind::ReadWrite
-                };
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            _ => {}
-        }
+        let Some(operator) = self.current_token.as_ref().and_then(RedirectOperator::of) else {
+            return Ok(());
+        };
+        let fd_var = if operator.names_fd {
+            Self::pop_fd_var(words)
+        } else {
+            None
+        };
+        self.advance();
+        let target = match operator.target {
+            RedirectTarget::Word => self.expect_word()?,
+            RedirectTarget::Fd(fd) => Word::literal(fd.to_string()),
+            RedirectTarget::Close => Word::literal("-"),
+        };
+        redirects.push(Redirect {
+            expansion_line: None,
+            // A `{name}` descriptor replaces the operator's default fd.
+            fd: if fd_var.is_some() { None } else { operator.fd },
+            fd_var,
+            kind: operator.kind,
+            target,
+            heredoc_delim: None,
+        });
         Ok(())
     }
 
@@ -4684,7 +4257,12 @@ impl<'a> Parser<'a> {
                     raw,
                 })
             }
-            _ => Err(self.error("expected word")),
+            _ => {
+                // An unterminated quote or substitution reports the lexer's
+                // error, as Bash does, rather than a missing word.
+                self.check_error_token()?;
+                Err(self.error("expected word"))
+            }
         }
     }
 

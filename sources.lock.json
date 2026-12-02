@@ -1514,6 +1514,14 @@
         ],
         "change": "Enumerate malformed-substitution header characters instead of maintaining a loop counter.",
         "reason": "Pass the blocking explicit_counter_loop lint while preserving Unicode character offsets and existing recovery decisions."
+      },
+      {
+        "paths": [
+          "shell/parser/src/parser/mod.rs",
+          "shell/parser/tests/api.rs"
+        ],
+        "change": "Build every redirection of simple commands and compound-command suffixes through one RedirectOperator table and parse_simple_redirect; compound suffixes now fail on a missing or unparsable target (and on parser-fuel exhaustion) instead of dropping the redirection. expect_word reports an unterminated quote or substitution with the lexer error. Share while/until parsing (keyword-specific diagnostics), for/select variable, in-list (process substitutions only in for) and body parsing, and function-definition finishing.",
+        "reason": "Remove duplicated grammar branches reported by the duplicate-code gate and fix the suffix copy, which accepted `{ :; } >` and lost fuel-limited targets; GNU Bash rejects a missing redirection target with a syntax error and reports `unexpected EOF while looking for matching` for an unterminated target. Original regressions in tests/api.rs fail on the previous parser. No upstream test removed."
       }
     ],
     "removedUpstreamTests": [

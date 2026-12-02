@@ -1588,3 +1588,68 @@ fn empty_quotes_next_to_unquoted_tilde_keep_quote_provenance() {
     assert!(word.quoted, "{word:?}");
     assert!(matches!(&word.parts[..], [WordPart::Literal(text)] if text == "~"));
 }
+
+#[test]
+fn compound_redirections_require_a_target_like_simple_commands() {
+    // GNU Bash: `syntax error near unexpected token `newline'` (or `;`).
+    for source in [
+        "{ :; } >",
+        "{ :; } > ;",
+        "( : ) >>",
+        "f() { :; } 2>",
+        "while :; do :; done <",
+        "{ :; } >&",
+        "{ :; } {fd}>",
+        "{ :; } &>>",
+    ] {
+        assert!(Parser::new(source).parse().is_err(), "{source:?}");
+    }
+    let script = Parser::new("{ :; } >out 2>&1 <in {fd}>log 3>&- &>>all")
+        .parse()
+        .unwrap();
+    let Command::Compound(_, redirects) = &script.commands[0] else {
+        panic!("expected a compound command");
+    };
+    let shapes: Vec<_> = redirects
+        .iter()
+        .map(|r| (r.fd, r.fd_var.as_deref(), r.kind, r.target.to_string()))
+        .collect();
+    use shell_parser::parser::RedirectKind::*;
+    assert_eq!(
+        shapes,
+        [
+            (None, None, Output, "out".to_string()),
+            (Some(2), None, DupOutput, "1".to_string()),
+            (None, None, Input, "in".to_string()),
+            (None, Some("fd"), Output, "log".to_string()),
+            (Some(3), None, DupOutput, "-".to_string()),
+            (None, None, Append, "all".to_string()),
+            (Some(2), None, DupOutput, "1".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn unterminated_redirection_targets_report_the_open_quote() {
+    // GNU Bash: unexpected EOF while looking for matching `"'.
+    for source in ["echo 1> \"$T", "{ :; } > \"$T", "case \"$"] {
+        let error = Parser::new(source).parse().unwrap_err().to_string();
+        assert!(
+            error.contains("unexpected EOF while looking for matching `\"'"),
+            "{source:?}: {error}"
+        );
+    }
+}
+
+#[test]
+fn compound_redirection_targets_charge_parser_fuel() {
+    // The process-substitution target used to be dropped when it ran out of
+    // fuel, leaving a loop without its input redirection.
+    let source =
+        "while IFS= read -r line; do echo \"$line\"; done < <({ echo \"a\"; echo \"b\"; } | cat)\n";
+    assert!(Parser::new(source).parse().is_ok());
+    assert!(matches!(
+        Parser::with_limits(source, 8, 64).parse(),
+        Err(Error::ResourceLimit(LimitExceeded::ParserFuel { .. }))
+    ));
+}

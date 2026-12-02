@@ -262,7 +262,7 @@ Starting evidence contains 15 exact and 0 structural occurrences.
 
 Extract redirection target consumption and descriptor-duplication construction used by both simple commands and compound-command suffixes. Keep fd-variable and append distinctions explicit.
 
-This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.
+Completed on December 2, 2026: a `RedirectOperator` table maps each redirection token to its descriptor, kind, target form and whether a `{name}` word may name the descriptor, and `parse_simple_redirect` is the one constructor for simple commands and compound-command suffixes. `&>>` goes through `parse_append_both` in both. This fixed two bugs in the suffix copy: a missing or unparsable target was silently dropped (`{ :; } >` parsed; Bash reports `syntax error near unexpected token 'newline'`), and a target that ran out of parser fuel lost its redirection instead of failing. `expect_word` now reports an unterminated quote or substitution as the lexer's `unexpected EOF while looking for matching` error, as Bash does, rather than `expected word`. Full parses of all 43,853 corpus scripts are unchanged except one fuzz case whose error text now matches Bash; every other difference is a truncated prefix or tight-fuel parse, all checked against `bash -n`. Removed the 15 exact `parser-redirects` fingerprints with a `shellParser` provenance entry.
 
 Affected paths:
 
@@ -277,7 +277,7 @@ Starting evidence contains 4 exact and 1 structural occurrences.
 
 Share while/until body parsing, for/select setup, and function-body finishing with explicit syntax kind and diagnostic inputs.
 
-Parser provenance lives in protected sources.lock.json. These branches deliberately differ in error text and grammar entry points; characterize invalid syntax before extraction in a dedicated parser change.
+Completed on December 2, 2026: `while` and `until` share `parse_condition_loop`, which takes the keyword for its empty-condition and empty-body errors; `for` and `select` share `expect_loop_variable` (with each loop's own error), `parse_list_loop_body` and `parse_in_list`, where only `for` admits process substitutions; both function forms end in `finish_function`. Error text and depth bookkeeping are unchanged. Removed exact `17c1a89875ab49e6`, `73e799a8fa60c6c8`, `9059a1921c09f596`, `f7329072f3d906f0`, structural `348c850d1b702d73`, and the shared in-list clone `fa7e901225ee500f` from the parameter group.
 
 Affected paths:
 

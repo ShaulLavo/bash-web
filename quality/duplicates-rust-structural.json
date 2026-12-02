@@ -2,7 +2,6 @@
   "version": 1,
   "fingerprints": {
     "05a052dfe3a51e82": 1,
-    "348c850d1b702d73": 1,
     "3c12ffe7712742ef": 1,
     "430f85b7bb990e52": 1,
     "4336ca1065e2457d": 1,
@@ -19,11 +18,6 @@
       "kind": "deferred",
       "reason": "Remove shell/engine/src/process.rs:615-622 (detach_group); shell/engine/src/runtime.rs:1282-1290 (detach_group); The parent track exclusively owns executor.rs, io.rs, runtime.rs, runtime/wasi.rs and their adjacent process support. Editing these clones concurrently would overlap that migration.",
       "plan": "plans/008-duplicate-baseline.md#neutral-support"
-    },
-    "348c850d1b702d73": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:2227-2262 (parse_while); shell/parser/src/parser/mod.rs:2265-2300 (parse_until); Parser provenance lives in protected sources.lock.json. These branches deliberately differ in error text and grammar entry points; characterize invalid syntax before extraction in a dedicated parser change.",
-      "plan": "plans/008-duplicate-baseline.md#parser-loops"
     },
     "3c12ffe7712742ef": {
       "kind": "deferred",
