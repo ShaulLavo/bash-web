@@ -3376,45 +3376,16 @@ impl<'a> Parser<'a> {
         let value = &word[eq_pos + 1..];
 
         // Check for array subscript: name[index]
-        if let Some(bracket_pos) = lhs.find('[') {
-            let name = &lhs[..bracket_pos];
-            // Validate name
-            if name.is_empty() {
-                return None;
-            }
-            let mut chars = name.chars();
-            let first = chars.next().unwrap();
-            if !first.is_ascii_alphabetic() && first != '_' {
-                return None;
-            }
-            for c in chars {
-                if !c.is_ascii_alphanumeric() && c != '_' {
-                    return None;
-                }
-            }
-            // Extract index (everything between [ and ])
-            if lhs.ends_with(']') {
-                let index = &lhs[bracket_pos + 1..lhs.len() - 1];
-                return Some((name, Some(index), value, is_append));
-            }
-        } else {
-            // Name must be valid identifier: starts with letter or _, followed by alnum or _
-            if lhs.is_empty() {
-                return None;
-            }
-            let mut chars = lhs.chars();
-            let first = chars.next().unwrap();
-            if !first.is_ascii_alphabetic() && first != '_' {
-                return None;
-            }
-            for c in chars {
-                if !c.is_ascii_alphanumeric() && c != '_' {
-                    return None;
-                }
-            }
-            return Some((lhs, None, value, is_append));
+        let Some(bracket_pos) = lhs.find('[') else {
+            return is_name(lhs).then_some((lhs, None, value, is_append));
+        };
+        let name = &lhs[..bracket_pos];
+        if !is_name(name) || !lhs.ends_with(']') {
+            return None;
         }
-        None
+        // Extract index (everything between [ and ])
+        let index = &lhs[bracket_pos + 1..lhs.len() - 1];
+        Some((name, Some(index), value, is_append))
     }
 
     /// Parse a simple command with redirections

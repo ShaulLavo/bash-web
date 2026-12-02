@@ -87,7 +87,6 @@
     "50aaf68be93377af": 1,
     "516e90a2afca5634": 1,
     "51cc303ac692d778": 1,
-    "5237db2239df0469": 1,
     "53c83e6773e988ee": 1,
     "5875ad86bdbba02d": 1,
     "591c82b1595b8c9f": 1,
@@ -679,11 +678,6 @@
     "51cc303ac692d778": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/tests/words/control.rs:272-278 (closed_descriptor_redirects_diagnose_without_unconditionally_aborting); shell/engine/tests/words/control.rs:281-287 (closed_descriptor_redirects_diagnose_without_unconditionally_aborting); preserve scenario-specific failure evidence."
-    },
-    "5237db2239df0469": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:3378-3387 (is_assignment); shell/parser/src/parser/mod.rs:3398-3407 (is_assignment); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
     },
     "53c83e6773e988ee": {
       "kind": "fixture",
