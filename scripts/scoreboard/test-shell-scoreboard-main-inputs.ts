@@ -179,7 +179,7 @@ test("archive digests, fixed members and duplicates/path traversal fail closed",
 test("complete input equivalence excludes only reviewed regular docs, never adapter/lock/config changes", async () => {
   await withRepo(({ root, put, commit }) => {
     put("src/runtime/worker.ts", "a");
-    put("package-lock.json", "a");
+    put("bun.lock", "a");
     const base = commit();
     put("docs/guide.md", "documentation");
     const docs = commit();
@@ -280,7 +280,7 @@ test("score equivalence still breaks on shell, scorer, score tests and score-job
       "tests/helpers/python-cases.ts",
       "tests/guest/src/main.rs",
       "src/runtime/storage.ts",
-      "package-lock.json",
+      "bun.lock",
     ])
       put(path, "a");
     const base = commit();
@@ -288,7 +288,7 @@ test("score equivalence still breaks on shell, scorer, score tests and score-job
       ["shell source", () => put("shell/engine/src/lib.rs", "b")],
       ["scorer", () => put("scripts/compat/bash-compat.ts", "b")],
       ["score-family test", () => put("scripts/test-own-shell-echo.ts", "b")],
-      ["lock file", () => put("package-lock.json", "b")],
+      ["lock file", () => put("bun.lock", "b")],
       ["test the score code runs", () => put("tests/python.spec.ts", "b")],
       ["helper the score code imports", () => put("tests/helpers/python-cases.ts", "b")],
       ["test guest program", () => put("tests/guest/src/main.rs", "b")],

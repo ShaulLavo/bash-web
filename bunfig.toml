@@ -1,0 +1,3 @@
+# Install the same way everywhere: each package sees only the dependencies it declares.
+[install]
+linker = "isolated"

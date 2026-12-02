@@ -13,7 +13,7 @@ runtime_direct_revision=1234567890abcdef1234567890abcdef12345678
 write_fixture() {
   local root=$1 runtime_version=$2 program_version=$3
   mkdir -p "$root/scripts/build" "$root/bin" "$root/.github/scripts" "$root/shell/engine" "$root/shell/compat-fixtures"
-  cp "$script_root/../../scripts/build/"{check-waffle-release,installed-waffle,waffle-host-interface}.ts "$root/scripts/build/"
+  cp "$script_root/../../scripts/build/"{bun-lock,check-waffle-release,installed-waffle,package-directory,waffle-host-interface}.ts "$root/scripts/build/"
   cp "$script_root/update-waffle-releases.sh" "$root/.github/scripts/"
   cp "$script_root/check-update-paths.sh" "$root/.github/scripts/"
   printf '#!/usr/bin/env bash\nset -euo pipefail\n' > "$root/.github/scripts/update-hotkeys.sh"
@@ -33,7 +33,6 @@ write_fixture() {
   }
 }
 JSON
-  printf '{}\n' > "$root/package-lock.json"
   printf '{}\n' > "$root/bun.lock"
   cat > "$root/sources.lock.json" <<JSON
 {
@@ -230,7 +229,7 @@ assert_support_revision() {
 assert_common_calls() {
   local root=$1
   test ! -s "$root/cargo-calls"
-  grep -Fxq -- 'install --package-lock-only --ignore-scripts --force' "$root/npm-calls"
+  test ! -s "$root/npm-calls"
   grep -Fxq -- 'install --lockfile-only --ignore-scripts' "$root/bun-calls"
 }
 

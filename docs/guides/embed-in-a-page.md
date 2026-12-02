@@ -6,7 +6,7 @@ bash-web is not on npm. Use it from a checkout of the repository.
 
 ## Serve the assets
 
-1. Build the assets from a checkout with `npm ci` first. You need Node `>=26.12.1` ([install it](../development.md#prerequisites)), Waffle ([install it](#install-the-waffle-peer)), and wasi-sdk 34.0 ([why](../development.md#prerequisites)). Then run `npm run build:browser`. It emits `dist/shell-worker.js`, `dist/fs-worker.js`, and the shell guest `public/programs/shell-engine.wasm`.
+1. Build the assets from a checkout with `bun install --frozen-lockfile` first. You need Node `>=26.12.1` ([install it](../development.md#prerequisites)), Waffle ([install it](#install-the-waffle-peer)), and wasi-sdk 34.0 ([why](../development.md#prerequisites)). Then run `npm run build:browser`. It emits `dist/shell-worker.js`, `dist/fs-worker.js`, and the shell guest `public/programs/shell-engine.wasm`.
 2. Serve the page, both workers, and the WASM files with these headers, because the terminal uses `SharedArrayBuffer`:
 
    ```http
@@ -31,7 +31,7 @@ bun add --exact @waffle-os/runtime@<version>
 
 No npm alias is needed. The npm package ships its built entry points, `index.ts` for browsers and `dist/index.js` for Node, so no build script or trusted dependency entry is needed. Waffle's [README](https://github.com/ShaulLavo/waffle#readme) has the full browser setup.
 
-In a bash-web checkout, `npm ci` or `bun install` installs the pinned version from `package.json` and the lockfiles.
+In a bash-web checkout, `bun install --frozen-lockfile` installs the pinned version from `package.json` and `bun.lock`.
 
 Waffle is pre-1.0, and its API can change between releases. bash-web pins an exact version and checks `waffleHostInterface` against the installed package.
 

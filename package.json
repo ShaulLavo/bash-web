@@ -94,7 +94,7 @@
     "build:worker": "node scripts/build/build-worker.ts",
     "prepare": "npm run build:worker",
     "prepublishOnly": "npm run build:shell:browser",
-    "version:packages": "changeset version && npm install --package-lock-only && bun install --lockfile-only",
+    "version:packages": "changeset version",
     "test:git:browser": "node scripts/browser/test-git-browser.ts",
     "build:test-guest": "node scripts/build/build-test-guest.ts",
     "fuzz:shell-printf": "node scripts/fuzz-shell-printf.ts",

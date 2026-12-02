@@ -49,16 +49,19 @@ test("Bun-prepared Waffle resolves and shares its real Node exports", async () =
   assert.equal(packageVersion(installed), expectedVersion);
   const expected = await realpath(resolve(root, "node_modules/@waffle-os/runtime/dist/index.js"));
   assert.equal(import.meta.resolve("@waffle-os/runtime"), pathToFileURL(expected).href);
-  const imports = Array.from(closure.directories.keys()).concat([
-    "@waffle-os/python/payload",
-    "@waffle-os/python/install",
-    "@waffle-os/git/program",
+  // Each family is imported from its own installed directory, since @waffle-os/base's
+  // families are not visible from the repository root.
+  const imports = Array.from(closure.directories, ([name, directory]) => [directory, name]).concat([
+    [root, "@waffle-os/python/payload"],
+    [root, "@waffle-os/python/install"],
+    [root, "@waffle-os/git/program"],
   ]);
   execFileSync(
     "bun",
-    ["--eval", "for (const path of process.argv.slice(1)) await import(path);"].concat(
-      imports.map((name) => import.meta.resolve(name)),
-    ),
+    [
+      "--eval",
+      "const a = process.argv.slice(1); for (let i = 0; i < a.length; i += 2) await import(Bun.resolveSync(a[i + 1], a[i]));",
+    ].concat(imports.flat()),
     { stdio: "inherit" },
   );
   console.log(`Imported ${imports.length} family exports after metadata and artifact validation`);

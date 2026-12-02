@@ -77,17 +77,16 @@ if (JSON.parse(source).hang) {
   setInterval(() => {}, 1000);
 }
 `;
-const npmFixture = `#!${process.execPath}
+const bunFixture = `#!${process.execPath}
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-assert.equal(process.argv[2], 'ci');
-assert.equal(process.argv[3], '--ignore-scripts');
-const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
-const pinned = lock.packages[''].dependencies['@waffle-os/runtime'];
+assert.deepEqual(process.argv.slice(2), ['install', '--frozen-lockfile', '--ignore-scripts']);
+const lock = JSON.parse(readFileSync('bun.lock', 'utf8'));
+const pinned = lock.workspaces[''].devDependencies['@waffle-os/runtime'];
 mkdirSync(resolve('node_modules/@waffle-os/runtime'), { recursive: true });
 writeFileSync(resolve('node_modules/@waffle-os/runtime/content.txt'), pinned);
-assert.equal(process.env.NPM_CONFIG_CACHE, process.env.RUNNER_TEMP + '/shared-npm-cache');
+assert.equal(process.env.BUN_INSTALL_CACHE_DIR, process.env.RUNNER_TEMP + '/shared-bun-cache');
 `;
 const scorerFixture = `
 import assert from 'node:assert/strict';
@@ -327,11 +326,10 @@ printf fixture > "$1/lib/wasm32-wasip1/waffle-command-cwd.o"
     put(baselinePath, JSON.stringify(score(old, wrongBaseline ? ["fail", "pass"] : undefined)));
     if (targetRunner === "waffle-node") {
       put(
-        "package-lock.json",
+        "bun.lock",
         JSON.stringify({
-          name: "fixture",
-          lockfileVersion: 3,
-          packages: { "": { dependencies: { "@waffle-os/runtime": "target-pinned" } } },
+          lockfileVersion: 1,
+          workspaces: { "": { devDependencies: { "@waffle-os/runtime": "target-pinned" } } },
         }),
       );
       put(
@@ -369,11 +367,10 @@ printf fixture > "$1/lib/wasm32-wasip1/waffle-command-cwd.o"
     const ref = git(["rev-parse", "HEAD"]);
     if (targetRunner === "waffle-node") {
       put(
-        "package-lock.json",
+        "bun.lock",
         JSON.stringify({
-          name: "fixture",
-          lockfileVersion: 3,
-          packages: { "": { dependencies: { "@waffle-os/runtime": "candidate-pinned" } } },
+          lockfileVersion: 1,
+          workspaces: { "": { devDependencies: { "@waffle-os/runtime": "candidate-pinned" } } },
         }),
       );
       put("node_modules/@waffle-os/runtime/content.txt", "candidate-pinned");
@@ -386,8 +383,8 @@ printf fixture > "$1/lib/wasm32-wasip1/waffle-command-cwd.o"
       chmodSync(resolve(bin, "tar"), 0o755);
     }
     if (targetRunner === "waffle-node") {
-      writeFileSync(resolve(bin, "npm"), npmFixture);
-      chmodSync(resolve(bin, "npm"), 0o755);
+      writeFileSync(resolve(bin, "bun"), bunFixture);
+      chmodSync(resolve(bin, "bun"), 0o755);
     }
     const candidate = structuredClone(old);
     assertRecord(candidate.oracle);
@@ -424,7 +421,7 @@ printf fixture > "$1/lib/wasm32-wasip1/waffle-command-cwd.o"
     chmodSync(resolve(bin, "cargo"), 0o755);
     process.env.PATH = `${bin}:${process.env.PATH}`;
     process.env.RUNNER_TEMP = runner;
-    process.env.NPM_CONFIG_CACHE = resolve(runner, "shared-npm-cache");
+    process.env.BUN_INSTALL_CACHE_DIR = resolve(runner, "shared-bun-cache");
     process.env.CARGO_TARGET_DIR = resolve(repo, ".build/shell");
     process.env.RUSTC_WRAPPER = "candidate-wrapper-must-not-run";
     process.env.RUSTFLAGS = "candidate-flags-must-not-apply";
