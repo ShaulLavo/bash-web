@@ -50,7 +50,7 @@ impl Rig {
         let (out, output) = capture(64 * 1024);
         let (err, errors) = capture(64 * 1024);
         shell
-            .set_descriptors(support::standard_fds(Endpoint::null(), out, err))
+            .set_descriptors(standard_fds(Endpoint::null(), out, err))
             .unwrap();
         support::register_utilities(&host, &fs, false);
         Self {
@@ -334,6 +334,15 @@ fn diagnostic_trim_rig(detail: &str) -> Rig {
     rig.variable("p", "\\");
     rig.variable("s", " ");
     rig
+}
+
+/// A descriptor table holding only stdin, stdout and stderr.
+fn standard_fds(stdin: Endpoint, stdout: Endpoint, stderr: Endpoint) -> FdTable {
+    let mut fds = FdTable::default();
+    fds.insert(0, stdin);
+    fds.insert(1, stdout);
+    fds.insert(2, stderr);
+    fds
 }
 
 fn recorded_bash_fixture(source: &str) -> serde_json::Value {

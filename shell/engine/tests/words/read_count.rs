@@ -23,7 +23,7 @@ fn pending_input(rig: &Rig, bytes: &[u8]) -> (Endpoint, Endpoint) {
     let (reader, writer) = pipe();
     assert_eq!(writer.write(bytes).now_or_never(), Some(Ok(bytes.len())));
     rig.shell
-        .set_descriptors(support::standard_fds(
+        .set_descriptors(standard_fds(
             reader.clone(),
             Endpoint::null(),
             Endpoint::null(),
@@ -135,11 +135,7 @@ fn read_count_pending_cancellation_refunds_storage_and_keeps_assignment_atomic()
     let rig = Rig::new(Limits::default());
     let (reader, writer) = pipe();
     rig.shell
-        .set_descriptors(support::standard_fds(
-            reader,
-            capture(128).0,
-            capture(128).0,
-        ))
+        .set_descriptors(standard_fds(reader, capture(128).0, capture(128).0))
         .unwrap();
     rig.variable("x", "old");
     assert_eq!(writer.write(b"ab").now_or_never(), Some(Ok(2)));

@@ -7,11 +7,7 @@ use std::{
 
 fn install(rig: &Rig, input: Endpoint) {
     rig.shell
-        .set_descriptors(support::standard_fds(
-            input,
-            Endpoint::null(),
-            Endpoint::null(),
-        ))
+        .set_descriptors(standard_fds(input, Endpoint::null(), Endpoint::null()))
         .unwrap();
 }
 

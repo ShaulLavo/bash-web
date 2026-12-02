@@ -43,7 +43,10 @@ impl Rig {
             .assign_parameter("PATH".into(), "/home/guest".into())
             .unwrap();
         let (out, output) = capture(8 * 1024 * 1024);
-        let fds = support::standard_fds(Endpoint::null(), out.clone(), out);
+        let mut fds = FdTable::default();
+        fds.insert(0, Endpoint::null());
+        fds.insert(1, out.clone());
+        fds.insert(2, out);
         shell.set_descriptors(fds.clone()).unwrap();
         let slow = Cancel::new();
         let ticks = vec![Cancel::new(), Cancel::new(), Cancel::new()];

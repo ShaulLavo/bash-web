@@ -38,11 +38,7 @@ pub(super) fn recorded_endpoint_with_limit(limit: usize) -> (Endpoint, Rc<RefCel
 
 pub(super) fn replace_output(rig: &Rig, output: Endpoint) {
     rig.shell
-        .set_descriptors(support::standard_fds(
-            Endpoint::null(),
-            output,
-            Endpoint::null(),
-        ))
+        .set_descriptors(standard_fds(Endpoint::null(), output, Endpoint::null()))
         .unwrap();
 }
 
@@ -434,7 +430,7 @@ fn concurrent_small_printf_writers_never_split_marker_records() {
     let (output, records) = recorded_endpoint();
     for shell in [&shell_a, &shell_b] {
         shell
-            .set_descriptors(support::standard_fds(
+            .set_descriptors(standard_fds(
                 Endpoint::null(),
                 output.clone(),
                 Endpoint::null(),
@@ -465,11 +461,7 @@ fn printf_aliased_stderr_writes_diagnostic_before_buffered_stdout() {
     let rig = Rig::new(Limits::default());
     let (output, records) = recorded_endpoint();
     rig.shell
-        .set_descriptors(support::standard_fds(
-            Endpoint::null(),
-            output.clone(),
-            output,
-        ))
+        .set_descriptors(standard_fds(Endpoint::null(), output.clone(), output))
         .unwrap();
     assert_eq!(rig.run(r"printf 'prefixA\xZ'"), 0);
     assert_eq!(records.borrow().len(), 2);
@@ -496,7 +488,7 @@ fn concurrent_printf_writers_on_one_engine_pipe_keep_each_marker_whole() {
     let (reader, writer) = pipe();
     for shell in [&shell_a, &shell_b] {
         shell
-            .set_descriptors(support::standard_fds(
+            .set_descriptors(standard_fds(
                 Endpoint::null(),
                 writer.clone(),
                 Endpoint::null(),

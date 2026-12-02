@@ -844,11 +844,7 @@ fn control_diagnostics_preserve_resource_failure() {
         let rig = interactive_argument_rig();
         let (stderr, _) = capture(0);
         rig.shell
-            .set_descriptors(support::standard_fds(
-                Endpoint::null(),
-                Endpoint::null(),
-                stderr,
-            ))
+            .set_descriptors(standard_fds(Endpoint::null(), Endpoint::null(), stderr))
             .unwrap();
         assert_eq!(rig.run(&format!("{}; TRAILING=bad", case.source)), 2);
         assert_eq!(rig.value("TRAILING"), None);
