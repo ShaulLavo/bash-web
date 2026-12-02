@@ -29,15 +29,23 @@ No fuzzer source, frozen fixture, Bash observation, or protected pin changes.
 The functions, job-lifetime, path and printf fuzz tests share the seeded-grammar invariants, strict comparator probes, fixture mutation rejection and CLI bounds in `scripts/compat/fuzz/fuzz-test-observation.ts`. Each test still lists its own mutations and grammar-specific checks. Test files are not part of any fixture fingerprint.
 
 <a id="frozen-fuzzer-sources"></a>
-## Blocked: frozen fuzzer sources
 
-The four fuzzer groups below are blocked, not deferred.
-Every listed generator hashes its own source, `fuzz-shell-control-flow.ts`, `fuzz-shell-results.ts` and `shell-process-group.ts` into the `sourceHash` and `sourceHashes` of its committed `scripts/fixtures/*-seed-*.json` record (see each generator's `fingerprint()`; `fuzz-shell-process.ts` hashes the entry script).
-Any edit to these files therefore requires rewriting those records, even when case and oracle bytes stay identical.
-AGENTS.md "Do not touch" forbids touching `scripts/fixtures/` without exception.
-Unblocking needs the owner to allow a `sourceHash`-only fixture update, as #185 did when it migrated these scripts to TypeScript.
+## Frozen fuzzer sources
+
+The four fuzzer groups below change sources that committed `scripts/fixtures/*.json` records hash, so each edit rewrites those records' identity fields even when case and oracle bytes stay identical.
+The schemes differ per family:
+
+- Arithmetic and readonly hash the entry script plus `fuzz-shell-process.ts` into `sourceHash`.
+- Words and parse boundaries hash only their entry script into `sourceHash`.
+- Braces and substitution boundaries hash their own source plus `fuzz-shell-results.ts` into `sourceHash`.
+- Control flow hashes its own source, `fuzz-shell-results.ts` and `shell-process-group.ts`; echo hashes itself, printf, control flow and results.
+- Functions, job lifetime, path and printf record `sourceHashes` for their own source, `fuzz-shell-control-flow.ts`, `fuzz-shell-results.ts` and `shell-process-group.ts`, and `sourceHash` is the digest of that map.
+
+The owner allows dedupe PRs to refresh only `sourceHash` and `sourceHashes`, following the #185 precedent.
+Each such PR proves every case, seed, script, oracle result and Bash observation byte-identical with the hash fields stripped, and reruns the frozen replays and fixture-validation negative probes.
 
 <a id="stale-fingerprints"></a>
+
 ## Remove stale fingerprints
 
 Delete structural fingerprints `34dd3468ff269f5e` and `700126f8bb9de47b` after both real scans pass.
@@ -51,13 +59,14 @@ After each item, run its focused tests, the required repository checks, and both
 Run `node scripts/check-duplicates.ts --record` only after both scans pass. Confirm no new fingerprint or multiplicity was admitted.
 
 <a id="fuzz-models"></a>
+
 ### Share fuzzer result and fixture types
 
 Starting evidence contains 5 exact and 0 structural occurrences.
 
 Move the repeated Options, Case, RecordedCase, Execution, and Report shapes into fuzz-shell-results.ts without broadening scenario-specific case unions.
 
-Blocked by [frozen fuzzer sources](#frozen-fuzzer-sources).
+Refreshes fixture identity; see [frozen fuzzer sources](#frozen-fuzzer-sources).
 
 Affected paths:
 
@@ -71,13 +80,14 @@ Affected paths:
 Verification. Run the matching `test-fuzz-shell-*.ts` files, all frozen replay validators, and `npm run quality:js`. Prove case/oracle payload hashes do not change before any separately authorized fixture identity update.
 
 <a id="fuzz-execution"></a>
+
 ### Share fuzzer process and report driving
 
 Starting evidence contains 27 exact and 0 structural occurrences.
 
 Extract shared process result codecs, child drain handling, mismatch accounting, replay execution, recording, and report output. Keep each grammar and reduction policy local.
 
-Blocked by [frozen fuzzer sources](#frozen-fuzzer-sources). Process teardown and recording changes must also keep the existing failure probes.
+Refreshes fixture identity; see [frozen fuzzer sources](#frozen-fuzzer-sources). Process teardown and recording changes must also keep the existing failure probes.
 
 Affected paths:
 
@@ -94,13 +104,14 @@ Affected paths:
 Verification. Run the matching `test-fuzz-shell-*.ts` files, all frozen replay validators, and `npm run quality:js`. Prove case/oracle payload hashes do not change before any separately authorized fixture identity update.
 
 <a id="fuzz-options"></a>
+
 ### Share fuzzer options and deterministic seeds
 
 Starting evidence contains 16 exact and 0 structural occurrences.
 
 Extract the common option fields, numeric validation, queue flag, and xorshift generator into one typed helper. Preserve each grammar's defaults and zero-seed convention.
 
-Blocked by [frozen fuzzer sources](#frozen-fuzzer-sources). Extraction must prove frozen case and oracle bytes stay identical.
+Refreshes fixture identity; see [frozen fuzzer sources](#frozen-fuzzer-sources). Extraction must prove frozen case and oracle bytes stay identical.
 
 Affected paths:
 
@@ -117,13 +128,14 @@ Affected paths:
 Verification. Run the matching `test-fuzz-shell-*.ts` files, all frozen replay validators, and `npm run quality:js`. Prove case/oracle payload hashes do not change before any separately authorized fixture identity update.
 
 <a id="fuzz-validation"></a>
+
 ### Share frozen fixture validation
 
 Starting evidence contains 49 exact and 0 structural occurrences.
 
 Consolidate the scalar header checks, oracle identity checks, case byte comparison, and output validation in fuzz-shell-results.ts. Keep schema-specific coverage and filename rules as explicit inputs.
 
-Blocked by [frozen fuzzer sources](#frozen-fuzzer-sources). The clone includes release evidence validation, so a mistake could admit a changed Bash observation; one shared validator must take schema-specific inputs and keep every existing negative probe failing.
+Refreshes fixture identity; see [frozen fuzzer sources](#frozen-fuzzer-sources). The clone includes release evidence validation, so a mistake could admit a changed Bash observation; one shared validator must take schema-specific inputs and keep every existing negative probe failing.
 
 Affected paths:
 
@@ -142,6 +154,7 @@ Affected paths:
 Verification. Run the matching `test-fuzz-shell-*.ts` files, all frozen replay validators, and `npm run quality:js`. Prove case/oracle payload hashes do not change before any separately authorized fixture identity update.
 
 <a id="engine-expansion"></a>
+
 ### Share expansion and arithmetic admission mechanics
 
 Starting evidence contains 7 exact and 4 structural occurrences.
@@ -161,6 +174,7 @@ Affected paths:
 Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
 
 <a id="engine-state"></a>
+
 ### Share state snapshot and assignment preparation
 
 Starting evidence contains 3 exact and 0 structural occurrences.
@@ -177,6 +191,7 @@ Affected paths:
 Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
 
 <a id="neutral-support"></a>
+
 ### Remove clones after the Waffle support migration
 
 Starting evidence contains 13 exact and 1 structural occurrences.
@@ -199,6 +214,7 @@ Affected paths:
 Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
 
 <a id="parser-scanner"></a>
+
 ### Share parser scanner transitions
 
 Starting evidence contains 6 exact and 0 structural occurrences.
@@ -216,6 +232,7 @@ Affected paths:
 Verification. Run `npm run test:rust`, parser API and bounded-printer tests, `npm run compat:shell`, and the substitution fuzz negative controls. Record any parser source change in the provenance manifest in that owning change.
 
 <a id="engine-interpreter"></a>
+
 ### Share interpreter control and diagnostic steps
 
 Starting evidence contains 7 exact and 0 structural occurrences.
@@ -236,6 +253,7 @@ Affected paths:
 Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
 
 <a id="parser-budget-ast"></a>
+
 ### Share parser AST and budget construction
 
 Starting evidence contains 5 exact and 1 structural occurrences.
@@ -252,6 +270,7 @@ Affected paths:
 Verification. Run `npm run test:rust`, parser API and bounded-printer tests, `npm run compat:shell`, and the substitution fuzz negative controls. Record any parser source change in the provenance manifest in that owning change.
 
 <a id="parser-parameters"></a>
+
 ### Unify parser parameter and word operands
 
 Starting evidence contains 22 exact and 1 structural occurrences.
@@ -267,6 +286,7 @@ Affected paths:
 Verification. Run `npm run test:rust`, parser API and bounded-printer tests, `npm run compat:shell`, and the substitution fuzz negative controls. Record any parser source change in the provenance manifest in that owning change.
 
 <a id="parser-redirects"></a>
+
 ### Unify parser redirection branches
 
 Starting evidence contains 15 exact and 0 structural occurrences.
@@ -282,6 +302,7 @@ Affected paths:
 Verification. Run `npm run test:rust`, parser API and bounded-printer tests, `npm run compat:shell`, and the substitution fuzz negative controls. Record any parser source change in the provenance manifest in that owning change.
 
 <a id="parser-loops"></a>
+
 ### Unify parser loop and function bodies
 
 Starting evidence contains 4 exact and 1 structural occurrences.
@@ -297,6 +318,7 @@ Affected paths:
 Verification. Run `npm run test:rust`, parser API and bounded-printer tests, `npm run compat:shell`, and the substitution fuzz negative controls. Record any parser source change in the provenance manifest in that owning change.
 
 <a id="engine-scopes"></a>
+
 ### Share evaluation context and parse limit construction
 
 Starting evidence contains 0 exact and 4 structural occurrences.

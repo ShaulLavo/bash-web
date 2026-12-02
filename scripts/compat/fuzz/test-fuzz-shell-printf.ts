@@ -154,7 +154,11 @@ test("comparison is byte-exact, healthy and strict without stderr normalization"
   );
   assertStrictMatches(matches, {
     base: observation,
-    extraMismatches: [{ stdout: Buffer.from([255]) }, { error: "ENOBUFS" }],
+    extraMismatches: [
+      { stdout: Buffer.from([255]) },
+      { error: "ENOBUFS" },
+      { status: 2, stdout: Buffer.alloc(0), stderr: Buffer.from("unsupported") },
+    ],
   });
   assert.equal(matches(observation(), observation({ stderr: Buffer.from([255, 0]) })), true);
   for (const status of [0, 1, 127, 255]) assert.equal(healthy(observation({ status })), true);

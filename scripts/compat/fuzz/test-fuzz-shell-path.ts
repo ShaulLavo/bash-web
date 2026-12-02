@@ -381,7 +381,11 @@ test("manifest schema and limits reject the whole input before filesystem mutati
 
 test("all transitive harness sources are pinned and raw bytes/status stay strict", () => {
   assertFuzzSourceIdentity(fuzzer, "fuzz-shell-path.ts");
-  assertStrictMatches(matches);
+  assertStrictMatches(matches, {
+    extraMismatches: [
+      { status: 2, stdout: Buffer.alloc(0), stderr: Buffer.from("unsupported syntax\n") },
+    ],
+  });
   assert.ok(matches(observation({ status: 127 }), observation({ status: 127 })));
   assert.ok(
     matches(
