@@ -118,6 +118,14 @@ function storageWorker(context: TestContext) {
   };
 }
 
+/** A runtime under mocked timers whose startup stages feed one storage startup tracker. */
+function observedStartup(context: TestContext) {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const startup = createStorageStartup();
+  const { runtime, worker } = storageWorker(context).create({ onStartupStage: startup.observe });
+  return { startup, runtime, worker };
+}
+
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 test("waiting remains typed and pending until recovery reports ready, preserving the owner's observer", async (context) => {
@@ -376,10 +384,7 @@ test("storage defaults are forwarded unchanged and OPFS takeover is rejected", a
 });
 
 test("a queued ownership wait gets a fresh recovery budget only after the lock grant", async (context) => {
-  context.mock.timers.enable({ apis: ["setTimeout"] });
-  const fixture = storageWorker(context);
-  const startup = createStorageStartup();
-  const { runtime, worker } = fixture.create({ onStartupStage: startup.observe });
+  const { startup, runtime, worker } = observedStartup(context);
   const diagnostics = createStartupDiagnostics(1);
   const opening = waitForStorage(runtime, new AbortController().signal, {
     startup,
@@ -579,10 +584,7 @@ test("storage markers ignore thrown, rejected and never-settling diagnostic obse
 });
 
 test("a borrowed session bounds acquired recovery without disposing its runtime", async (context) => {
-  context.mock.timers.enable({ apis: ["setTimeout"] });
-  const fixture = storageWorker(context);
-  const startup = createStorageStartup();
-  const { runtime, worker } = fixture.create({ onStartupStage: startup.observe });
+  const { startup, runtime, worker } = observedStartup(context);
   worker.state("waiting");
   const starting = BrowserSession.create({
     runtime,
