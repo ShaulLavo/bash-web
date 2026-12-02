@@ -7160,20 +7160,39 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
+    /// Parses `source`, which must hold exactly one simple command.
+    fn simple_command(source: &str) -> SimpleCommand {
+        let script = Parser::new(source)
+            .parse()
+            .unwrap_or_else(|error| panic!("{source:?}: {error}"));
+        assert_eq!(script.commands.len(), 1, "{source:?}");
+        match script.commands.into_iter().next() {
+            Some(Command::Simple(command)) => command,
+            other => panic!("expected simple command for {source:?}, got: {other:?}"),
+        }
+    }
+
+    /// Parses `source`, which must be a single assignment.
+    fn only_assignment(source: &str) -> Assignment {
+        let command = simple_command(source);
+        assert_eq!(command.assignments.len(), 1, "{source:?}");
+        command.assignments.into_iter().next().unwrap()
+    }
+
+    /// The scalar value of `assignment`.
+    fn scalar_value(assignment: &Assignment) -> &Word {
+        match &assignment.value {
+            AssignmentValue::Scalar(word) => word,
+            AssignmentValue::Array(_) => panic!("expected scalar assignment: {assignment:?}"),
+        }
+    }
+
     #[test]
     fn test_parse_simple_command() {
-        let parser = Parser::new("echo hello");
-        let script = parser.parse().unwrap();
-
-        assert_eq!(script.commands.len(), 1);
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.name.to_string(), "echo");
-            assert_eq!(cmd.args.len(), 1);
-            assert_eq!(cmd.args[0].to_string(), "hello");
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo hello");
+        assert_eq!(cmd.name.to_string(), "echo");
+        assert_eq!(cmd.args.len(), 1);
+        assert_eq!(cmd.args[0].to_string(), "hello");
     }
 
     #[test]
@@ -7189,31 +7208,19 @@ mod tests {
 
     #[test]
     fn test_parse_multiple_args() {
-        let parser = Parser::new("echo hello world");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.name.to_string(), "echo");
-            assert_eq!(cmd.args.len(), 2);
-            assert_eq!(cmd.args[0].to_string(), "hello");
-            assert_eq!(cmd.args[1].to_string(), "world");
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo hello world");
+        assert_eq!(cmd.name.to_string(), "echo");
+        assert_eq!(cmd.args.len(), 2);
+        assert_eq!(cmd.args[0].to_string(), "hello");
+        assert_eq!(cmd.args[1].to_string(), "world");
     }
 
     #[test]
     fn test_parse_variable() {
-        let parser = Parser::new("echo $HOME");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.args.len(), 1);
-            assert_eq!(cmd.args[0].parts.len(), 1);
-            assert!(matches!(&cmd.args[0].parts[0], WordPart::Variable(v) if v == "HOME"));
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo $HOME");
+        assert_eq!(cmd.args.len(), 1);
+        assert_eq!(cmd.args[0].parts.len(), 1);
+        assert!(matches!(&cmd.args[0].parts[0], WordPart::Variable(v) if v == "HOME"));
     }
 
     #[test]
@@ -7231,42 +7238,24 @@ mod tests {
 
     #[test]
     fn test_parse_redirect_out() {
-        let parser = Parser::new("echo hello > /tmp/out");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.redirects.len(), 1);
-            assert_eq!(cmd.redirects[0].kind, RedirectKind::Output);
-            assert_eq!(cmd.redirects[0].target.to_string(), "/tmp/out");
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo hello > /tmp/out");
+        assert_eq!(cmd.redirects.len(), 1);
+        assert_eq!(cmd.redirects[0].kind, RedirectKind::Output);
+        assert_eq!(cmd.redirects[0].target.to_string(), "/tmp/out");
     }
 
     #[test]
     fn test_parse_redirect_append() {
-        let parser = Parser::new("echo hello >> /tmp/out");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.redirects.len(), 1);
-            assert_eq!(cmd.redirects[0].kind, RedirectKind::Append);
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo hello >> /tmp/out");
+        assert_eq!(cmd.redirects.len(), 1);
+        assert_eq!(cmd.redirects[0].kind, RedirectKind::Append);
     }
 
     #[test]
     fn test_parse_redirect_in() {
-        let parser = Parser::new("cat < /tmp/in");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.redirects.len(), 1);
-            assert_eq!(cmd.redirects[0].kind, RedirectKind::Input);
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("cat < /tmp/in");
+        assert_eq!(cmd.redirects.len(), 1);
+        assert_eq!(cmd.redirects[0].kind, RedirectKind::Input);
     }
 
     #[test]
@@ -7417,29 +7406,23 @@ mod tests {
     fn test_nested_expansion_in_array_subscript() {
         // ${arr[$RANDOM % ${#arr[@]}]} must parse without error.
         // The subscript contains ${#arr[@]} which has its own [ and ].
-        let parser = Parser::new("echo ${arr[$RANDOM % ${#arr[@]}]}");
-        let script = parser.parse().unwrap();
-        assert_eq!(script.commands.len(), 1);
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.name.to_string(), "echo");
-            assert_eq!(cmd.args.len(), 1);
-            // The arg should contain an ArrayAccess with the full nested index
-            let arg = &cmd.args[0];
-            let has_array_access = arg.parts.iter().any(|p| {
-                matches!(
-                    p,
-                    WordPart::ArrayAccess { name, index }
-                    if name == "arr" && index.contains("${#arr[@]}")
-                )
-            });
-            assert!(
-                has_array_access,
-                "expected ArrayAccess with nested index, got: {:?}",
-                arg.parts
-            );
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo ${arr[$RANDOM % ${#arr[@]}]}");
+        assert_eq!(cmd.name.to_string(), "echo");
+        assert_eq!(cmd.args.len(), 1);
+        // The arg should contain an ArrayAccess with the full nested index
+        let arg = &cmd.args[0];
+        let has_array_access = arg.parts.iter().any(|p| {
+            matches!(
+                p,
+                WordPart::ArrayAccess { name, index }
+                if name == "arr" && index.contains("${#arr[@]}")
+            )
+        });
+        assert!(
+            has_array_access,
+            "expected ArrayAccess with nested index, got: {:?}",
+            arg.parts
+        );
     }
 
     /// Assignment with nested subscript must parse (previously caused fuel exhaustion).
@@ -7454,23 +7437,18 @@ mod tests {
 
     #[test]
     fn test_ansi_c_quoted_dollar_is_literal_and_quoted() {
-        let parser = Parser::new("echo $'$(printf pwned)'");
-        let script = parser.parse().unwrap();
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.args.len(), 1);
-            let arg = &cmd.args[0];
-            assert!(arg.quoted, "ANSI-C quoted argument must be quoted");
-            assert!(
-                arg.parts
-                    .iter()
-                    .all(|part| matches!(part, WordPart::Literal(_))),
-                "ANSI-C quoted argument must remain literal, got {:?}",
-                arg.parts
-            );
-            assert_eq!(arg.to_string(), "$(printf pwned)");
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo $'$(printf pwned)'");
+        assert_eq!(cmd.args.len(), 1);
+        let arg = &cmd.args[0];
+        assert!(arg.quoted, "ANSI-C quoted argument must be quoted");
+        assert!(
+            arg.parts
+                .iter()
+                .all(|part| matches!(part, WordPart::Literal(_))),
+            "ANSI-C quoted argument must remain literal, got {:?}",
+            arg.parts
+        );
+        assert_eq!(arg.to_string(), "$(printf pwned)");
     }
 
     #[test]
@@ -7481,65 +7459,49 @@ mod tests {
             "echo $'\\u0000${SECRET}'",
             "echo $'\\U00000000${SECRET}'",
         ] {
-            let parser = Parser::new(input);
-            let script = parser.parse().unwrap();
-            if let Command::Simple(cmd) = &script.commands[0] {
-                assert_eq!(cmd.args.len(), 1);
-                let arg = &cmd.args[0];
-                assert!(arg.quoted, "ANSI-C quoted argument must be quoted: {input}");
-                assert!(
-                    arg.parts
-                        .iter()
-                        .all(|part| matches!(part, WordPart::Literal(_))),
-                    "ANSI-C quoted NUL must not expose expansions for {input}: {:?}",
-                    arg.parts
-                );
-                // bash strings end at a NUL: nothing after it survives.
-                assert!(
-                    arg.to_string().is_empty(),
-                    "decoded ANSI-C NUL should end the string for {input}"
-                );
-            } else {
-                panic!("expected simple command");
-            }
+            let cmd = simple_command(input);
+            assert_eq!(cmd.args.len(), 1);
+            let arg = &cmd.args[0];
+            assert!(arg.quoted, "ANSI-C quoted argument must be quoted: {input}");
+            assert!(
+                arg.parts
+                    .iter()
+                    .all(|part| matches!(part, WordPart::Literal(_))),
+                "ANSI-C quoted NUL must not expose expansions for {input}: {:?}",
+                arg.parts
+            );
+            // bash strings end at a NUL: nothing after it survives.
+            assert!(
+                arg.to_string().is_empty(),
+                "decoded ANSI-C NUL should end the string for {input}"
+            );
         }
     }
 
     #[test]
     fn test_single_quoted_segment_concatenation_stays_literal() {
-        let parser = Parser::new("echo foo'$(id)'");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.args.len(), 1);
-            assert_eq!(cmd.args[0].to_string(), "foo$(id)");
-            assert!(
-                cmd.args[0]
-                    .parts
-                    .iter()
-                    .all(|p| matches!(p, WordPart::Literal(_))),
-                "single-quoted segment should not produce expansions: {:?}",
-                cmd.args[0].parts
-            );
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo foo'$(id)'");
+        assert_eq!(cmd.args.len(), 1);
+        assert_eq!(cmd.args[0].to_string(), "foo$(id)");
+        assert!(
+            cmd.args[0]
+                .parts
+                .iter()
+                .all(|p| matches!(p, WordPart::Literal(_))),
+            "single-quoted segment should not produce expansions: {:?}",
+            cmd.args[0].parts
+        );
     }
 
     #[test]
     fn test_locale_quote_marks_word_as_quoted_without_expansion() {
-        let parser = Parser::new("echo $\"*.txt\"");
-        let script = parser.parse().unwrap();
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.args.len(), 1);
-            assert!(
-                cmd.args[0].quoted,
-                "locale-quoted argument must be marked quoted"
-            );
-            assert_eq!(cmd.args[0].to_string(), "*.txt");
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo $\"*.txt\"");
+        assert_eq!(cmd.args.len(), 1);
+        assert!(
+            cmd.args[0].quoted,
+            "locale-quoted argument must be marked quoted"
+        );
+        assert_eq!(cmd.args[0].to_string(), "*.txt");
     }
 
     #[test]
@@ -7566,79 +7528,41 @@ mod tests {
 
     #[test]
     fn test_single_quoted_assignment_value_stays_literal() {
-        let parser = Parser::new("VAR='$(id)'");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.assignments.len(), 1);
-            assert_eq!(cmd.assignments[0].name, "VAR");
-            match &cmd.assignments[0].value {
-                AssignmentValue::Scalar(word) => {
-                    assert_eq!(word.to_string(), "$(id)");
-                    assert!(
-                        word.parts.iter().all(|p| matches!(p, WordPart::Literal(_))),
-                        "single-quoted assignment should remain literal: {:?}",
-                        word.parts
-                    );
-                }
-                AssignmentValue::Array(_) => panic!("expected scalar assignment"),
-            }
-        } else {
-            panic!("expected simple command");
-        }
+        let assignment = only_assignment("VAR='$(id)'");
+        assert_eq!(assignment.name, "VAR");
+        let word = scalar_value(&assignment);
+        assert_eq!(word.to_string(), "$(id)");
+        assert!(
+            word.parts.iter().all(|p| matches!(p, WordPart::Literal(_))),
+            "single-quoted assignment should remain literal: {:?}",
+            word.parts
+        );
     }
 
     #[test]
     fn test_assignment_with_plus_equal_in_value_parses_as_assignment() {
-        let parser = Parser::new("VAR=a+=b");
-        let script = parser.parse().expect("script should parse");
-        let cmd = match &script.commands[0] {
-            Command::Simple(cmd) => cmd,
-            other => panic!("expected simple command, got: {other:?}"),
-        };
-        assert_eq!(cmd.assignments.len(), 1);
-        assert_eq!(cmd.assignments[0].name, "VAR");
-        assert!(!cmd.assignments[0].append);
-        match &cmd.assignments[0].value {
-            AssignmentValue::Scalar(word) => assert_eq!(word.to_string(), "a+=b"),
-            AssignmentValue::Array(_) => panic!("expected scalar assignment"),
-        }
+        let assignment = only_assignment("VAR=a+=b");
+        assert_eq!(assignment.name, "VAR");
+        assert!(!assignment.append);
+        assert_eq!(scalar_value(&assignment).to_string(), "a+=b");
     }
 
     #[test]
     fn test_array_append_assignment_with_equal_in_subscript_parses_as_assignment() {
-        let parser = Parser::new("arr[i=0]+=x");
-        let script = parser.parse().expect("script should parse");
-        let cmd = match &script.commands[0] {
-            Command::Simple(cmd) => cmd,
-            other => panic!("expected simple command, got: {other:?}"),
-        };
-        assert_eq!(cmd.assignments.len(), 1);
-        assert_eq!(cmd.assignments[0].name, "arr");
-        assert_eq!(cmd.assignments[0].index.as_deref(), Some("i=0"));
-        assert!(cmd.assignments[0].append);
-        match &cmd.assignments[0].value {
-            AssignmentValue::Scalar(word) => assert_eq!(word.to_string(), "x"),
-            AssignmentValue::Array(_) => panic!("expected scalar assignment"),
-        }
+        let assignment = only_assignment("arr[i=0]+=x");
+        assert_eq!(assignment.name, "arr");
+        assert_eq!(assignment.index.as_deref(), Some("i=0"));
+        assert!(assignment.append);
+        assert_eq!(scalar_value(&assignment).to_string(), "x");
     }
 
     #[test]
     fn test_assoc_append_assignment_with_equal_in_subscript_parses_as_assignment() {
-        let parser = Parser::new("assoc[key=value]+=x");
-        let script = parser.parse().expect("script should parse");
-        let cmd = match &script.commands[0] {
-            Command::Simple(cmd) => cmd,
-            other => panic!("expected simple command, got: {other:?}"),
-        };
-        assert_eq!(cmd.assignments.len(), 1);
-        assert_eq!(cmd.assignments[0].name, "assoc");
-        assert_eq!(cmd.assignments[0].index.as_deref(), Some("key=value"));
-        assert!(cmd.assignments[0].append);
-        match &cmd.assignments[0].value {
-            AssignmentValue::Scalar(word) => assert_eq!(word.to_string(), "x"),
-            AssignmentValue::Array(_) => panic!("expected scalar assignment"),
-        }
+        let assignment = only_assignment("assoc[key=value]+=x");
+        assert_eq!(assignment.name, "assoc");
+        assert_eq!(assignment.index.as_deref(), Some("key=value"));
+        assert!(assignment.append);
+        assert_eq!(scalar_value(&assignment).to_string(), "x");
     }
 
     fn nested_command_substitution(levels: usize) -> String {

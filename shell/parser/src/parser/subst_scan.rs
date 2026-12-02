@@ -1004,6 +1004,8 @@ fn split_subst_body(s: &str) -> Option<(&str, usize)> {
 mod tests {
     use super::*;
 
+    include!("../../tests/support/quoted_heredoc_delimiters.rs");
+
     fn body(s: &str) -> Option<&str> {
         split_subst_body(s).map(|(b, _)| b)
     }
@@ -1055,15 +1057,7 @@ mod tests {
 
     #[test]
     fn quoted_heredoc_delimiters_remove_only_double_quote_escapes() {
-        for (delimiter, eof) in [
-            ("\"EO\\\nF\"", "EOF"),
-            ("\"E\\\"OF\"", "E\"OF"),
-            ("\"E\\\\OF\"", "E\\OF"),
-            ("\"E\\$OF\"", "E$OF"),
-            ("\"E\\`OF\"", "E`OF"),
-            ("\"E\\qOF\"", "E\\qOF"),
-            ("'E\\\"OF'", "E\\\"OF"),
-        ] {
+        for (delimiter, eof) in QUOTED_HEREDOC_DELIMITERS {
             let command = format!(": <<{delimiter}\nbody\n{eof}\n");
             let source = format!("{command}) suffix");
             assert_eq!(body(&source), Some(command.as_str()), "{source:?}");

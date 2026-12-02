@@ -343,69 +343,52 @@ mod tests {
     use super::*;
     use crate::parser::Parser;
 
-    fn parse(script: &str) -> Script {
-        Parser::new(script).parse().unwrap()
+    /// Validates `script` against the default execution limits.
+    fn check(script: &str) -> Result<(), BudgetError> {
+        validate(&Parser::new(script).parse().unwrap(), &ExecutionLimits::default())
+    }
+
+    /// `depth` nested `for` loops over `words` around one `echo`.
+    fn nested_for_loops(depth: usize, words: &str) -> String {
+        let mut script = String::new();
+        for i in 0..depth {
+            script.push_str(&format!("for x{i} in {words}; do "));
+        }
+        script.push_str("echo body; ");
+        script.push_str(&"done; ".repeat(depth));
+        script
     }
 
     #[test]
     fn accepts_simple_script() {
-        let ast = parse("echo hello; echo world");
-        let limits = ExecutionLimits::default();
-        assert!(validate(&ast, &limits).is_ok());
+                assert!(check("echo hello; echo world").is_ok());
     }
 
     #[test]
     fn accepts_reasonable_for_loop() {
-        let ast = parse("for i in 1 2 3; do echo $i; done");
-        let limits = ExecutionLimits::default();
-        assert!(validate(&ast, &limits).is_ok());
+                assert!(check("for i in 1 2 3; do echo $i; done").is_ok());
     }
 
     #[test]
     fn accepts_reasonable_brace_range() {
-        let ast = parse("echo {1..100}");
-        let limits = ExecutionLimits::default();
-        assert!(validate(&ast, &limits).is_ok());
+                assert!(check("echo {1..100}").is_ok());
     }
 
     #[test]
     fn rejects_huge_brace_range() {
-        let ast = parse("echo {1..999999999}");
-        let limits = ExecutionLimits::default();
-        let err = validate(&ast, &limits).unwrap_err();
+        let err = check("echo {1..999999999}").unwrap_err();
         assert!(matches!(err, BudgetError::BraceRangeTooLarge { .. }));
     }
 
     #[test]
     fn rejects_deeply_nested_loops() {
-        // 11 nested for loops
-        let mut script = String::new();
-        for i in 0..11 {
-            script.push_str(&format!("for x{i} in a b; do "));
-        }
-        script.push_str("echo deep; ");
-        for _ in 0..11 {
-            script.push_str("done; ");
-        }
-        let ast = parse(&script);
-        let limits = ExecutionLimits::default();
-        let err = validate(&ast, &limits).unwrap_err();
+        let err = check(&nested_for_loops(11, "a b")).unwrap_err();
         assert!(matches!(err, BudgetError::LoopNestingTooDeep { .. }));
     }
 
     #[test]
     fn accepts_10_nested_loops() {
-        let mut script = String::new();
-        for i in 0..10 {
-            script.push_str(&format!("for x{i} in a; do "));
-        }
-        script.push_str("echo ok; ");
-        for _ in 0..10 {
-            script.push_str("done; ");
-        }
-        let ast = parse(&script);
-        let limits = ExecutionLimits::default();
-        assert!(validate(&ast, &limits).is_ok());
+        assert!(check(&nested_for_loops(10, "a")).is_ok());
     }
 
     #[test]
@@ -414,14 +397,7 @@ mod tests {
         use super::super::span::Span;
         let mut commands = Vec::new();
         for _ in 0..50_001 {
-            commands.push(Command::Simple(SimpleCommand {
-                expansion_line: Some(1),
-                name: Word::literal("true"),
-                args: vec![],
-                redirects: vec![],
-                assignments: vec![],
-                span: Span::new(),
-            }));
+            commands.push(Command::Simple(SimpleCommand::literal("true", &[])));
         }
         let ast = Script {
             commands,
@@ -438,25 +414,19 @@ mod tests {
 
     #[test]
     fn accepts_commands_within_limit() {
-        let ast = parse("echo 1; echo 2; echo 3");
-        let limits = ExecutionLimits::default();
-        assert!(validate(&ast, &limits).is_ok());
+                assert!(check("echo 1; echo 2; echo 3").is_ok());
     }
 
     #[test]
     fn brace_range_with_step() {
-        let ast = parse("echo {1..1000000..1000}");
-        let limits = ExecutionLimits::default();
-        // 1000 elements with step 1000 — should pass
-        assert!(validate(&ast, &limits).is_ok());
+                // 1000 elements with step 1000 — should pass
+        assert!(check("echo {1..1000000..1000}").is_ok());
     }
 
     #[test]
     fn quoted_brace_range_skipped() {
-        let ast = parse(r#"echo "{1..999999999}""#);
-        let limits = ExecutionLimits::default();
-        // Quoted — no brace expansion
-        assert!(validate(&ast, &limits).is_ok());
+                // Quoted — no brace expansion
+        assert!(check(r#"echo "{1..999999999}""#).is_ok());
     }
 
     #[test]
@@ -490,17 +460,13 @@ mod tests {
     #[test]
     fn command_substitution_in_word_checked() {
         // Command substitution with nested loops should be checked
-        let ast = parse("echo $(for i in {1..999999999}; do echo $i; done)");
-        let limits = ExecutionLimits::default();
-        let err = validate(&ast, &limits).unwrap_err();
+        let err = check("echo $(for i in {1..999999999}; do echo $i; done)").unwrap_err();
         assert!(matches!(err, BudgetError::BraceRangeTooLarge { .. }));
     }
 
     #[test]
     fn quoted_command_substitution_is_still_checked() {
-        let ast = parse(r#"echo "$(for i in {1..999999999}; do echo $i; done)""#);
-        let limits = ExecutionLimits::default();
-        let err = validate(&ast, &limits).unwrap_err();
+        let err = check(r#"echo "$(for i in {1..999999999}; do echo $i; done)""#).unwrap_err();
         assert!(matches!(err, BudgetError::BraceRangeTooLarge { .. }));
     }
 }
