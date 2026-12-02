@@ -231,7 +231,7 @@ Starting evidence contains 5 exact and 1 structural occurrences.
 
 Consolidate repeated literal-word constructors, AST printing arms, parse budget setup, and printer quota construction. Keep test-only public wrappers out of the production implementation.
 
-Parser provenance updates are prohibited here. Budget and printer paths enforce allocation/work limits, so the cleanup needs existing bounded-printer and parser failure tests rather than relabeling these production copies as fixtures.
+Completed on December 2, 2026: `Word`'s `Display` and the bounded printer render parts through one `write_word_parts` function; the sinks differ only in per-part fuel admission and how substitution bodies print. The printer's part reconstruction no longer clones a part into a temporary word, the test-only `word_text`/`reconstruct_word` copies are gone, bounded printers come from `Printer::bounded`, the two public bounded entry points share `print_bounded` (comsub printing keeps its no-precheck policy), and `quoted_literal` derives from `literal`. Parse, recovery, strict-body, fuel/work-threshold, prefix, lexer, lazy-token, `Display` and printer output are byte-identical across 43,853 corpus scripts. Removed exact `38b802926746a28e`, `39522d2940861044`, `4a1e7a1f5e3f8942`, `8617b0d879532e20`, `b0c3385aae063fb6` and structural `430f85b7bb990e52`, with a `shellParser` provenance entry.
 
 Affected paths:
 

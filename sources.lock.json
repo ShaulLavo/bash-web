@@ -1514,6 +1514,14 @@
         ],
         "change": "Enumerate malformed-substitution header characters instead of maintaining a loop counter.",
         "reason": "Pass the blocking explicit_counter_loop lint while preserving Unicode character offsets and existing recovery decisions."
+      },
+      {
+        "paths": [
+          "shell/parser/src/parser/ast.rs",
+          "shell/parser/src/parser/print_cmd.rs"
+        ],
+        "change": "Render word parts through one write_word_parts function shared by Word Display and the bounded printer; the sinks differ only in per-part fuel admission and whether substitution bodies print inline or stream through the quota. Build bounded printers with Printer::bounded and share the public bounded entry points through print_bounded. Reconstruct non-literal parts without cloning them into a temporary Word. Delete the test-only word_text/reconstruct_word copies and derive Word::quoted_literal from Word::literal.",
+        "reason": "Remove duplicated printing and quota setup reported by the duplicate-code gate. Output, fuel and work charging, and failure points are unchanged: parse, printer and Display output match the previous parser byte for byte across the compatibility and fuzz-fixture corpus. No upstream test removed."
       }
     ],
     "removedUpstreamTests": [

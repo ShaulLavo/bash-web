@@ -367,146 +367,15 @@ impl Word {
     /// Create a quoted literal word (no brace/glob expansion).
     pub fn quoted_literal(s: impl Into<String>) -> Self {
         Self {
-            parts: vec![WordPart::Literal(s.into())],
             quoted: true,
-            has_unquoted_glob: false,
-            part_quoted: Vec::new(),
-            raw: None,
+            ..Self::literal(s)
         }
     }
 }
 
 impl fmt::Display for Word {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for part in &self.parts {
-            match part {
-                WordPart::Literal(s) => write!(f, "{}", s)?,
-                WordPart::Variable(name) => write!(f, "${}", name)?,
-                WordPart::BadSubstitution(text) => write!(f, "{}", text)?,
-                // Printed as shell text (re-parsed by alias expansion);
-                // never `Debug` (TM-INF-022).
-                WordPart::CommandSubstitution(cmd) | WordPart::FileSubstitution(cmd) => {
-                    write!(f, "$({})", super::print_cmd::inline_commands(cmd))?
-                }
-                WordPart::UnparsedCommandSubstitution { source, .. } => {
-                    write!(f, "$({})", source)?
-                }
-                WordPart::ArithmeticExpansion(expr) => write!(f, "$(({}))", expr)?,
-                WordPart::ParameterExpansion {
-                    name,
-                    operator,
-                    operand,
-                    colon_variant,
-                } => match operator {
-                    ParameterOp::UseDefault => {
-                        let c = if *colon_variant { ":" } else { "" };
-                        write!(f, "${{{}{}-{}}}", name, c, operand)?
-                    }
-                    ParameterOp::AssignDefault => {
-                        let c = if *colon_variant { ":" } else { "" };
-                        write!(f, "${{{}{}={}}}", name, c, operand)?
-                    }
-                    ParameterOp::UseReplacement => {
-                        let c = if *colon_variant { ":" } else { "" };
-                        write!(f, "${{{}{}+{}}}", name, c, operand)?
-                    }
-                    ParameterOp::Error => {
-                        let c = if *colon_variant { ":" } else { "" };
-                        write!(f, "${{{}{}?{}}}", name, c, operand)?
-                    }
-                    ParameterOp::RemovePrefixShort => write!(f, "${{{}#{}}}", name, operand)?,
-                    ParameterOp::RemovePrefixLong => write!(f, "${{{}##{}}}", name, operand)?,
-                    ParameterOp::RemoveSuffixShort => write!(f, "${{{}%{}}}", name, operand)?,
-                    ParameterOp::RemoveSuffixLong => write!(f, "${{{}%%{}}}", name, operand)?,
-                    ParameterOp::ReplaceFirst {
-                        pattern,
-                        replacement,
-                    } => write!(f, "${{{}/{}/{}}}", name, pattern, replacement)?,
-                    ParameterOp::ReplaceAll {
-                        pattern,
-                        replacement,
-                    } => write!(f, "${{{}///{}/{}}}", name, pattern, replacement)?,
-                    ParameterOp::UpperFirst => write!(f, "${{{}^{}}}", name, operand)?,
-                    ParameterOp::UpperAll => write!(f, "${{{}^^{}}}", name, operand)?,
-                    ParameterOp::LowerFirst => write!(f, "${{{},{}}}", name, operand)?,
-                    ParameterOp::LowerAll => write!(f, "${{{},,{}}}", name, operand)?,
-                    ParameterOp::ToggleFirst => write!(f, "${{{}~{}}}", name, operand)?,
-                    ParameterOp::ToggleAll => write!(f, "${{{}~~{}}}", name, operand)?,
-                },
-                WordPart::Length(name) => write!(f, "${{#{}}}", name)?,
-                WordPart::ArrayAccess { name, index } => write!(f, "${{{}[{}]}}", name, index)?,
-                WordPart::ArrayLength(name) => write!(f, "${{#{}[@]}}", name)?,
-                WordPart::ArrayIndices { name, star } => {
-                    write!(f, "${{!{}[{}]}}", name, if *star { '*' } else { '@' })?
-                }
-                WordPart::Substring {
-                    name,
-                    offset,
-                    length,
-                } => {
-                    if let Some(len) = length {
-                        write!(f, "${{{}:{}:{}}}", name, offset, len)?
-                    } else {
-                        write!(f, "${{{}:{}}}", name, offset)?
-                    }
-                }
-                WordPart::IndirectExpansion {
-                    name,
-                    operator,
-                    operand,
-                    colon_variant,
-                } => {
-                    if let Some(op) = operator {
-                        let c = if *colon_variant { ":" } else { "" };
-                        let op_char = match op {
-                            ParameterOp::UseDefault => "-",
-                            ParameterOp::AssignDefault => "=",
-                            ParameterOp::UseReplacement => "+",
-                            ParameterOp::Error => "?",
-                            _ => "",
-                        };
-                        write!(f, "${{!{}{}{}{}}}", name, c, op_char, operand)?
-                    } else {
-                        write!(f, "${{!{}}}", name)?
-                    }
-                }
-                WordPart::IndirectSuffix { name, suffix } => write!(f, "${{!{name}{suffix}}}")?,
-                WordPart::PrefixMatch { prefix, star } => {
-                    write!(f, "${{!{}{}}}", prefix, if *star { '*' } else { '@' })?
-                }
-                WordPart::UnparsedProcessSubstitution { source, is_input } => {
-                    write!(f, "{}({})", if *is_input { "<" } else { ">" }, source)?
-                }
-                WordPart::ProcessSubstitution { commands, is_input } => {
-                    let prefix = if *is_input { "<" } else { ">" };
-                    write!(
-                        f,
-                        "{}({})",
-                        prefix,
-                        super::print_cmd::inline_commands(commands)
-                    )?
-                }
-                WordPart::Transformation { name, operator } => {
-                    write!(f, "${{{}@{}}}", name, operator)?
-                }
-                WordPart::CompoundAssignment {
-                    name,
-                    append,
-                    elements,
-                } => {
-                    let op = if *append { "+=" } else { "=" };
-                    write!(f, "{}{}(", name, op)?;
-                    for (i, element) in elements.iter().enumerate() {
-                        if i > 0 {
-                            write!(f, " ")?;
-                        }
-                        write!(f, "{}", element)?;
-                    }
-                    write!(f, ")")?
-                }
-            }
-        }
-        Ok(())
+        super::print_cmd::write_word_parts(&mut super::print_cmd::InlineParts(f), &self.parts)
     }
 }
 
