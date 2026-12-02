@@ -1,7 +1,6 @@
 import { resolve } from "node:path";
 import { baseFamilyDirectory } from "./package-directory.ts";
 
-const root = resolve(import.meta.dirname, "../..");
 const families = {
   coreutils: [
     "env",
@@ -53,6 +52,7 @@ export const familyProgramNames = Array.from(owners.keys());
 export function familyWasmPath(name: string): string {
   const owner = owners.get(name);
   if (!owner) throw new Error(`Unknown family program: ${name}`);
+  const root = resolve(import.meta.dirname, "../..");
   return resolve(baseFamilyDirectory(root, owner), "dist", `${name}.wasm`);
 }
 
