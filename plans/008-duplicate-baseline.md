@@ -43,12 +43,12 @@ The schemes differ per family:
 
 The owner (December 2, 2026) allows dedupe PRs to refresh only `sourceHash` and `sourceHashes` in `scripts/fixtures/*.json`, following the #185 precedent. Every such PR must:
 
-- Prove every case, seed, script, oracle result and Bash observation byte-identical by comparing old and new fixtures with the hash fields removed, and publish that comparison's output in the PR description.
+- Prove every case, seed, script, oracle result and Bash observation byte-identical with a script that compares the old and new fixtures with the hash fields removed, and post that script's output in the PR description.
 - Show the frozen replay tests and every fixture-validation negative probe passing or failing exactly as before.
 - Get an independent Sol review before merge.
 - State in the PR description that it follows the #185 precedent.
 
-The same terms cover parser `sources.lock.json` pins only when the pinned upstream source bytes are unchanged and only first-party wrapper or generator code moved. A change to pinned upstream bytes is a separate owner question.
+The same terms cover parser `sources.lock.json` pins only when the pinned upstream source bytes are unchanged and only first-party wrapper or generator code moved. If a change would alter the pinned upstream bytes themselves, stop and report it to the owner as a separate question; do not make that change.
 
 <a id="stale-fingerprints"></a>
 
