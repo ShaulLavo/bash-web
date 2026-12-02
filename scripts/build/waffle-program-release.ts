@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
+import { lockedVersion, readBunLock, registryTarball } from "./bun-lock.ts";
 import { assertProgramRuntimeIdentity } from "./check-waffle-release.ts";
 import { readMetadata, verifyInstalledWaffle } from "./installed-waffle.ts";
 import {
@@ -66,7 +67,7 @@ export function verifyInstalledPrograms(root: string, bytes: Uint8Array) {
   const installed = verifyInstalledWaffle(root);
   const release = readProgramRelease(root, bytes, installed.required);
   assert.ok(Array.isArray(release.packages));
-  const locks = metadataRecord(readMetadata(resolve(root, "package-lock.json")).packages);
+  const lock = readBunLock(root);
   const names = new Set<string>();
   const verified = new Set<string>();
   let artifactCount = 0;
@@ -79,9 +80,10 @@ export function verifyInstalledPrograms(root: string, bytes: Uint8Array) {
     const directory = installed.directories.get(name);
     if (!directory) continue;
     verified.add(name);
+    assert.equal(lockedVersion(lock, name), release.version, `${name}: unselected lock entry`);
     assert.equal(
-      metadataRecord(locks[`node_modules/${name}`]).resolved,
       pkg.url,
+      registryTarball(name, String(release.version)),
       `${name}: unselected archive`,
     );
     const metadata = readMetadata(resolve(directory, "package.json"));

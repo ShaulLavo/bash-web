@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve } from "node:path";
 import { test } from "node:test";
+import { lockedPackage, readBunLock, registryTarball } from "../bun-lock.ts";
 import { assertPackageHostInterface, parseHostInterface } from "../waffle-host-interface.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -36,10 +37,9 @@ async function readJson(path: string): Promise<Record<string, unknown>> {
   return record(value);
 }
 const pkg = await readJson("package.json");
-const lock = await readJson("package-lock.json");
+const lock = readBunLock(root);
 const sources = await readJson("sources.lock.json");
 const sourceWaffle = record(sources.waffle);
-const bunLock = await readFile(resolve(root, "bun.lock"), "utf8");
 
 test("browser entry uses a placement-only Waffle peer and an exact development install", () => {
   const peerDependencies = record(pkg.peerDependencies);
@@ -60,20 +60,15 @@ test("browser entry uses a placement-only Waffle peer and an exact development i
   const peerMetadata = optionalRecord(pkg.peerDependenciesMeta);
   const waffleMetadata = optionalRecord(peerMetadata?.["@waffle-os/runtime"]);
   assert.notEqual(waffleMetadata?.optional, true);
-  const packages = record(lock.packages);
-  const rootPackage = record(packages[""]);
+  const rootPackage = record(record(lock.workspaces)[""]);
   assert.equal(record(rootPackage.peerDependencies)["@waffle-os/runtime"], peer);
   assert.equal(record(rootPackage.devDependencies)["@waffle-os/runtime"], pin);
-  const lockedWaffle = record(packages["node_modules/@waffle-os/runtime"]);
-  const resolved = lockedWaffle.resolved;
-  assert.equal(resolved, sourceWaffle.tarball);
-  const integrity = text(lockedWaffle.integrity);
-  assert.match(integrity, /^sha512-/);
-  assert.ok(bunLock.includes(integrity));
-  assert.equal(lockedWaffle.version, sourceWaffle.version);
+  const [resolution, , , integrity] = lockedPackage(lock, "@waffle-os/runtime");
+  assert.equal(resolution, `@waffle-os/runtime@${version}`);
+  assert.equal(sourceWaffle.tarball, registryTarball("@waffle-os/runtime", version));
+  assert.match(text(integrity), /^sha512-/);
   assert.ok(!strings(pkg.trustedDependencies).includes("@waffle-os/runtime"));
-  assert.ok(bunLock.includes(pin));
-  assert.ok(bunLock.includes('"trustedDependencies"'));
+  assert.ok(!strings(lock.trustedDependencies).includes("@waffle-os/runtime"));
   assert.ok(
     Object.keys(optionalRecord(pkg.allowScripts) ?? {}).every(
       (name) => !name.startsWith("@waffle-os/runtime@"),

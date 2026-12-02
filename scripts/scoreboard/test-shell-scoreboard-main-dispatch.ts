@@ -171,7 +171,7 @@ async function setup(scratch: string) {
     authority.workflowPath,
     ".github/actions/wasi-sdk/action.yml",
     "package.json",
-    "package-lock.json",
+    "bun.lock",
     "scripts/scoreboard/scoreboard-tests.ts",
     "scripts/scoreboard/shell-scoreboard.ts",
     "scripts/scoreboard/shell-scoreboard-floor.ts",
@@ -718,7 +718,7 @@ test("the first ordinary main push carries requirements beyond later Waffle mani
         },
       }),
     );
-    put(value.root, "package-lock.json", "{}\n");
+    put(value.root, "bun.lock", "{}\n");
     const headSha = commit(value.root, "adopt Waffle .129");
     assert.throws(
       () => assertControllerTrust(value.root, value.raw.selected),

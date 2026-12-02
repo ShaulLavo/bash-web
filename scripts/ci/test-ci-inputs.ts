@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dependencyInputs, nativeInputs } from "./ci-inputs.ts";
+import { nativeInputs } from "./ci-inputs.ts";
 
 const waffle = "0.0.147";
 const entry = (path: string, id = "abc") => `100644 blob ${id}\t${path}`;
@@ -63,19 +63,6 @@ test("native inputs reject mutable or mismatched release identities", () => {
   assert.throws(() => nativeInputs([], "^0.0.147"));
   assert.throws(() => nativeInputs([], "npm:@waffle-os/relay@0.0.147"));
   assert.throws(() => nativeInputs([], "00.0.147"));
-});
-
-test("dependency cache ignores only root package patch bumps", () => {
-  const lock = {
-    version: "0.0.1",
-    packages: { "": { version: "0.0.1" }, dependency: { version: "1.2.3" } },
-  };
-  const first = dependencyInputs(JSON.stringify(lock));
-  lock.version = "0.0.2";
-  lock.packages[""].version = "0.0.2";
-  assert.equal(first, dependencyInputs(JSON.stringify(lock)));
-  lock.packages.dependency.version = "1.2.4";
-  assert.notEqual(first, dependencyInputs(JSON.stringify(lock)));
 });
 
 test("native build commands invalidate binaries", () => {
