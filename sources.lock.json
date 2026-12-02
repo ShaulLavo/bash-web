@@ -70,16 +70,16 @@
   },
   "waffle": {
     "repository": "https://github.com/ShaulLavo/waffle",
-    "revision": "2b5dc406e3aa5dff61b78e3f905993b4fd50cb4a",
+    "revision": "7a0177d53e7ae07fb5e81dc7ecf7271384539120",
     "package": "@waffle-os/runtime",
-    "version": "0.0.163",
-    "specifier": "0.0.163",
-    "tarball": "https://registry.npmjs.org/@waffle-os/runtime/-/runtime-0.0.163.tgz",
+    "version": "0.0.167",
+    "specifier": "0.0.167",
+    "tarball": "https://registry.npmjs.org/@waffle-os/runtime/-/runtime-0.0.167.tgz",
     "license": "MIT",
     "descriptorAdapter": "Original local Rust logical-to-physical fd translation and WASI path_open flags/rights adapter, from docs/host-abi.md at the selected revision. No copied runtime implementation. Native MemoryFs uses its own same-node/new-description operation; unexported buffers retain their explicit boundary. See docs/descriptor-reopening.md and plan 004.",
     "permissionAdapter": "Original local Rust adapter from runtime_fs.path_permissions_get documentation at the selected revision. No copied upstream implementation. Preserve the four-word supported-mode/access contract; query metadata without opening payloads. Test-only storage conformance imports fs/vfs-internal.ts from the same pinned source module as SharedFilesystem; product composition stays default FAST and the frozen runner stays public memory.",
     "strategy": "Exact selected host-interface integer required by the JavaScript shell adapter and every installed family; wildcard peer controls placement only. The exact selected runtime archive remains the development dependency for browser builds and tests. One application-created runtime per page owns shared services. No runtime source tree is vendored. Waffle reports runtime_proc startup failures only through typed parent outcomes and full host diagnostics, without child-stdio bytes even before adapter entry. Host-root reporting stays unchanged. Waffle owns lowest-free preopen placement and the single wasi-libc scanner patch; every locally built WASI guest final-links the patched sysroot.",
-    "archiveSha256": "e1ed6ec50a46e5f636ff0957822ec0b27d94f7dd68047ce1895abc1c7fb492a8",
+    "archiveSha256": "e3889edfda6d8f424a2555cfb072a4df47019e2401922f2c96616de53458eb96",
     "buildInputs": {
       "packagePath": "packages/waffle",
       "builderSha256": "ca434a0cd312f42128cac86ea6a2c5cf8d1fa6600f52aa7d7810151847c7044c",
@@ -87,8 +87,8 @@
       "commandCwdPatchSha256": "fdbb43dea7b7a6accdb4269269323dd2f58734a40d037bb3d5f0c1080664c9fd"
     },
     "hostInterface": 4,
-    "archiveBytes": 2210699,
-    "tag": "@waffle-os/runtime@0.0.163"
+    "archiveBytes": 2215816,
+    "tag": "@waffle-os/runtime@0.0.167"
   },
   "wafflePrograms": {
     "version": "0.0.25",
@@ -844,8 +844,8 @@
     "upstreamPath": "libc-bottom-half/sources/preopens.c",
     "sdk": "wasi-sdk 34.0",
     "patchOwner": "waffle",
-    "patchPath": ".build/waffle-inputs/2b5dc406e3aa5dff61b78e3f905993b4fd50cb4a/packages/waffle/patches/wasi-libc/preopen-scan.patch",
-    "builder": ".build/waffle-inputs/2b5dc406e3aa5dff61b78e3f905993b4fd50cb4a/packages/waffle/scripts/build-wasi-libc.sh",
+    "patchPath": ".build/waffle-inputs/7a0177d53e7ae07fb5e81dc7ecf7271384539120/packages/waffle/patches/wasi-libc/preopen-scan.patch",
+    "builder": ".build/waffle-inputs/7a0177d53e7ae07fb5e81dc7ecf7271384539120/packages/waffle/scripts/build-wasi-libc.sh",
     "changes": "After prestat BADF, query fdstat: continue past an open non-preopen, stop at a genuinely absent fd, preserve fatal handling of other errors. Every local WASI guest uses the owned patched sysroot at final link; Rust self-contained libc is disabled.",
     "documentation": "docs/wasi-libc.md"
   },

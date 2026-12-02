@@ -18,7 +18,7 @@
         "@singapore-editor/textbuffer": "https://github.com/ShaulLavo/singapore/releases/download/singapore-47d5f77a721ef68572f8f729dac7342230f178cb/singapore-editor-textbuffer-0.2.9.tgz",
         "@types/bun": "1.4.4",
         "@types/node": "26.6.3",
-        "@waffle-os/runtime": "0.0.163",
+        "@waffle-os/runtime": "0.0.167",
         "@webgpu/types": "0.1.74",
         "esbuild": "0.28.2",
         "ghostty-public": "https://github.com/ShaulLavo/ghostty-webgpu/releases/download/v0.3.34-feeb78fa9/ghostty-webgpu.tgz",
@@ -619,7 +619,7 @@
 
     "@waffle-os/ripgrep": ["@waffle-os/ripgrep@0.0.25", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-5tdWKrMM+YKf6BRuYJLwduCRodT5G1TYXwfEBGucHQUvwavXUzgffbaVBxU0T/jrskCt0kkUxgDy9RG+S39buA=="],
 
-    "@waffle-os/runtime": ["@waffle-os/runtime@0.0.163", "", {}, "sha512-pDVlEIHIixuRiJgfSVGGbML/uGLFJUZv0MPryJzJwxjlIXrBlBUTRZGUYl7K0cEQ0V13hU1zfRp93a1BS4nFIQ=="],
+    "@waffle-os/runtime": ["@waffle-os/runtime@0.0.167", "", {}, "sha512-oEO45KGoD+ROCS6U/oV29kwHK96MA9o5tYvCldysRMPM6U3c83hEk+u3g+cvIVsp6Iwl3E/wPflZN0r7EGHtPg=="],
 
     "@waffle-os/sed": ["@waffle-os/sed@0.0.25", "", { "peerDependencies": { "@waffle-os/runtime": "*" } }, "sha512-i6Hyu0KC1/mHR50RN947yTsMoA3KftucXPT804GklrmSjzsxhNycdgi9KDU5dF9c0Q1KDhgINflOP4H3wINHsg=="],
 
