@@ -39,9 +39,15 @@ test("Bun always runs the frozen install and caches only downloads", () => {
   const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
   assert.doesNotMatch(workflow, /npm (ci|install)|package-lock|cache: npm/);
   assert.match(workflow, /key: bun-downloads-.*steps\.inputs\.outputs\.dependencies/);
-  // A warm cache must never skip the frozen install; only downloads are cached.
+  // A warm cache must never skip prepare's frozen install; only downloads are cached.
   assert.doesNotMatch(workflow, /path: node_modules|steps\.packages\./);
-  assert.match(workflow, /\n      - run: bun install --frozen-lockfile --ignore-scripts\n/);
+  const steps: unknown = parse(workflow)?.jobs?.prepare?.steps;
+  assert.ok(Array.isArray(steps));
+  const install = steps.filter(
+    (step) => step?.run === "bun install --frozen-lockfile --ignore-scripts",
+  );
+  assert.equal(install.length, 1);
+  assert.equal(install[0].if, undefined);
 });
 
 test("native and WASI producers always execute instead of restoring successful results", () => {
