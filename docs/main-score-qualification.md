@@ -8,7 +8,7 @@ The binding records both commits and the executor ref. Admission requires the ex
 
 Preparation resolves the predecessor. Folding preserves its passes, every earlier admitted observation of this source and the fresh observation. A successful producer and upload alone do not admit a dispatch result: the entire dispatch workflow must complete successfully. Repository, workflow, branch, source, predecessor, run, attempt, producer, upload logs and archive digests remain mandatory.
 
-Admission considers every successful dispatch record for the matching source. Each executor's controller closure must match the consuming controller, including the root version blobs in `package.json` and `package-lock.json`. A newer branch dispatch does not supersede an earlier successful record.
+Admission considers every successful dispatch record for the matching source. Each executor's controller closure must match the consuming controller, including the root version blobs in `package.json` and `bun.lock`. A newer branch dispatch does not supersede an earlier successful record.
 
 This protocol does not allow arbitrary branch dispatches, PR scores, source substitutions, static baselines or skipped main edges. It cannot qualify a source with an unresolved predecessor.
 

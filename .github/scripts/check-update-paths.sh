@@ -24,7 +24,7 @@ check_record_type() {
 
 while IFS= read -r -d '' path; do
   case "$path" in
-    package.json|package-lock.json|bun.lock|sources.lock.json) ;;
+    package.json|bun.lock|sources.lock.json) ;;
     *) echo "::error::Dependency updater changed a forbidden path: $path" >&2; exit 1 ;;
   esac
   if ! git cat-file -e "HEAD:$path"; then

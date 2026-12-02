@@ -13,14 +13,6 @@ function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-export function dependencyInputs(text: string) {
-  const lock = object(JSON.parse(text));
-  delete lock.version;
-  const packages = object(lock.packages);
-  delete object(packages[""]).version;
-  return JSON.stringify(lock);
-}
-
 export function nativeInputs(
   entries: readonly string[],
   waffle: unknown,
@@ -43,17 +35,17 @@ function hash(text: string) {
 
 export function ciInputs(revision: string, root = resolve(import.meta.dirname, "../..")) {
   const git = (args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
-  const lock = git(["show", `${revision}:package-lock.json`]);
+  const dependencies = hash(git(["show", `${revision}:bun.lock`]));
   const pkg = object(JSON.parse(git(["show", `${revision}:package.json`])));
   const entries = git(["ls-tree", "-rz", "--full-tree", revision]).split("\0").filter(Boolean);
   return {
-    dependencies: hash(dependencyInputs(lock)),
+    dependencies,
     native: hash(
       nativeInputs(
         entries,
         object(pkg.devDependencies)["@waffle-os/runtime"],
         object(pkg.scripts),
-        hash(dependencyInputs(lock)),
+        dependencies,
       ),
     ),
   };

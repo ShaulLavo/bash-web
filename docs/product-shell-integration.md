@@ -24,7 +24,7 @@ The test checks four behaviors on the mounted page and requires zero `pageerror`
 
 ## Package pins
 
-The editor and terminal test packages use public GitHub release archive URLs in `package.json`, with package integrity recorded in `package-lock.json` and `bun.lock`. The `ghostty-public` install name keeps this fixture separate from the demo's protected Ghostty source pin in `sources.lock.json`.
+The editor and terminal test packages use public GitHub release archive URLs in `package.json`, with package integrity recorded in `bun.lock`. The `ghostty-public` install name keeps this fixture separate from the demo's protected Ghostty source pin in `sources.lock.json`.
 
 The bash-web adapter, shell worker, and shell guest come directly from the current workspace rather than a published `bash-web` archive. Because the fixture tests the workspace adapter against the workspace's installed `@waffle-os/runtime`, `tests/product-shell.spec.ts` runs without a published-adapter host-interface skip check.
 
@@ -33,9 +33,9 @@ The bash-web adapter, shell worker, and shell guest come directly from the curre
 | `@singapore-editor/core`, `@singapore-editor/textbuffer` | `0.2.11`, `0.2.9` | GitHub release `singapore-47d5f77a721ef68572f8f729dac7342230f178cb` in `package.json` |
 | `ghostty-public` | `ghostty-webgpu` `0.3.34` | GitHub release `v0.3.34-feeb78fa9` in `package.json` |
 | Workspace bash-web adapter, worker, and guest | `src/index.ts`, `src/session.ts`, `/shell-worker.js`, `public/programs/shell-engine.wasm` | Current workspace build |
-| `@waffle-os/runtime` | Selected Waffle runtime and `/fs-worker.js` | `package.json`, `sources.lock.json.waffle`, `package-lock.json`, and `bun.lock` |
+| `@waffle-os/runtime` | Selected Waffle runtime and `/fs-worker.js` | `package.json`, `sources.lock.json.waffle`, and `bun.lock` |
 
-To qualify a newer public Singapore or Ghostty release, update the release archive URLs in `package.json` and regenerate `package-lock.json` and `bun.lock`. Do not edit `sources.lock.json` for those editor or terminal test pins.
+To qualify a newer public Singapore or Ghostty release, update the release archive URLs in `package.json` and regenerate `bun.lock`. Do not edit `sources.lock.json` for those editor or terminal test pins.
 
 ## Run and scope
 

@@ -1,7 +1,6 @@
-import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
+import { baseFamilyDirectory } from "./package-directory.ts";
 
-const require = createRequire(import.meta.url);
 const families = {
   coreutils: [
     "env",
@@ -53,7 +52,8 @@ export const familyProgramNames = Array.from(owners.keys());
 export function familyWasmPath(name: string): string {
   const owner = owners.get(name);
   if (!owner) throw new Error(`Unknown family program: ${name}`);
-  return resolve(dirname(require.resolve(owner)), "../dist", `${name}.wasm`);
+  const root = resolve(import.meta.dirname, "../..");
+  return resolve(baseFamilyDirectory(root, owner), "dist", `${name}.wasm`);
 }
 
 export function familyWasiAdapter(name: string): string | undefined {

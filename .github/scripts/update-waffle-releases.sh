@@ -119,5 +119,4 @@ update_programs() {
 update_runtime
 update_programs
 bash .github/scripts/update-hotkeys.sh
-npm install --package-lock-only --ignore-scripts --force
 bun install --lockfile-only --ignore-scripts

@@ -171,7 +171,8 @@ async function setup(scratch: string) {
     authority.workflowPath,
     ".github/actions/wasi-sdk/action.yml",
     "package.json",
-    "package-lock.json",
+    "bun.lock",
+    "bunfig.toml",
     "scripts/scoreboard/scoreboard-tests.ts",
     "scripts/scoreboard/shell-scoreboard.ts",
     "scripts/scoreboard/shell-scoreboard-floor.ts",
@@ -718,7 +719,7 @@ test("the first ordinary main push carries requirements beyond later Waffle mani
         },
       }),
     );
-    put(value.root, "package-lock.json", "{}\n");
+    put(value.root, "bun.lock", "{}\n");
     const headSha = commit(value.root, "adopt Waffle .129");
     assert.throws(
       () => assertControllerTrust(value.root, value.raw.selected),
@@ -829,7 +830,7 @@ function restoreEnvironment(original: Record<string, string | undefined>): void 
 
 test("controller trust binds every imported module and dependency manifest", async () => {
   await fixture(async (value) => {
-    assert.equal(controllerInputs(value.root, value.executorSha).length, 11);
+    assert.equal(controllerInputs(value.root, value.executorSha).length, 12);
     const binding: MainDispatchBinding = value.raw.selected;
     assertControllerTrust(value.root, binding);
     assert.notDeepEqual(
@@ -837,6 +838,7 @@ test("controller trust binds every imported module and dependency manifest", asy
       controllerInputs(value.root, value.executorSha),
     );
     const movedDependencies = [
+      "bunfig.toml",
       "scripts/scoreboard/scoreboard-tests.ts",
       "scripts/scoreboard/shell-scoreboard-main-dispatch-evidence.ts",
       "scripts/scoreboard/shell-scoreboard-main-evidence.ts",

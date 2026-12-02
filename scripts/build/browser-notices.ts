@@ -1,5 +1,6 @@
 import { readFile, readdir, mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { baseFamilyDirectory } from "./package-directory.ts";
 
 async function noticeNames(directory: string): Promise<string[]> {
   const entries = await readdir(resolve(root, directory), { withFileTypes: true });
@@ -17,16 +18,17 @@ async function noticeNames(directory: string): Promise<string[]> {
 }
 
 const root = resolve(import.meta.dirname, "../..");
+const baseFamily = (name: string) => baseFamilyDirectory(root, name);
 let text = await readFile(resolve(root, "dist/THIRD_PARTY_NOTICES.txt"), "utf8");
 for (const [label, directory] of [
   ["Ghostty terminal", ".sources/ghostty-webgpu"],
   ["Waffle runtime", "node_modules/@waffle-os/runtime"],
   ["Hotkeys", "node_modules/@fregat/hotkeys"],
   ["Remix component", "node_modules/remix"],
-  ["Coreutils", "node_modules/@waffle-os/coreutils"],
-  ["Findutils", "node_modules/@waffle-os/findutils"],
-  ["Grep", "node_modules/@waffle-os/grep"],
-  ["Sed", "node_modules/@waffle-os/sed"],
+  ["Coreutils", baseFamily("@waffle-os/coreutils")],
+  ["Findutils", baseFamily("@waffle-os/findutils")],
+  ["Grep", baseFamily("@waffle-os/grep")],
+  ["Sed", baseFamily("@waffle-os/sed")],
   ["Ripgrep", "node_modules/@waffle-os/ripgrep"],
 ]) {
   const names = await noticeNames(directory);
