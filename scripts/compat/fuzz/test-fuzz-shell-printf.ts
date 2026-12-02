@@ -1,5 +1,9 @@
 import * as fuzzer from "../../fuzz-shell-printf.ts";
-import { assertFuzzSourceIdentity, syntheticFixture } from "./fuzz-test-observation.ts";
+import {
+  assertFuzzSourceIdentity,
+  seededIdentityMutations,
+  syntheticFixture,
+} from "./fuzz-test-observation.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -175,25 +179,7 @@ test("comparison is byte-exact, healthy and strict without stderr normalization"
 
 test("fixture validation rejects identity, grammar, encoding and process mutations", () => {
   assert.deepEqual(validateFixture(path, fixtureFor(), options), matrixCases());
-  for (const change of [
-    (f: Fixture) => {
-      f.schema = 2;
-    },
-    (f: Fixture) => {
-      f.sourceHash = "changed";
-    },
-    (f: Fixture) => {
-      f.sourceHashes["fuzz-shell-results.ts"] = "changed";
-    },
-    (f: Fixture) => {
-      f.sourceHashes["shell-process-group.ts"] = "changed";
-    },
-    (f: Fixture) => {
-      f.bash = "GNU bash, version 5.2.0";
-    },
-    (f: Fixture) => {
-      f.oraclePath = "/bin/sh";
-    },
+  for (const change of seededIdentityMutations<Fixture>(fuzzer.sourceFiles).concat([
     (f: Fixture) => {
       f.environment = { ...environment, locale: "C.UTF-8" };
     },
@@ -252,7 +238,7 @@ test("fixture validation rejects identity, grammar, encoding and process mutatio
       f.cases[0].bash.stdoutBase64 = Buffer.alloc(outputLimit).toString("base64");
       f.cases[0].bash.stderrBase64 = "AA==";
     },
-  ]) {
+  ])) {
     const fixture = fixtureFor();
     change(fixture);
     assert.throws(() => validateFixture(path, fixture, options));

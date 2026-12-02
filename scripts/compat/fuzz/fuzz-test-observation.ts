@@ -25,6 +25,43 @@ export function assertFuzzSourceIdentity(
   );
 }
 
+type SeededIdentity = {
+  schema: number;
+  sourceHash: string;
+  sourceHashes: Record<string, string>;
+  bash: string;
+  oraclePath: string;
+};
+
+/**
+ * Fixture mutations every seeded fuzzer must reject: schema, aggregate hash, each recorded source
+ * digest, Bash version and oracle path. Digest keys come from the fuzzer's own `sourceFiles`, and
+ * each digest mutation fails the test when the fixture has no digest under that name, so it can
+ * never miss its key by adding a new one.
+ */
+export function seededIdentityMutations<F extends SeededIdentity>(
+  sourceFiles: readonly string[],
+): ((fixture: F) => void)[] {
+  const digests = sourceFiles.map((name) => (fixture: F) => {
+    assert.ok(Object.hasOwn(fixture.sourceHashes, name), `fixture records no ${name} digest`);
+    fixture.sourceHashes[name] = "stale";
+  });
+  return [
+    (fixture: F) => {
+      fixture.schema = 2;
+    },
+    (fixture: F) => {
+      fixture.sourceHash = "stale";
+    },
+    (fixture: F) => {
+      fixture.bash = "GNU bash, version 5.2.0";
+    },
+    (fixture: F) => {
+      fixture.oraclePath = "/bin/bash";
+    },
+  ].concat(digests);
+}
+
 export function observation(patch: Partial<ProcessResult> = {}): ProcessResult {
   return {
     status: 0,
