@@ -26,11 +26,18 @@ export function lockedPackage(lock: Record<string, unknown>, name: string): unkn
   return entry;
 }
 
-export function lockedVersion(lock: Record<string, unknown>, name: string): string {
-  return String(lockedPackage(lock, name)[0]).slice(name.length + 1);
+// The version and archive Bun installs for `name`. An empty registry field is the only
+// one that makes Bun fetch the default registry archive that releases record.
+export function lockedArchive(
+  lock: Record<string, unknown>,
+  name: string,
+): { version: string; url: string } {
+  const [resolution, registry] = lockedPackage(lock, name);
+  assert.equal(registry, "", `${name}: bun.lock must fetch from the default registry`);
+  const version = String(resolution).slice(name.length + 1);
+  return { version, url: registryTarball(name, version) };
 }
 
-// Bun records registry packages as name@version, so the archive is the default registry URL.
 export function registryTarball(name: string, version: string): string {
   return `https://registry.npmjs.org/${name}/-/${name.split("/").at(-1)}-${version}.tgz`;
 }

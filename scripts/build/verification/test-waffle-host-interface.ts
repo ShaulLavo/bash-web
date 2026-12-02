@@ -212,6 +212,25 @@ test("bun.lock must select the released family version", (context) => {
   assert.throws(() => verifyInstalledPrograms(f.root, f.bytes), /unselected lock entry/);
 });
 
+for (const [name, check] of [
+  ["@waffle-os/runtime", (f: ReturnType<typeof fixture>) => verifyInstalledWaffle(f.root)],
+  [
+    "@waffle-os/coreutils",
+    (f: ReturnType<typeof fixture>) => verifyInstalledPrograms(f.root, f.bytes),
+  ],
+] as const) {
+  test(`bun.lock must fetch ${name} from the default registry`, (context) => {
+    const f = fixture(context);
+    f.change("bun.lock", (lock) => {
+      const packages = Object(lock.packages);
+      packages[name] = [packages[name][0], "https://mirror.invalid/archive.tgz"].concat(
+        packages[name].slice(2),
+      );
+    });
+    assert.throws(() => check(f), /must fetch from the default registry/);
+  });
+}
+
 for (const path of ["guest.wasm", "guest-program.json"]) {
   test(`changed ${path} is rejected independently of host compatibility`, (context) => {
     const f = fixture(context);

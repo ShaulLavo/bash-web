@@ -35,14 +35,13 @@ test("the existing shell check stays red if any producer or moved check fails or
   assert.match(gate.run, /exit 1/);
 });
 
-test("Bun installs from bun.lock and caches downloads by its contents", () => {
+test("Bun always runs the frozen install and caches only downloads", () => {
   const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
   assert.doesNotMatch(workflow, /npm (ci|install)|package-lock|cache: npm/);
   assert.match(workflow, /key: bun-downloads-.*steps\.inputs\.outputs\.dependencies/);
-  assert.match(
-    workflow,
-    /steps\.packages\.outputs\.cache-hit != 'true' \|\| steps\.downloads\.outputs\.cache-hit != 'true'/,
-  );
+  // A warm cache must never skip the frozen install; only downloads are cached.
+  assert.doesNotMatch(workflow, /path: node_modules|steps\.packages\./);
+  assert.match(workflow, /\n      - run: bun install --frozen-lockfile --ignore-scripts\n/);
 });
 
 test("native and WASI producers always execute instead of restoring successful results", () => {

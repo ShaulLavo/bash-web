@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { lockedVersion, readBunLock, registryTarball } from "./bun-lock.ts";
+import { lockedArchive, readBunLock } from "./bun-lock.ts";
 import { packageDirectory } from "./package-directory.ts";
 import {
   assertPackageHostInterface,
@@ -44,13 +44,9 @@ function familyDirectories(root: string): Map<string, string> {
 }
 
 function runtimeLockEntry(root: string, selected: Record<string, unknown>): void {
-  const version = lockedVersion(readBunLock(root), "@waffle-os/runtime");
-  assert.equal(version, selected.version, "Unselected Bun runtime release");
-  assert.equal(
-    selected.tarball,
-    registryTarball("@waffle-os/runtime", version),
-    "Unselected runtime archive",
-  );
+  const locked = lockedArchive(readBunLock(root), "@waffle-os/runtime");
+  assert.equal(locked.version, selected.version, "Unselected Bun runtime release");
+  assert.equal(selected.tarball, locked.url, "Unselected runtime archive");
 }
 
 export function verifyInstalledWaffle(

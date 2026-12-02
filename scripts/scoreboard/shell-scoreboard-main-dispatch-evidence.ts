@@ -35,6 +35,7 @@ const controllerPaths = [
   ".github/actions/wasi-sdk/action.yml",
   "package.json",
   "bun.lock",
+  "bunfig.toml",
   "scripts/scoreboard/scoreboard-tests.ts",
   "scripts/scoreboard/shell-scoreboard.ts",
   "scripts/scoreboard/shell-scoreboard-floor.ts",

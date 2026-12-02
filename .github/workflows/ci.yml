@@ -143,18 +143,11 @@ jobs:
       - id: inputs
         run: node scripts/ci/ci-inputs.ts
       - uses: actions/cache@v4
-        id: downloads
         with:
           path: ~/.bun/install/cache
           key: bun-downloads-${{ runner.os }}-${{ runner.arch }}-bun1.4.4-${{ steps.inputs.outputs.dependencies }}
           restore-keys: bun-downloads-${{ runner.os }}-${{ runner.arch }}-bun1.4.4-
-      - uses: actions/cache@v4
-        id: packages
-        with:
-          path: node_modules
-          key: packages-${{ runner.os }}-${{ runner.arch }}-bun1.4.4-${{ steps.inputs.outputs.dependencies }}
-      - if: steps.packages.outputs.cache-hit != 'true' || steps.downloads.outputs.cache-hit != 'true'
-        run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun install --frozen-lockfile --ignore-scripts
       - run: npm run sources:browser && npm run build:worker && npm run build:node-harness
       - name: Pack shared JavaScript inputs
         run: tar -I 'zstd -T0 -1' -cf "$RUNNER_TEMP/javascript.tar.zst" node_modules .sources .build/browser .build/node dist/shell-worker.js dist/fs-worker.js
@@ -576,9 +569,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26.12.1
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
       - uses: ./.github/actions/javascript
       - uses: ./.github/actions/native
       - uses: actions/cache@v4

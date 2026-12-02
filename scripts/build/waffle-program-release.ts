@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
-import { lockedVersion, readBunLock, registryTarball } from "./bun-lock.ts";
+import { lockedArchive, readBunLock } from "./bun-lock.ts";
 import { assertProgramRuntimeIdentity } from "./check-waffle-release.ts";
 import { readMetadata, verifyInstalledWaffle } from "./installed-waffle.ts";
 import {
@@ -80,12 +80,9 @@ export function verifyInstalledPrograms(root: string, bytes: Uint8Array) {
     const directory = installed.directories.get(name);
     if (!directory) continue;
     verified.add(name);
-    assert.equal(lockedVersion(lock, name), release.version, `${name}: unselected lock entry`);
-    assert.equal(
-      pkg.url,
-      registryTarball(name, String(release.version)),
-      `${name}: unselected archive`,
-    );
+    const locked = lockedArchive(lock, name);
+    assert.equal(locked.version, release.version, `${name}: unselected lock entry`);
+    assert.equal(pkg.url, locked.url, `${name}: unselected archive`);
     const metadata = readMetadata(resolve(directory, "package.json"));
     assert.equal(metadata.version, release.version, `${name}: unselected family version`);
     assertProgramDependencies(metadata, pkg);
