@@ -52,6 +52,16 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// A Bash `name`: an ASCII letter or underscore, then ASCII letters, digits
+/// and underscores. Variable and array names in assignments and expansions.
+pub fn is_name(text: &str) -> bool {
+    let mut bytes = text.bytes();
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
 /// Shell state that changes how text parses, taken from the interpreter
 /// when a parse starts (bash reads and parses a line at a time, so an
 /// `alias` or `shopt -s extglob` affects the lines after it).
@@ -1671,10 +1681,7 @@ impl<'a> Parser<'a> {
             return false;
         };
         let lhs = word[..eq].strip_suffix('+').unwrap_or(&word[..eq]);
-        let name = lhs.split('[').next().unwrap_or(lhs);
-        !name.is_empty()
-            && !name.starts_with(|c: char| c.is_ascii_digit())
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        is_name(lhs.split('[').next().unwrap_or(lhs))
     }
 
     /// Parse a single command (simple or compound)
@@ -3632,12 +3639,7 @@ impl<'a> Parser<'a> {
             None => (lhs, false),
         };
         let base = name.split('[').next().unwrap_or(name);
-        let valid = base
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            && base.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-        if !valid {
+        if !is_name(base) {
             return None;
         }
         let name = name.to_string();
@@ -7159,6 +7161,16 @@ fn cond_term(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn names_are_ascii_identifiers() {
+        for name in ["a", "_", "_a1", "A_B9"] {
+            assert!(is_name(name), "{name:?}");
+        }
+        for text in ["", "1a", "a-b", "a b", "é", "aé", "a[1]", "!", "$a"] {
+            assert!(!is_name(text), "{text:?}");
+        }
+    }
 
     #[test]
     fn test_parse_simple_command() {

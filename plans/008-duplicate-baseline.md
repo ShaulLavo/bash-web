@@ -194,7 +194,9 @@ Starting evidence contains 6 exact and 0 structural occurrences.
 
 Extract the repeated escape/quote/delimiter transition handling in lexer.rs and subst_scan.rs, including the ASCII identifier rule shared with expand/operand.rs.
 
-The lexer is protected parser-provenance code. Command substitution and expansion have different quote contexts; a shared transition helper needs the parser API and substitution-boundary regressions together.
+Completed on December 2, 2026: the parser owns the Bash name rule as `shell_parser::is_name`, and the lexer's assignment and subscript checks, the parser's assignment checks and the engine's `operand::scalar_name` use it. The lexer reads `N>&`/`N<&` targets and double-quote backslash escapes through one helper each, and quote-started words finish through `marked_continuation` and `globbed_continuation`, with each caller still deciding its own empty-field rule. The substitution scanner's code, arithmetic and parameter frames open quotes and escapes through `open_quote`; double-quote frames keep their own transitions. Parse, recovery, strict-body, fuel/work-threshold, prefix, lexer, lazy-token and printer output are byte-identical across 43,853 corpus scripts. Removed exact `2cad2d33e140a265`, `5f16af179fc35550`, `a14e91386e0c2705`, `b53ae5e2a487c21c` and `c6de007e0fdf07bb`, with a `shellParser` provenance entry.
+
+Kept `8cefc1df885ff6e8`: the unquoted-word and quoted-continuation extglob group scanners treat quotes and `\$` inside a group differently, so merging them is a behavior change that needs GNU Bash 5.3.15 observations first.
 
 Affected paths:
 
