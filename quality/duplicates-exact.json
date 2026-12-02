@@ -16,7 +16,6 @@
     "0f197f1f9e6675b8": 1,
     "11371444ed1e6b1a": 1,
     "11da20f3a1435317": 1,
-    "12c5d8032a211740": 1,
     "17c1a89875ab49e6": 1,
     "19bdcb80f12b9fdc": 1,
     "1b5ea281280c3900": 1,
@@ -29,7 +28,6 @@
     "2080ada5f7f7a01e": 2,
     "21ff09937964f407": 1,
     "241560c73c4834e9": 1,
-    "25262ba421525b6a": 1,
     "275acab1ac6ab2b4": 2,
     "27652b37464b43fd": 2,
     "299b555c275d0d39": 1,
@@ -37,7 +35,6 @@
     "2af72d46f958c349": 1,
     "2c11d2109a56326e": 1,
     "2cad2d33e140a265": 1,
-    "2d4cf2af23ae0569": 1,
     "340d74fd9b38a04f": 1,
     "3713eb4518c4258e": 1,
     "38175ab65a0a8dfd": 1,
@@ -63,7 +60,6 @@
     "49997267e595ea8f": 1,
     "49f2630b2f7160b1": 1,
     "4a1e7a1f5e3f8942": 1,
-    "4d0bb1df41677594": 1,
     "4e35b27e39554812": 1,
     "4e9fd7cd85990f3c": 1,
     "51cc303ac692d778": 1,
@@ -87,13 +83,11 @@
     "681d649bb28fb64f": 1,
     "682bc3d1c3fa884b": 1,
     "687292491864bb94": 1,
-    "69229c0bb541d112": 1,
     "6b6977d022f42e4e": 1,
     "6ba5806f97fcd3b4": 1,
     "6bc401e8aba87983": 1,
     "6cbee886b7b091b8": 1,
     "6eb3db8b9af4b6be": 1,
-    "7012078e4ce22671": 1,
     "70abc20b8b554904": 1,
     "718660df9c447f5a": 1,
     "71dcb4e690e52479": 1,
@@ -113,9 +107,6 @@
     "81eb8faf39564b89": 1,
     "8223a10c9294e83b": 1,
     "8349bddfabd5cc9f": 1,
-    "840db1969be75dab": 1,
-    "8416138b04d098cb": 1,
-    "8478281e51986e16": 1,
     "8617b0d879532e20": 1,
     "86c63ffd408d772c": 1,
     "87fce1c6d0ba8b2b": 1,
@@ -159,7 +150,6 @@
     "a99ba257e8c66ce8": 1,
     "ab3c4e4814f7454b": 1,
     "ab3f76b0bf4db72c": 1,
-    "ab971cd262e37fbf": 1,
     "ac1181c32a6e2530": 1,
     "ac96c720d253cbb9": 1,
     "ace27d1e6572fb8c": 1,
@@ -182,7 +172,6 @@
     "bda32bf2052f6381": 1,
     "c15edc4d1368f1f4": 1,
     "c1ecccec567672fe": 1,
-    "c25c34ed99e4e3e0": 1,
     "c2727c3cf7858e2c": 1,
     "c29414022126b095": 1,
     "c3d6386bf2aed9eb": 1,
@@ -196,7 +185,6 @@
     "cb6118b7c2ca23f3": 1,
     "cb7d121a8c707252": 1,
     "cd36d7310b13ae64": 1,
-    "cd3add9b066c88be": 1,
     "cdcb3e67bf49fe9e": 1,
     "ceae78c65ae45893": 1,
     "d0c3d0bc1d952f04": 1,
@@ -211,12 +199,10 @@
     "ddd8682eb87baae9": 1,
     "de43bf7a3fe108d6": 1,
     "df23970e71f69987": 1,
-    "e395208fc692e248": 1,
     "e40460b079bef175": 1,
     "e62d1512947fb93a": 1,
     "e8dab78a603c020a": 1,
     "e8fab7ef708b5932": 1,
-    "e93231f8fc5bf274": 1,
     "e96631dbad7bdb2d": 1,
     "e984239b844957d0": 1,
     "ebedf3b6df948e02": 1,
@@ -307,11 +293,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/arithmetic.rs:748-754 (future_frame_and_scalar_snapshot_storage_are_admitted_before_growth); shell/engine/src/arithmetic.rs:816-822 (recursive_cycles_are_domain_errors_but_parser_depth_is_resource_failure); preserve scenario-specific failure evidence."
     },
-    "12c5d8032a211740": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-functions.ts:599-608 (generateCases); scripts/fuzz-shell-printf.ts:444-452 (generateCases); The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-execution"
-    },
     "17c1a89875ab49e6": {
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:2237-2250 (parse_while); shell/parser/src/parser/mod.rs:2275-2288 (parse_until); Parser provenance lives in protected sources.lock.json. These branches deliberately differ in error text and grammar entry points; characterize invalid syntax before extraction in a dedicated parser change.",
@@ -365,11 +346,6 @@
       "reason": "Remove shell/engine/src/process.rs:594-605 (kill_group); shell/engine/src/runtime.rs:1254-1265 (kill_group); The parent track exclusively owns executor.rs, io.rs, runtime.rs, runtime/wasi.rs and their adjacent process support. Editing these clones concurrently would overlap that migration.",
       "plan": "plans/008-duplicate-baseline.md#neutral-support"
     },
-    "25262ba421525b6a": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-arithmetic.ts:114-122 (optionsFor); scripts/fuzz-shell-braces.ts:153-161 (optionsFor); Fuzzer source files and shared helpers are hashed into frozen scripts/fixtures records. This lane may not change those records. Extraction needs a separate provenance-reviewed change that proves frozen case and oracle bytes stay identical.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-options"
-    },
     "275acab1ac6ab2b4": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions at shell/engine/tests/words.rs:1397-1404; shell/engine/tests/words.rs:525-532; shell/engine/tests/words.rs:928-935; preserve scenario-specific failure evidence."
@@ -400,11 +376,6 @@
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/lexer.rs:1058-1074 (read_word_from); shell/parser/src/parser/lexer.rs:1179-1195 (read_word_from); The lexer is protected parser-provenance code. Command substitution and expansion have different quote contexts; a shared transition helper needs the parser API and substitution-boundary regressions together.",
       "plan": "plans/008-duplicate-baseline.md#parser-scanner"
-    },
-    "2d4cf2af23ae0569": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-braces.ts:121-142 (optionsFor); scripts/fuzz-shell-substitution-boundaries.ts:232-241 (optionsFor); The clone includes release evidence validation. A mistake could admit a changed Bash observation. The protected fixture hashes and all existing negative probes must be reviewed together outside this lane.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-validation"
     },
     "340d74fd9b38a04f": {
       "kind": "fixture",
@@ -519,11 +490,6 @@
       "reason": "Remove shell/parser/src/parser/print_cmd.rs:1037-1046 (reconstruct_word); shell/parser/src/parser/print_cmd.rs:1584-1593 (reconstruct_word); Parser provenance updates are prohibited here. Budget and printer paths enforce allocation/work limits, so the cleanup needs existing bounded-printer and parser failure tests rather than relabeling these production copies as fixtures.",
       "plan": "plans/008-duplicate-baseline.md#parser-budget-ast"
     },
-    "4d0bb1df41677594": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-braces.ts:120-129 (optionsFor); scripts/fuzz-shell-substitution-boundaries.ts:231-240 (optionsFor); The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-execution"
-    },
     "4e35b27e39554812": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/state.rs:2873-2878 (saved_local_reference_targets_are_snapshot_payloads); shell/engine/src/state.rs:3439-3444 (snapshot_admits_saved_local_and_prefix_payloads_before_copying); preserve scenario-specific failure evidence."
@@ -621,11 +587,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/interpreter.rs:5041-5048 (with_limits); shell/engine/src/interpreter/command_builtin/tests.rs:111-118 (new); preserve scenario-specific failure evidence."
     },
-    "69229c0bb541d112": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-job-lifetime.ts:198-205 (generateCases); scripts/fuzz-shell-printf.ts:432-439 (generateCases); The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-execution"
-    },
     "6b6977d022f42e4e": {
       "kind": "deferred",
       "reason": "Remove shell/engine/src/arithmetic.rs:292-301 (expression); shell/engine/src/arithmetic.rs:456-465 (unary); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
@@ -648,11 +609,6 @@
     "6eb3db8b9af4b6be": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/tests/words.rs:883-894 (case_pattern_scanning_and_nested_token_admission_yield_and_cancel); shell/engine/tests/words.rs:1328-1339 (trim_pattern_scanning_and_token_admission_yield_and_cancel); preserve scenario-specific failure evidence."
-    },
-    "7012078e4ce22671": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-braces.ts:142-148 (optionsFor); scripts/fuzz-shell-substitution-boundaries.ts:257-263 (optionsFor); The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-execution"
     },
     "70abc20b8b554904": {
       "kind": "fixture",
@@ -737,21 +693,6 @@
     "8349bddfabd5cc9f": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/interpreter.rs:5664-5674 (function_memory_background_calls_share_pool_with_next_session_start_and_refund); shell/engine/tests/words/functions.rs:157-167 (park); preserve scenario-specific failure evidence."
-    },
-    "840db1969be75dab": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-functions.ts:588-593 (generateCases); scripts/fuzz-shell-path.ts:520-525 (generateCases); The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-execution"
-    },
-    "8416138b04d098cb": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-arithmetic.ts:129-143 (randomFor); scripts/fuzz-shell-substitution-boundaries.ts:287-301 (randomFor); Fuzzer source files and shared helpers are hashed into frozen scripts/fixtures records. This lane may not change those records. Extraction needs a separate provenance-reviewed change that proves frozen case and oracle bytes stay identical.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-options"
-    },
-    "8478281e51986e16": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-functions.ts:580-593 (generateCases); scripts/fuzz-shell-job-lifetime.ts:187-202 (generateCases); Fuzzer source files and shared helpers are hashed into frozen scripts/fixtures records. This lane may not change those records. Extraction needs a separate provenance-reviewed change that proves frozen case and oracle bytes stay identical.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-options"
     },
     "8617b0d879532e20": {
       "kind": "deferred",
@@ -945,11 +886,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/parser/src/parser/ast.rs:1262-1269 (command_list_with_operators); shell/parser/src/parser/ast.rs:1508-1515 (command_variants_constructible); preserve scenario-specific failure evidence."
     },
-    "ab971cd262e37fbf": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-braces.ts:120-128 (optionsFor); scripts/fuzz-shell-control-flow.ts:970-978 (optionsFor); The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-execution"
-    },
     "ac1181c32a6e2530": {
       "kind": "deferred",
       "reason": "Remove shell/engine/src/expand/pattern.rs:374-380 (matches_pathname); shell/engine/src/expand/pattern.rs:502-508 (remove); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
@@ -1048,11 +984,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/tests/words/printf.rs:375-383 (printf_small_invocation_is_one_write_and_large_output_uses_4096_byte_records); shell/engine/tests/words/printf.rs:400-408 (printf_repeated_format_and_percent_b_stop_each_flush_at_invocation_end); preserve scenario-specific failure evidence."
     },
-    "c25c34ed99e4e3e0": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-functions.ts:578-588 (matrixCases); scripts/fuzz-shell-path.ts:510-520 (matrixCases); Fuzzer source files and shared helpers are hashed into frozen scripts/fixtures records. This lane may not change those records. Extraction needs a separate provenance-reviewed change that proves frozen case and oracle bytes stay identical.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-options"
-    },
     "c2727c3cf7858e2c": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/process.rs:981-987 (dropped_pending_finish_preserves_abandon_cleanup); shell/engine/src/process.rs:1083-1089 (pid_kill_leaves_descendants_for_group_cleanup_without_background); preserve scenario-specific failure evidence."
@@ -1109,11 +1040,6 @@
     "cd36d7310b13ae64": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/tests/words.rs:524-529 (scalar_replace_rhs_cancellation_restores_prefix_frames); shell/engine/tests/words/readonly.rs:107-113 (cancelled_expansion_restores_local_attributes_and_preserves_global_readonly); preserve scenario-specific failure evidence."
-    },
-    "cd3add9b066c88be": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-braces.ts:148-158 (optionsFor); scripts/fuzz-shell-substitution-boundaries.ts:263-273 (optionsFor); Fuzzer source files and shared helpers are hashed into frozen scripts/fixtures records. This lane may not change those records. Extraction needs a separate provenance-reviewed change that proves frozen case and oracle bytes stay identical.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-options"
     },
     "cdcb3e67bf49fe9e": {
       "kind": "fixture",
@@ -1176,11 +1102,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/state.rs:3081-3091 (star_separator_is_fixed_size_snapshot_state_and_does_not_replace_live_ifs); shell/engine/src/state.rs:3145-3155 (ifs_field_binding_ignores_later_local_shadows_and_refreshes_on_return); preserve scenario-specific failure evidence."
     },
-    "e395208fc692e248": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-braces.ts:158-180 (optionsFor); scripts/fuzz-shell-substitution-boundaries.ts:273-295 (optionsFor); Fuzzer source files and shared helpers are hashed into frozen scripts/fixtures records. This lane may not change those records. Extraction needs a separate provenance-reviewed change that proves frozen case and oracle bytes stay identical.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-options"
-    },
     "e40460b079bef175": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for tests/runtime-shell.spec.ts:752-759 (an accumulating consumer cannot make the shell or transport buffer its input); tests/runtime-shell.spec.ts:828-833 (a slow terminal applies backpressure without growing the shell or output queue); preserve scenario-specific failure evidence."
@@ -1197,11 +1118,6 @@
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:408-416 (parse_expanded_word_with_limits); shell/parser/src/parser/mod.rs:473-481 (parse_substitution_token_with_limits); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
       "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "e93231f8fc5bf274": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-functions.ts:578-593 (matrixCases); scripts/fuzz-shell-printf.ts:421-436 (matrixCases); Fuzzer source files and shared helpers are hashed into frozen scripts/fixtures records. This lane may not change those records. Extraction needs a separate provenance-reviewed change that proves frozen case and oracle bytes stay identical.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-options"
     },
     "e96631dbad7bdb2d": {
       "kind": "fixture",

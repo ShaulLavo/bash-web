@@ -6,9 +6,12 @@ import { chmodSync, mkdirSync, lstatSync, mkdtempSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import {
+  familyVariantCoverage,
   outputLimit,
   runIfMain,
+  sampledCases,
   seededFuzzer,
+  sortedUnique,
   type ProcessResult,
   type RunOptions,
 } from "./fuzz-shell-results.ts";
@@ -488,38 +491,19 @@ export function matrixCases() {
   return cases;
 }
 export function generateCases(seed: number, count = defaultCount) {
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
-    throw new Error("invalid uint32 seed");
-  if (!Number.isSafeInteger(count) || count < 0 || count > maxGeneratedCount)
-    throw new Error(`invalid count (0..${maxGeneratedCount})`);
-  let state = seed >>> 0;
-  const next = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0);
-  const available = Array.from({ length: maxGeneratedCount }, (_, index) => index);
-  const cases = matrixCases();
-  for (let index = 0; index < count; index++) {
-    const selected = next() % available.length;
-    const tuple = available[selected];
-    available[selected] = available[available.length - 1];
-    available.pop();
-    cases.push(
-      makeCase("generated-" + index, {
-        family: "search",
-        variant: "generated",
-        path: generatedPaths[Math.floor(tuple / generatedValues.length)],
-        value: generatedValues[tuple % generatedValues.length],
-      }),
-    );
-  }
-  return cases;
+  const draw = { seed, count, limit: maxGeneratedCount };
+  return sampledCases(matrixCases(), draw, makeCase, (tuple) => ({
+    family: "search",
+    variant: "generated",
+    path: generatedPaths[Math.floor(tuple / generatedValues.length)],
+    value: generatedValues[tuple % generatedValues.length],
+  }));
 }
 export function coverage(cases: readonly Case[]) {
-  const unique = (fn: (item: Case) => string | undefined) =>
-    Array.from(new Set(cases.map(fn))).sort();
   return {
-    families: unique((item) => item.family),
-    variants: unique((item) => item.family + "/" + item.variant),
-    paths: unique((item) => item.path).filter((item) => item !== undefined),
-    queries: unique((item) => item.query).filter((item) => item !== undefined),
+    ...familyVariantCoverage(cases),
+    paths: sortedUnique(cases.map((item) => item.path)).filter((item) => item !== undefined),
+    queries: sortedUnique(cases.map((item) => item.query)).filter((item) => item !== undefined),
   };
 }
 const sandboxDirectories = new Map<string, string[]>();

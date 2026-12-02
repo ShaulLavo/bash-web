@@ -310,4 +310,6 @@ The first fuzz slice moved the shared harness for control flow, functions, job l
 Functions, job lifetime, path and printf now hash their own source, `fuzz-shell-results.ts` and `shell-process-group.ts`; they no longer depend on `fuzz-shell-control-flow.ts`. Echo hashes itself, printf, results and the process group.
 That slice refreshed only `sourceHash` and `sourceHashes` in the affected fixtures.
 
-Still open: the arithmetic and readonly drivers on `fuzz-shell-process.ts`, the words and parse-boundaries option parsers, and the braces and substitution option and seed code.
+The second slice shared option parsing and seeds: one flag reader behind the seeded and the brace/substitution CLIs, the `lcg` and `xorshift32` generators, the sampled-tuple case generator, and the coverage summaries. Each grammar keeps its own defaults, zero-seed state and usage text.
+
+Still open: the arithmetic and readonly drivers on `fuzz-shell-process.ts`, the words and parse-boundaries option parsers, and the PATH fuzzer's private process runner.

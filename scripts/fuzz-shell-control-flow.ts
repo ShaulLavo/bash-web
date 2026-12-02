@@ -12,6 +12,7 @@ import {
   bashBin,
   candidateShell,
   healthy,
+  lcg,
   loadReplays,
   matches,
   oracleBash,
@@ -23,6 +24,7 @@ import {
   selfQueue,
   parseFrozenFixture,
   seededFilename,
+  sortedUnique,
   validateFrozenFixture,
   writeFixture,
   writeReport,
@@ -179,19 +181,6 @@ export const fingerprint = () =>
     .digest("hex");
 const observe = 'cf_status=$?; printf "status=%s\\n" "$cf_status"; exit "$cf_status"';
 const print = (label: string) => `printf '${label}=<%s>\\n' "$v"`;
-
-function randomFor(seed: number) {
-  let state = seed >>> 0;
-  return {
-    next() {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-      return state;
-    },
-    pick<T>(items: readonly T[]): T {
-      return items[this.next() % items.length];
-    },
-  };
-}
 
 export function condition(kind: string | undefined): string {
   switch (kind) {
@@ -812,7 +801,7 @@ export function matrixCases(): Case[] {
 }
 
 export function generateCases(seed: number, count = defaultCount): Case[] {
-  const random = randomFor(seed);
+  const random = lcg(seed);
   const result = matrixCases();
   for (let index = 0; index < count; index++) {
     const family = random.pick(families.slice(0, 9));
@@ -847,9 +836,7 @@ export function generateCases(seed: number, count = defaultCount): Case[] {
 
 export function coverage(cases: Case[]) {
   const unique = (key: keyof Spec) =>
-    Array.from(
-      new Set(cases.flatMap((item) => (item[key] === undefined ? [] : [item[key]]))),
-    ).sort();
+    sortedUnique(cases.flatMap((item) => (item[key] === undefined ? [] : [item[key]])));
   return {
     families: unique("family"),
     depths: unique("depth"),
@@ -858,7 +845,7 @@ export function coverage(cases: Case[]) {
     terminators: unique("terminator"),
     contexts: unique("context"),
     levels: unique("level"),
-    tags: Array.from(new Set(cases.flatMap((item) => item.tags))).sort(),
+    tags: sortedUnique(cases.flatMap((item) => item.tags)),
   };
 }
 

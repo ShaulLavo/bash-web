@@ -211,6 +211,80 @@ export function sourceIdentity(sourceFiles: readonly string[]) {
   return { sourceHashes, fingerprint };
 }
 
+/** The distinct `values`, sorted with the default comparator, for fixture coverage summaries. */
+export function sortedUnique<T>(values: Iterable<T>): T[] {
+  return Array.from(new Set(values)).sort();
+}
+
+/** Coverage of the families and `family/variant` pairs in a family/variant grammar. */
+export function familyVariantCoverage(cases: readonly { family: string; variant: string }[]) {
+  return {
+    families: sortedUnique(cases.map((item) => item.family)),
+    variants: sortedUnique(cases.map((item) => item.family + "/" + item.variant)),
+  };
+}
+
+/** A seeded uint32 stream and a uniform pick over it. */
+export type Random = { next(): number; pick<T>(items: ArrayLike<T>): T };
+
+function randomFrom(step: () => number): Random {
+  return {
+    next: step,
+    pick: (items) => items[step() % items.length],
+  };
+}
+
+/** The linear congruential generator behind control flow and the sampled seeded grammars. */
+export function lcg(seed: number): Random {
+  let state = seed >>> 0;
+  return randomFrom(() => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0));
+}
+
+/** Marsaglia xorshift32; `zeroState` replaces a zero seed, which would otherwise stay zero. */
+export function xorshift32(seed: number, zeroState: number): Random {
+  let state = seed >>> 0 || zeroState;
+  return randomFrom(() => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>>= 0);
+  });
+}
+
+/**
+ * Draws `count` distinct tuple indices below `limit` in the order `lcg(seed)` selects them, after
+ * checking that `seed` is a uint32 and `count` is within 0..limit.
+ */
+function sampleTuples(seed: number, count: number, limit: number): number[] {
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
+    throw new Error("invalid uint32 seed");
+  if (!Number.isSafeInteger(count) || count < 0 || count > limit)
+    throw new Error(`invalid count (0..${limit})`);
+  const random = lcg(seed);
+  const available = Array.from({ length: limit }, (_, index) => index);
+  return Array.from({ length: count }, () => {
+    const selected = random.next() % available.length;
+    const tuple = available[selected];
+    available[selected] = available[available.length - 1];
+    available.pop();
+    return tuple;
+  });
+}
+
+/**
+ * The fixed `matrix` cases followed by `generated-<n>` cases for `count` tuples sampled without
+ * replacement from `0..limit`; `spec` maps a tuple index to its case parameters.
+ */
+export function sampledCases<Spec, Case>(
+  matrix: Case[],
+  draw: { seed: number; count: number; limit: number },
+  makeCase: (id: string, spec: Spec) => Case,
+  spec: (tuple: number) => Spec,
+): Case[] {
+  const tuples = sampleTuples(draw.seed, draw.count, draw.limit);
+  return matrix.concat(tuples.map((tuple, index) => makeCase("generated-" + index, spec(tuple))));
+}
+
 export function healthy(result: ProcessResult | EncodedResult): boolean {
   return (
     typeof result.status === "number" &&
@@ -292,17 +366,15 @@ export async function run(
   }
 }
 
-/** Parses the shared fuzzer CLI, starting from a fuzzer's default count and timeout. */
-export function sharedOptions(
+/**
+ * Reads the fuzzer flags into `options`. `--record-oracle` is accepted only when `recordOracle`
+ * is set; `--help`/`-h` calls `onHelp`.
+ */
+function readFuzzArgs(
   args: readonly string[],
-  defaults: { count: number; timeoutMs: number },
-): ReplayOptions {
-  const options: ReplayOptions = {
-    seed: 1,
-    count: defaults.count,
-    timeoutMs: defaults.timeoutMs,
-    replays: [],
-  };
+  options: ReplayOptions,
+  flags: { recordOracle: boolean; onHelp(): void },
+) {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (arg === "--queue-active") continue;
@@ -311,7 +383,7 @@ export function sharedOptions(
       continue;
     }
     if (arg === "--help" || arg === "-h") {
-      options.help = true;
+      flags.onHelp();
       continue;
     }
     const split = arg.indexOf("=");
@@ -325,12 +397,56 @@ export function sharedOptions(
     else if (name === "--timeout-ms") options.timeoutMs = Number(value);
     else if (name === "--shell") options.shell = resolve(value);
     else if (name === "--record") options.record = resolve(value);
-    else if (name === "--record-oracle") options.recordOracle = resolve(value);
+    else if (name === "--record-oracle" && flags.recordOracle)
+      options.recordOracle = resolve(value);
     else if (name === "--output") options.output = resolve(value);
     else if (name === "--replay") options.replays.push(resolve(value));
     else throw new Error("unknown option " + name);
   }
+}
+
+/** Parses the shared fuzzer CLI, starting from a fuzzer's default count and timeout. */
+export function sharedOptions(
+  args: readonly string[],
+  defaults: { count: number; timeoutMs: number },
+): ReplayOptions {
+  const options: ReplayOptions = {
+    seed: 1,
+    count: defaults.count,
+    timeoutMs: defaults.timeoutMs,
+    replays: [],
+  };
+  readFuzzArgs(args, options, {
+    recordOracle: true,
+    onHelp: () => {
+      options.help = true;
+    },
+  });
   validateOptions(options);
+  return options;
+}
+
+/**
+ * Parses the brace and substitution-boundary CLI: no oracle-only recording, unbounded count and
+ * timeout, and `--help` prints `usage` and exits.
+ */
+export function boundaryOptions(args: readonly string[], count: number, usage: string) {
+  const options: ReplayOptions = { count, seed: 1, timeoutMs: 2000, replays: [] };
+  readFuzzArgs(args, options, {
+    recordOracle: false,
+    onHelp: () => {
+      console.log(usage);
+      process.exit(0);
+    },
+  });
+  if (!Number.isSafeInteger(options.count) || options.count < 0) throw new Error("invalid count");
+  if (!Number.isInteger(options.seed) || options.seed < 0 || options.seed > 0xffffffff)
+    throw new Error("invalid uint32 seed");
+  if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1)
+    throw new Error("invalid timeout");
+  if (options.record && (options.replays.length || options.selfControl))
+    throw new Error("record cannot be combined with replay or Bash self-control");
+  if (options.selfControl && options.shell) throw new Error("self-control cannot select a shell");
   return options;
 }
 

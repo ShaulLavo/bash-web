@@ -7,7 +7,9 @@ import {
   bashBin,
   isRecord,
   runIfMain,
+  sampledCases,
   seededFuzzer,
+  sortedUnique,
   type FuzzFixture,
   type FuzzOptions,
 } from "./fuzz-shell-results.ts";
@@ -135,35 +137,21 @@ export function matrixCases(): Case[] {
   return result;
 }
 export function generateCases(seed: number, count = defaultCount): Case[] {
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
-    throw new Error("invalid uint32 seed");
-  if (!Number.isSafeInteger(count) || count < 0 || count > maxGeneratedCount)
-    throw new Error(`invalid count (0..${maxGeneratedCount})`);
-  let state = seed >>> 0;
-  const next = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0);
   // Sample semantic tuples without replacement. Non-matrix byte statuses make
   // every generated script new, not just a fresh id on an existing observation.
-  const available = Array.from({ length: maxGeneratedCount }, (_, index) => index);
-  const result = matrixCases();
-  for (let index = 0; index < count; index++) {
-    const selected = next() % available.length;
-    const tuple = available[selected];
-    available[selected] = available[available.length - 1];
-    available.pop();
-    result.push(
-      makeCase("generated-" + index, {
-        family: families[Math.floor(tuple / (scopes.length * generatedStatuses.length))],
-        scope: scopes[Math.floor(tuple / generatedStatuses.length) % scopes.length],
-        status: generatedStatuses[tuple % generatedStatuses.length],
-      }),
-    );
-  }
-  return result;
+  const draw = { seed, count, limit: maxGeneratedCount };
+  return sampledCases(matrixCases(), draw, makeCase, (tuple) => ({
+    family: families[Math.floor(tuple / (scopes.length * generatedStatuses.length))],
+    scope: scopes[Math.floor(tuple / generatedStatuses.length) % scopes.length],
+    status: generatedStatuses[tuple % generatedStatuses.length],
+  }));
 }
 export function coverage(cases: Case[]) {
-  const unique = (key: "family" | "scope" | "status") =>
-    Array.from(new Set(cases.map((item) => item[key]))).sort();
-  return { families: unique("family"), scopes: unique("scope"), statuses: unique("status") };
+  return {
+    families: sortedUnique(cases.map((item) => item.family)),
+    scopes: sortedUnique(cases.map((item) => item.scope)),
+    statuses: sortedUnique(cases.map((item) => item.status)),
+  };
 }
 function parseStringRecord(value: unknown): Record<string, string> {
   if (!isRecord(value)) throw new Error("invalid source hashes");

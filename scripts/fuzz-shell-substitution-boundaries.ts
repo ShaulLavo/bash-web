@@ -6,6 +6,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   bashBin,
+  boundaryOptions,
   decode,
   encode,
   matchesProcessResults,
@@ -14,20 +15,21 @@ import {
   runBoundaryFuzzer,
   runIfMain,
   runSync,
+  sortedUnique,
   validateBoundaryFixture,
   writeReport,
+  xorshift32,
   type BasicFixture,
   type Classification,
   type Counts,
   type EncodedResult,
   type FuzzOptions,
   type ProcessResult,
+  type Random,
   type RecordedCase,
   type ReplayOptions,
 } from "./fuzz-shell-results.ts";
 
-type Options = ReplayOptions;
-type Random = { next(): number; pick<T>(items: readonly T[]): T };
 type Opener =
   | "command"
   | "command-subshell"
@@ -218,76 +220,23 @@ const fingerprint = () =>
     .update(readFileSync(new URL("./fuzz-shell-results.ts", import.meta.url)))
     .digest("hex");
 
-export function optionsFor(args: string[]): Options {
-  const options: Options = { count: 600, seed: 1, timeoutMs: 2000, replays: [] };
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index];
-    if (arg === "--queue-active") continue;
-    if (arg === "--self-control") {
-      options.selfControl = true;
-      continue;
-    }
-    if (arg === "--help" || arg === "-h") {
-      console.log(
-        "Usage: npm run fuzz:shell-substitutions -- [options]\n" +
-          "  --count N       Seeded cases (default: 600), plus the fixed boundary matrix\n" +
-          "  --seed N        Unsigned 32-bit seed (default: 1; also run seed 42)\n" +
-          "  --timeout-ms N  Per-process timeout (default: 2000)\n" +
-          "  --shell PATH    Existing native shell-engine; never builds a binary\n" +
-          "  --self-control  Compare two fresh Bash processes; cannot record fixtures\n" +
-          "  --output PATH   Save JSON diagnostics\n" +
-          "  --record PATH   Record Bash 5.3.15 only when MISMATCH is zero\n" +
-          "  --replay PATH   Strict recorded replay without Bash (repeatable)\n" +
-          "  --help          Show this help\n\n" +
-          "The oracle is /usr/bin/bash 5.3.15 invoked with bash -c SCRIPT. Matching uses\n" +
-          "stdout bytes and exit status; stderr is diagnostic only. UNSUPPORTED is reserved\n" +
-          "for a successful Bash run where the candidate exits 2 with empty stdout and an\n" +
-          "explicit unsupported-feature diagnostic. Parse rejections and\n" +
-          "status 127 remain MISMATCH. The run queues through the host light queue and\n" +
-          "cleans its private scratch directory.",
-      );
-      process.exit(0);
-    }
-    const separator = arg.indexOf("=");
-    const name = separator < 0 ? arg : arg.slice(0, separator);
-    const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
-    if (!value || value.startsWith("--")) throw new Error(name + " needs a value");
-    if (name === "--count") options.count = Number(value);
-    else if (name === "--seed") {
-      options.seed = Number(value);
-      options.explicitSeed = true;
-    } else if (name === "--timeout-ms") options.timeoutMs = Number(value);
-    else if (name === "--shell") options.shell = resolve(value);
-    else if (name === "--output") options.output = resolve(value);
-    else if (name === "--record") options.record = resolve(value);
-    else if (name === "--replay") options.replays.push(resolve(value));
-    else throw new Error("unknown option " + name);
-  }
-  if (!Number.isSafeInteger(options.count) || options.count < 0) throw new Error("invalid count");
-  if (!Number.isInteger(options.seed) || options.seed < 0 || options.seed > 0xffffffff)
-    throw new Error("invalid uint32 seed");
-  if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1)
-    throw new Error("invalid timeout");
-  if (options.record && (options.replays.length || options.selfControl))
-    throw new Error("record cannot be combined with replay or Bash self-control");
-  if (options.selfControl && options.shell) throw new Error("self-control cannot select a shell");
-  return options;
-}
-
-function randomFor(seed: number): Random {
-  let state = seed >>> 0 || 0x9e3779b9;
-  return {
-    next() {
-      state ^= state << 13;
-      state ^= state >>> 17;
-      state ^= state << 5;
-      return (state >>>= 0);
-    },
-    pick<T>(items: readonly T[]): T {
-      return items[this.next() % items.length];
-    },
-  };
-}
+const usage =
+  "Usage: npm run fuzz:shell-substitutions -- [options]\n" +
+  "  --count N       Seeded cases (default: 600), plus the fixed boundary matrix\n" +
+  "  --seed N        Unsigned 32-bit seed (default: 1; also run seed 42)\n" +
+  "  --timeout-ms N  Per-process timeout (default: 2000)\n" +
+  "  --shell PATH    Existing native shell-engine; never builds a binary\n" +
+  "  --self-control  Compare two fresh Bash processes; cannot record fixtures\n" +
+  "  --output PATH   Save JSON diagnostics\n" +
+  "  --record PATH   Record Bash 5.3.15 only when MISMATCH is zero\n" +
+  "  --replay PATH   Strict recorded replay without Bash (repeatable)\n" +
+  "  --help          Show this help\n\n" +
+  "The oracle is /usr/bin/bash 5.3.15 invoked with bash -c SCRIPT. Matching uses\n" +
+  "stdout bytes and exit status; stderr is diagnostic only. UNSUPPORTED is reserved\n" +
+  "for a successful Bash run where the candidate exits 2 with empty stdout and an\n" +
+  "explicit unsupported-feature diagnostic. Parse rejections and\n" +
+  "status 127 remain MISMATCH. The run queues through the host light queue and\n" +
+  "cleans its private scratch directory.";
 
 function bodyNode(id: string, text: string): BodyNode {
   return { kind: "body", id, text };
@@ -387,7 +336,7 @@ function bodyEntries(): BodyNode[] {
 }
 
 export function boundaryCases(seed: number): Case[] {
-  const random = randomFor(seed ^ 0x6173b4c9);
+  const random = xorshift32(seed ^ 0x6173b4c9, 0x9e3779b9);
   const bodies = bodyEntries();
   const cases: Case[] = [];
   for (const [bodyIndex, body] of bodies.entries()) {
@@ -448,7 +397,7 @@ function generatedNode(random: Random): Node {
 }
 
 export function generateCases(seed: number, count: number): Case[] {
-  const random = randomFor(seed);
+  const random = xorshift32(seed, 0x9e3779b9);
   const cases = fixedCases();
   for (let index = 0; index < count; index++) {
     const node = generatedNode(random);
@@ -493,16 +442,16 @@ function run(bin: string, script: string, options: RunConfig): ProcessResult {
 
 export function coverage(cases: Case[]) {
   return {
-    contexts: Array.from(new Set(cases.map((item) => item.context))).sort(),
-    openers: Array.from(new Set(cases.map((item) => item.opener))).sort(),
-    spellings: Array.from(new Set(cases.map((item) => item.spacing))).sort(),
+    contexts: sortedUnique(cases.map((item) => item.context)),
+    openers: sortedUnique(cases.map((item) => item.opener)),
+    spellings: sortedUnique(cases.map((item) => item.spacing)),
     closings: Array.from(
       new Set(cases.flatMap((item) => (item.closings === null ? [] : [item.closings]))),
     ).sort((a, b) => a - b),
-    bodies: Array.from(
-      new Set(cases.flatMap((item) => item.tags.filter((tag) => tag.startsWith("body-")))),
-    ).sort(),
-    tags: Array.from(new Set(cases.flatMap((item) => item.tags))).sort(),
+    bodies: sortedUnique(
+      cases.flatMap((item) => item.tags.filter((tag) => tag.startsWith("body-"))),
+    ),
+    tags: sortedUnique(cases.flatMap((item) => item.tags)),
   };
 }
 
@@ -613,7 +562,7 @@ function shapeFrom(test: Case, bash: ProcessResult, candidate: ProcessResult): S
 
 function execute(
   cases: Case[],
-  options: Options,
+  options: ReplayOptions,
   shell: string,
   bashBin: string | null,
   oracle?: EncodedResult[],
@@ -674,7 +623,7 @@ function execute(
 }
 
 function main() {
-  const options = optionsFor(process.argv.slice(2));
+  const options = boundaryOptions(process.argv.slice(2), 600, usage);
   const parent = process.env.FUZZ_SUBST_SCRATCH ?? process.env.RUNNER_TEMP ?? tmpdir();
   runBoundaryFuzzer(options, {
     queueLabel: "brush-web-subst-fuzz",

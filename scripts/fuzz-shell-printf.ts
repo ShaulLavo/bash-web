@@ -2,7 +2,7 @@
 // Original bounded printf-escape grammar. Fixture/CLI scaffolding adapts the
 // job-lifetime generator at 0630e1d; raw process helpers come from the shared harness.
 import { existsSync, rmdirSync } from "node:fs";
-import { runIfMain, seededFuzzer } from "./fuzz-shell-results.ts";
+import { runIfMain, sampledCases, seededFuzzer, sortedUnique } from "./fuzz-shell-results.ts";
 
 type Case = ReturnType<typeof generateCases>[number];
 
@@ -373,35 +373,20 @@ export function matrixCases() {
   return result;
 }
 export function generateCases(seed: number, count = defaultCount) {
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
-    throw new Error("invalid uint32 seed");
-  if (!Number.isSafeInteger(count) || count < 0 || count > maxGeneratedCount)
-    throw new Error(`invalid count (0..${maxGeneratedCount})`);
-  let state = seed >>> 0;
-  const next = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0);
-  const available = Array.from({ length: maxGeneratedCount }, (_, index) => index);
-  const result = matrixCases();
-  for (let index = 0; index < count; index++) {
-    const selected = next() % available.length;
-    const tuple = available[selected];
-    available[selected] = available[available.length - 1];
-    available.pop();
-    result.push(
-      makeCase("generated-" + index, {
-        family: "generated",
-        mode: generatedModes[Math.floor(tuple / (256 * generatedSuffixes.length))],
-        value:
-          "\\x" +
-          (Math.floor(tuple / generatedSuffixes.length) % 256).toString(16).padStart(2, "0"),
-        variant: tuple % generatedSuffixes.length,
-      }),
-    );
-  }
-  return result;
+  const draw = { seed, count, limit: maxGeneratedCount };
+  return sampledCases(matrixCases(), draw, makeCase, (tuple) => ({
+    family: "generated",
+    mode: generatedModes[Math.floor(tuple / (256 * generatedSuffixes.length))],
+    value:
+      "\\x" + (Math.floor(tuple / generatedSuffixes.length) % 256).toString(16).padStart(2, "0"),
+    variant: tuple % generatedSuffixes.length,
+  }));
 }
 export function coverage(cases: readonly Case[]) {
-  const unique = (key: keyof Case) => Array.from(new Set(cases.map((item) => item[key]))).sort();
-  return { families: unique("family"), modes: unique("mode") };
+  return {
+    families: sortedUnique(cases.map((item) => item.family)),
+    modes: sortedUnique(cases.map((item) => item.mode)),
+  };
 }
 const fuzzer = seededFuzzer({
   name: "printf",

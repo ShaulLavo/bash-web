@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "sourceHash": "6e484b82c021120421981b5299b18fca9f0c063fd0d9567c125d69f55d35b25e",
+  "sourceHash": "eef9e19fd39c58b92ece8fd3625303a689a315475ee2568452ebe39510fe80df",
   "sourceHashes": {
-    "fuzz-shell-job-lifetime.ts": "538daac48c9ae36294204de0f35a139b9ce57857c4e7398898c9c02f25a6344a",
-    "fuzz-shell-results.ts": "1a70a14b8ff2351b75936c2a25aba476f8a7464001e1e0d4ed849f27ffda3837",
+    "fuzz-shell-job-lifetime.ts": "7bc6ba1e9db3c11f1ebaf2102c8d79dc4ebcaec49e9b3db1e017d4ef89cada3a",
+    "fuzz-shell-results.ts": "2d21d204bea1a2bacace7862361aad291aef7a88fc17d2a03f4d4a84d8eb41f7",
     "shell-process-group.ts": "4a0c9dd84c941d7edb99f9044397c7f204cae685240aca99d64ee307ee4249d5"
   },
   "seed": 42,

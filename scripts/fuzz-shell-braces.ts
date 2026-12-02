@@ -4,9 +4,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  boundaryOptions,
   decode,
   encode,
   matchesProcessResults,
@@ -15,22 +15,20 @@ import {
   runBoundaryFuzzer,
   runIfMain,
   runSync,
+  sortedUnique,
   validateBoundaryFixture,
   writeReport,
+  xorshift32,
   type BasicFixture,
   type Counts,
   type EncodedResult,
   type FuzzOptions,
   type ProcessResult,
+  type Random,
   type RecordedCase,
   type ReplayOptions,
 } from "./fuzz-shell-results.ts";
 
-type Options = ReplayOptions;
-type Random = {
-  next(): number;
-  pick<T>(items: { readonly length: number; readonly [index: number]: T }): T;
-};
 type Mode = "unquoted" | "double" | "single";
 type Protection = "escaped" | "single" | "double";
 type BoundaryOpener = "brace" | "command" | "arithmetic";
@@ -106,17 +104,7 @@ const fingerprint = () =>
     .digest("hex");
 const modes: Mode[] = ["unquoted", "double"];
 
-function optionsFor(args: string[]): Options {
-  const options: Options = { count: 3000, seed: 1, timeoutMs: 2000, replays: [] };
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index];
-    if (arg === "--queue-active") continue;
-    if (arg === "--self-control") {
-      options.selfControl = true;
-      continue;
-    }
-    if (arg === "--help" || arg === "-h") {
-      console.log(`Usage: npm run fuzz:shell-braces -- [options]
+const usage = `Usage: npm run fuzz:shell-braces -- [options]
   --count N       Original generated cases (default: 3000), plus boundary matrix
   --seed N        Unsigned 32-bit seed (default: 1; also run seed 42)
   --timeout-ms N  Per-process timeout (default: 2000)
@@ -129,49 +117,7 @@ function optionsFor(args: string[]): Options {
 
 Self-queues through the host light queue when available. Ranges and Cartesian
 products are bounded by construction; engine resource-limit tests are separate.
-No unsupported exemptions: baseline arithmetic failures are MISMATCH too.`);
-      process.exit(0);
-    }
-    const separator = arg.indexOf("=");
-    const name = separator < 0 ? arg : arg.slice(0, separator);
-    const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
-    if (!value || value.startsWith("--")) throw new Error(`${name} needs a value`);
-    if (name === "--count") options.count = Number(value);
-    else if (name === "--seed") {
-      options.seed = Number(value);
-      options.explicitSeed = true;
-    } else if (name === "--timeout-ms") options.timeoutMs = Number(value);
-    else if (name === "--shell") options.shell = resolve(value);
-    else if (name === "--output") options.output = resolve(value);
-    else if (name === "--record") options.record = resolve(value);
-    else if (name === "--replay") options.replays.push(resolve(value));
-    else throw new Error(`unknown option ${name}`);
-  }
-  if (!Number.isSafeInteger(options.count) || options.count < 0) throw new Error("invalid count");
-  if (!Number.isInteger(options.seed) || options.seed < 0 || options.seed > 0xffffffff)
-    throw new Error("invalid uint32 seed");
-  if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1)
-    throw new Error("invalid timeout");
-  if (options.record && (options.replays.length || options.selfControl))
-    throw new Error("record cannot be combined with replay or Bash self-control");
-  if (options.selfControl && options.shell) throw new Error("self-control cannot select a shell");
-  return options;
-}
-
-function randomFor(seed: number): Random {
-  let state = seed >>> 0 || 0x9e3779b9;
-  return {
-    next() {
-      state ^= state << 13;
-      state ^= state >>> 17;
-      state ^= state << 5;
-      return (state >>>= 0);
-    },
-    pick<T>(items: { readonly length: number; readonly [index: number]: T }): T {
-      return items[this.next() % items.length];
-    },
-  };
-}
+No unsupported exemptions: baseline arithmetic failures are MISMATCH too.`;
 
 // These productions describe scanner boundaries, not arbitrary pre-rendered atoms.
 // Every exercise runs twice: behind a set `va` guard (scanned, never expanded)
@@ -485,7 +431,7 @@ function boundaryName(node: BoundaryNode): string {
 }
 
 export function boundaryCases(seed: number): Case[] {
-  const random = randomFor(seed);
+  const random = xorshift32(seed, 0x9e3779b9);
   const features: BoundaryNode[] = boundarySpellings
     .flatMap((opener) =>
       boundaryBodies.map((body): BoundaryNode => ({
@@ -587,7 +533,7 @@ export function boundaryCases(seed: number): Case[] {
 }
 
 export function generateCases(seed: number, count: number): Case[] {
-  const random = randomFor(seed);
+  const random = xorshift32(seed, 0x9e3779b9);
   const cases = fixedCases();
   for (let index = 0; index < count; index += 2) {
     let node = tree(random, 1 + (random.next() % 3));
@@ -612,9 +558,9 @@ function run(bin: string, script: string, options: RunConfig): ProcessResult {
 
 function coverage(cases: Case[]) {
   return {
-    contexts: Array.from(new Set(cases.map((test) => test.context))).sort(),
-    modes: Array.from(new Set(cases.map((test) => test.mode))).sort(),
-    tags: Array.from(new Set(cases.flatMap((test) => test.tags))).sort(),
+    contexts: sortedUnique(cases.map((test) => test.context)),
+    modes: sortedUnique(cases.map((test) => test.mode)),
+    tags: sortedUnique(cases.flatMap((test) => test.tags)),
   };
 }
 
@@ -733,7 +679,7 @@ function addOutcomes(
 
 function execute(
   cases: Case[],
-  options: Options,
+  options: ReplayOptions,
   shell: string,
   bashBin: string | null,
   oracle?: RecordedCase<Case>[],
@@ -789,7 +735,7 @@ function execute(
 }
 
 function main() {
-  const options = optionsFor(process.argv.slice(2));
+  const options = boundaryOptions(process.argv.slice(2), 3000, usage);
   runBoundaryFuzzer(options, {
     queueLabel: "brush-web-brace-fuzz",
     sourcePath,

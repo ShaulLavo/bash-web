@@ -2,7 +2,13 @@
 // Original bounded scalar-functions grammar. Harness, fixture and process plumbing
 // come from the shared seeded fuzzer harness.
 import { existsSync } from "node:fs";
-import { runIfMain, seededFuzzer } from "./fuzz-shell-results.ts";
+import {
+  runIfMain,
+  familyVariantCoverage,
+  sampledCases,
+  seededFuzzer,
+  sortedUnique,
+} from "./fuzz-shell-results.ts";
 
 type Case = ReturnType<typeof generateCases>[number];
 
@@ -529,36 +535,16 @@ export function matrixCases() {
   return result;
 }
 export function generateCases(seed: number, count = defaultCount) {
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
-    throw new Error("invalid uint32 seed");
-  if (!Number.isSafeInteger(count) || count < 0 || count > maxGeneratedCount)
-    throw new Error(`invalid count (0..${maxGeneratedCount})`);
-  let state = seed >>> 0;
-  const next = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0);
-  const available = Array.from({ length: maxGeneratedCount }, (_, index) => index);
-  const result = matrixCases();
-  for (let index = 0; index < count; index++) {
-    const selected = next() % available.length;
-    const tuple = available[selected];
-    available[selected] = available[available.length - 1];
-    available.pop();
+  const draw = { seed, count, limit: maxGeneratedCount };
+  return sampledCases(matrixCases(), draw, makeCase, (tuple) => {
     const [family, variant] = generatedVariants[Math.floor(tuple / generatedValues.length)];
-    result.push(
-      makeCase("generated-" + index, {
-        family,
-        variant,
-        value: generatedValues[tuple % generatedValues.length],
-      }),
-    );
-  }
-  return result;
+    return { family, variant, value: generatedValues[tuple % generatedValues.length] };
+  });
 }
 export function coverage(cases: readonly Case[]) {
-  const unique = (key: keyof Case) => Array.from(new Set(cases.map((item) => item[key]))).sort();
   return {
-    families: unique("family"),
-    variants: Array.from(new Set(cases.map((item) => item.family + "/" + item.variant))).sort(),
-    values: unique("value"),
+    ...familyVariantCoverage(cases),
+    values: sortedUnique(cases.map((item) => item.value)),
   };
 }
 const fuzzer = seededFuzzer({
