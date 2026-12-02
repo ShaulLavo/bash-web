@@ -1,12 +1,13 @@
 import { test, expect, type Page } from "./helpers/browser-test";
-import { openTestShell, ready, startupReady } from "./helpers/readiness.ts";
+import { ready, startTestShell, startupReady } from "./helpers/readiness.ts";
 import { command, output, trimmedLines } from "./helpers/shell-browser.ts";
 
 const baselineWorkers = new WeakMap<Page, number>();
 
 async function open(page: Page) {
-  await openTestShell(page);
+  await startTestShell(page);
   baselineWorkers.set(page, page.workers().length);
+  await page.locator("textarea").focus();
 }
 
 test("external WASI guest streams before exit", async ({ page }) => {

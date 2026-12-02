@@ -36,9 +36,14 @@ export async function startupReady(page: Page) {
 }
 
 /** Opens the default canvas test page, waits for startup and focuses terminal input. */
-export async function openTestShell(page: Page) {
+/** Loads the canvas test shell and waits for startup, without focusing the terminal. */
+export async function startTestShell(page: Page) {
   await navigateTestPage(page, "/?test=1&renderer=canvas");
   await startupReady(page);
+}
+
+export async function openTestShell(page: Page) {
+  await startTestShell(page);
   await page.locator("textarea").focus();
 }
 
