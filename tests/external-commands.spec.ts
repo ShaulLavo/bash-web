@@ -1,24 +1,12 @@
 import { test, expect, type Page } from "./helpers/browser-test";
-import { navigateTestPage } from "./helpers/navigate-test-page.ts";
-import { ready, startupReady } from "./helpers/readiness.ts";
+import { openTestShell, ready, startupReady } from "./helpers/readiness.ts";
+import { command, output, trimmedLines } from "./helpers/shell-browser.ts";
 
 const baselineWorkers = new WeakMap<Page, number>();
 
 async function open(page: Page) {
-  await navigateTestPage(page, "/?test=1&renderer=canvas");
-  await startupReady(page);
+  await openTestShell(page);
   baselineWorkers.set(page, page.workers().length);
-  await page.locator("textarea").focus();
-}
-
-async function command(page: Page, text: string) {
-  await page.keyboard.insertText(text);
-  await page.keyboard.press("Enter");
-}
-async function output(page: Page, text: string) {
-  await expect
-    .poll(() => page.evaluate(() => window.bashWeb?.readLines().map((line) => line.trim())))
-    .toContain(text);
 }
 
 test("external WASI guest streams before exit", async ({ page }) => {
@@ -26,9 +14,7 @@ test("external WASI guest streams before exit", async ({ page }) => {
   await command(page, "test-guest ticker 2 2000 STREAM");
   await output(page, "STREAM 0");
   expect(await page.evaluate(() => window.bashWeb?.snapshot().state)).toBe("running");
-  expect(
-    await page.evaluate(() => window.bashWeb?.readLines().map((line) => line.trim())),
-  ).not.toContain("STREAM 1");
+  expect(await trimmedLines(page)).not.toContain("STREAM 1");
   await output(page, "STREAM 1");
   await ready(page);
 });
@@ -98,7 +84,7 @@ test("tail WASI utility retains the last lines after pipeline EOF", async ({ pag
   await output(page, "20000");
   await output(page, "right");
   await ready(page);
-  const lines = await page.evaluate(() => window.bashWeb?.readLines().map((line) => line.trim()));
+  const lines = await trimmedLines(page);
   expect(lines?.filter((line) => /^(19999|20000|left|right)$/.test(line))).toEqual([
     "19999",
     "20000",
@@ -121,9 +107,7 @@ test("external status controls lists and pipelines", async ({ page }) => {
   );
   await output(page, "STATUS:7");
   await output(page, "OR_OK");
-  expect(
-    await page.evaluate(() => window.bashWeb?.readLines().map((line) => line.trim())),
-  ).not.toContain("BAD_AND");
+  expect(await trimmedLines(page)).not.toContain("BAD_AND");
   await ready(page);
   await command(page, "set -o pipefail; echo hi | test-guest exit 7; echo PIPE_STATUS:$?");
   await output(page, "PIPE_STATUS:7");
@@ -142,9 +126,7 @@ test("Ctrl+C interrupts instrumented external WASM with status 130 and preserves
   await command(page, `echo INTERRUPT:$?:$KEEP; test-guest emit $'NEXT_CHILD_OK\\n'`);
   await output(page, "INTERRUPT:130:retained");
   await output(page, "NEXT_CHILD_OK");
-  expect(
-    await page.evaluate(() => window.bashWeb?.readLines().map((line) => line.trim())),
-  ).not.toContain("BAD_AFTER_INTERRUPT");
+  expect(await trimmedLines(page)).not.toContain("BAD_AFTER_INTERRUPT");
   await ready(page);
 });
 
@@ -285,9 +267,7 @@ test("PATH preserves denied versus missing status without executing rejected fil
     await ready(page);
     await expect.poll(() => page.workers().length).toBe(baselineWorkers.get(page));
   }
-  expect(
-    await page.evaluate(() => window.bashWeb?.readLines().map((line) => line.trim())),
-  ).not.toContain("REJECTED_RAN");
+  expect(await trimmedLines(page)).not.toContain("REJECTED_RAN");
   await command(page, "export PATH=/bin; test-guest emit $'PATH_RECOVERED\\n'");
   await output(page, "PATH_RECOVERED");
   await ready(page);
@@ -302,7 +282,7 @@ test("an executable file cannot be traversed as a directory", async ({ page }) =
   );
   await output(page, "NOTDIR:126");
   await output(page, "TRAILING:126");
-  const lines = await page.evaluate(() => window.bashWeb?.readLines().map((line) => line.trim()));
+  const lines = await trimmedLines(page);
   expect(lines).not.toContain("NOTDIR_RAN");
   expect(lines).not.toContain("TRAILING_RAN");
   await ready(page);
@@ -370,9 +350,7 @@ for (const [label, setup, executable] of [
     await open(page);
     await command(page, `${setup}; ${executable} emit $'DELETED_RAN\\n'; echo MISSING:$?`);
     await output(page, "MISSING:127");
-    expect(
-      await page.evaluate(() => window.bashWeb?.readLines().map((line) => line.trim())),
-    ).not.toContain("DELETED_RAN");
+    expect(await trimmedLines(page)).not.toContain("DELETED_RAN");
     await ready(page);
     await expect.poll(() => page.workers().length).toBe(baselineWorkers.get(page));
   });
@@ -415,9 +393,7 @@ test("registered executable paths must still name regular files", async ({ page 
     "test-guest unlink /bin/test-guest; mkdir /bin/test-guest; /bin/test-guest emit $'DIRECTORY_RAN\\n'; echo DIRECTORY:$?",
   );
   await output(page, "DIRECTORY:126");
-  expect(
-    await page.evaluate(() => window.bashWeb?.readLines().map((line) => line.trim())),
-  ).not.toContain("DIRECTORY_RAN");
+  expect(await trimmedLines(page)).not.toContain("DIRECTORY_RAN");
   await ready(page);
   await expect.poll(() => page.workers().length).toBe(baselineWorkers.get(page));
 });
@@ -491,9 +467,7 @@ test("wc bounds memory on sustained input and stops on Ctrl+C", async ({ page },
   await output(page, "INTERRUPT:130:retained");
   await ready(page);
   await expect.poll(() => page.workers().length).toBe(baseline);
-  expect(
-    await page.evaluate(() => window.bashWeb!.readLines().map((line) => line.trim())),
-  ).not.toContain("BAD_AFTER");
+  expect(await trimmedLines(page)).not.toContain("BAD_AFTER");
   await info.attach("wc-sustained-input-memory", {
     body: JSON.stringify({
       memory,
@@ -544,8 +518,6 @@ test("sh -c keeps its commands in the shell's own job, so Ctrl+C reaches them", 
   await ready(page);
   await command(page, "echo SH_INTERRUPT:$?");
   await output(page, "SH_INTERRUPT:130");
-  expect(
-    await page.evaluate(() => window.bashWeb?.readLines().map((line) => line.trim())),
-  ).not.toContain("BAD_AFTER_INTERRUPT");
+  expect(await trimmedLines(page)).not.toContain("BAD_AFTER_INTERRUPT");
   await expect.poll(() => page.workers().length).toBe(baselineWorkers.get(page));
 });

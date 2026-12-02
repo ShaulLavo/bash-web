@@ -1,19 +1,7 @@
 import { test, expect, type Page } from "./helpers/browser-test";
 import { navigateTestPage } from "./helpers/navigate-test-page.ts";
 import { ready, startupReady } from "./helpers/readiness.ts";
-
-async function command(page: Page, source: string) {
-  await page.keyboard.insertText(source);
-  await page.keyboard.press("Enter");
-}
-
-async function lines(page: Page) {
-  return page.evaluate(() => window.bashWeb!.readLines().map((line) => line.trim()));
-}
-
-async function output(page: Page, expected: string) {
-  await expect.poll(() => lines(page)).toContain(expected);
-}
+import { command, output, trimmedLines as lines } from "./helpers/shell-browser.ts";
 
 async function resources(page: Page) {
   const roots = await page.evaluate(() =>
