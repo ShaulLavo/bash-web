@@ -34,6 +34,7 @@ pub(crate) use printable::Printability;
 use std::{borrow::Cow, collections::BTreeSet};
 pub(crate) use tilde::assignment;
 
+use crate::exec::spend;
 pub(crate) use crate::exec::{Error, ShellBoundaryStage};
 
 pub(crate) async fn admit_assignment(
@@ -228,18 +229,12 @@ fn format_i64(value: i64, buffer: &mut [u8; 24]) -> &str {
     std::str::from_utf8(&buffer[pos..]).expect("ASCII decimal")
 }
 
+/// Admit room for one more element, doubling a full vector's capacity.
 fn admit_vec_slot<T>(value: &mut Vec<T>, work: &mut Work) -> Result<(), Error> {
     if value.len() < value.capacity() {
         return Ok(());
     }
-    let capacity = value.capacity().saturating_mul(2).max(1);
-    let bytes = (capacity - value.capacity())
-        .checked_mul(std::mem::size_of::<T>())
-        .ok_or(2)?;
-    work.admit_storage(bytes)?;
-    value
-        .try_reserve_exact(capacity - value.len())
-        .map_err(|_| Error::Status(2))
+    admit_vec_exact(value, value.capacity().saturating_mul(2).max(1), work)
 }
 
 #[derive(Default)]
@@ -942,6 +937,33 @@ impl<'a> Expansion<'a> {
             elements_remaining: max,
         }
     }
+    /// A pattern operand with its own quote context and a fresh raw budget of
+    /// `max_raw` bytes. The caller charges what the child used.
+    fn pattern(
+        work: &'a mut Work,
+        cancel: &'a Cancel,
+        pattern: pattern::Pattern,
+        admit_frames: bool,
+        max_raw: usize,
+        elements_remaining: usize,
+    ) -> Self {
+        Self {
+            segments: Segments::default(),
+            captured: None,
+            pattern: Some(pattern),
+            replacement: None,
+            pattern_context: true,
+            pattern_snapshots: true,
+            admit_frames,
+            ifs: None,
+            ifs_changed: false,
+            work,
+            cancel,
+            max_raw,
+            raw_remaining: max_raw,
+            elements_remaining,
+        }
+    }
 }
 impl Expansion<'_> {
     /// Only actual value reads require a binding. The target of a lazy
@@ -992,11 +1014,7 @@ impl Expansion<'_> {
         Ok(Ifs::separator(state))
     }
     fn admit_raw(&mut self, bytes: usize) -> Result<(), Error> {
-        if bytes > self.raw_remaining {
-            return Err(2.into());
-        }
-        self.raw_remaining -= bytes;
-        Ok(())
+        spend(&mut self.raw_remaining, bytes)
     }
     fn snapshot_max(&self) -> usize {
         if !self.pattern_snapshots {
@@ -2010,22 +2028,14 @@ impl Expansion<'_> {
         depth: usize,
     ) -> Result<pattern::Pattern, Error> {
         let capacity = self.raw_remaining;
-        let mut child = Expansion {
-            segments: Segments::default(),
-            captured: None,
-            pattern: Some(pattern::Pattern::default()),
-            replacement: None,
-            pattern_context: true,
-            pattern_snapshots: true,
-            admit_frames: self.admit_frames,
-            ifs: None,
-            ifs_changed: false,
-            work: self.work,
-            cancel: self.cancel,
-            max_raw: capacity,
-            raw_remaining: capacity,
-            elements_remaining: self.elements_remaining,
-        };
+        let mut child = Expansion::pattern(
+            self.work,
+            self.cancel,
+            pattern::Pattern::default(),
+            self.admit_frames,
+            capacity,
+            self.elements_remaining,
+        );
         // A transformation pattern has its own quote context. Outer quotes protect
         // only its returned value; quotes inside protect pattern characters.
         child
@@ -2377,10 +2387,7 @@ impl Expansion<'_> {
                 _ => return Err(2.into()),
             }
         };
-        if count > self.elements_remaining {
-            return Err(2.into());
-        }
-        self.elements_remaining -= count;
+        spend(&mut self.elements_remaining, count)?;
         let source = match part {
             WordPart::Variable(_) => ListSource::Positional,
             WordPart::ArrayIndices { .. } => ListSource::Indices,
@@ -3059,7 +3066,17 @@ pub(crate) async fn conditional_word(
     Ok(expansion.captured.take().ok_or(2)?.value)
 }
 
-/// Expand one case-pattern word while retaining the quote protection that the
+/// Which pattern grammar a word is expanded for.
+#[derive(Clone, Copy)]
+pub(crate) enum PatternKind {
+    /// A `case` pattern: quoted `$@` keeps one pattern word per positional.
+    Case,
+    /// A `[[ ]]` pattern: quoted `$@` is one scalar with spaces between all
+    /// positional values, and extglob syntax is always active.
+    Conditional,
+}
+
+/// Expand one pattern word while retaining the quote protection that the
 /// bounded glob matcher needs. Raw parser spelling is required: Display cannot
 /// reconstruct the quote protection of a synthetic AST.
 pub(crate) async fn pattern(
@@ -3068,51 +3085,16 @@ pub(crate) async fn pattern(
     cancel: &Cancel,
     max_raw: usize,
     work: &mut Work,
-) -> Result<pattern::Pattern, Error> {
-    pattern_with_positionals(word, state, cancel, max_raw, work, false).await
-}
-
-/// Original conditional-pattern adapter. Unlike case patterns, quoted `$@`
-/// remains one scalar with spaces between all positional values.
-pub(crate) async fn conditional_pattern(
-    word: &Word,
-    state: &SharedState,
-    cancel: &Cancel,
-    max_raw: usize,
-    work: &mut Work,
-) -> Result<pattern::Pattern, Error> {
-    pattern_with_positionals(word, state, cancel, max_raw, work, true).await
-}
-
-async fn pattern_with_positionals(
-    word: &Word,
-    state: &SharedState,
-    cancel: &Cancel,
-    max_raw: usize,
-    work: &mut Work,
-    join_positionals: bool,
+    kind: PatternKind,
 ) -> Result<pattern::Pattern, Error> {
     work.checkpoint(cancel).await?;
     let source = word.raw.as_deref().ok_or(2)?;
-    let mut expansion = Expansion {
-        segments: Segments::default(),
-        captured: None,
-        pattern: Some(pattern::Pattern::with_options(
-            join_positionals,
-            state.borrow().extglob || join_positionals,
-        )),
-        replacement: None,
-        pattern_context: true,
-        pattern_snapshots: true,
-        admit_frames: true,
-        ifs: None,
-        ifs_changed: false,
-        work,
-        cancel,
-        max_raw,
-        raw_remaining: max_raw,
-        elements_remaining: max_raw,
-    };
+    let join_positionals = matches!(kind, PatternKind::Conditional);
+    let options = pattern::Pattern::with_options(
+        join_positionals,
+        state.borrow().extglob || join_positionals,
+    );
+    let mut expansion = Expansion::pattern(work, cancel, options, true, max_raw, max_raw);
     let mut scanner = operand::Scanner::case_pattern(source);
     while let Some(piece) = scanner.next(expansion.work, cancel).await? {
         expansion
@@ -3169,6 +3151,33 @@ mod tests {
             raw_remaining: 1024,
             elements_remaining: 16,
         }
+    }
+
+    #[test]
+    fn slot_admission_doubles_a_full_vector_and_rolls_back_on_failure() {
+        let mut value: Vec<u32> = Vec::new();
+        let mut work = Work::new(0, 4, 0);
+        assert!(admit_vec_slot(&mut value, &mut work).is_ok());
+        assert_eq!((value.capacity(), work.storage_left()), (1, 0));
+        value.push(1);
+        assert!(matches!(
+            admit_vec_slot(&mut value, &mut work),
+            Err(Error::Status(2))
+        ));
+        assert_eq!((value.capacity(), work.storage_left()), (1, 0));
+        let mut work = Work::new(0, 4, 0);
+        assert!(admit_vec_slot(&mut value, &mut work).is_ok());
+        assert_eq!((value.capacity(), work.storage_left()), (2, 0));
+        value.push(2);
+        let mut work = Work::new(0, 7, 0);
+        assert!(admit_vec_slot(&mut value, &mut work).is_err());
+        assert_eq!((value.capacity(), work.storage_left()), (2, 7));
+        let mut work = Work::new(0, 8, 0);
+        assert!(admit_vec_slot(&mut value, &mut work).is_ok());
+        assert_eq!((value.capacity(), work.storage_left()), (4, 0));
+        value.push(3);
+        assert!(admit_vec_slot(&mut value, &mut work).is_ok());
+        assert_eq!((value.capacity(), work.storage_left()), (4, 0));
     }
 
     fn assert_list_budgets(source: &str, state: &SharedState, expected: &[&str]) {

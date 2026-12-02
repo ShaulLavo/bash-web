@@ -133,21 +133,17 @@ Verification. Run the matching `test-fuzz-shell-*.ts` files, all frozen replay v
 <a id="engine-expansion"></a>
 ### Share expansion and arithmetic admission mechanics
 
-Starting evidence contains 7 exact and 4 structural occurrences.
+Done. These helpers now have one owner each:
+- Pattern-operand children are built by `Expansion::pattern`, also used by replacement and pattern words.
+- Case and `[[ ]]` patterns share one `expand::pattern` entry point with a `PatternKind`.
+- Fixed budgets are spent through `exec::spend`: storage, parse, raw bytes and elements.
+- `admit_vec_slot` delegates to `admit_vec_exact`.
+- Both glob matchers build their start states with `initial_states`.
+- Both normalizers share the `escapes_next` rule.
 
-Extract the repeated admission, child Expansion construction, case-operator tables, bounded vector reservation, and pattern wrappers. Keep work charging, cancellation, quoting, and raw-byte accounting unchanged.
+Focused tests cover overdraw rollback, slot doubling with failed admission, and start states failing at each storage byte and at the step limit, with and without cancellation.
 
-These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.
-
-Affected paths:
-
-- `shell/engine/src/arithmetic.rs`.
-- `shell/engine/src/exec.rs`.
-- `shell/engine/src/expand.rs`.
-- `shell/engine/src/expand/pattern.rs`.
-- `shell/engine/src/expand/replacement.rs`.
-
-Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
+One entry is kept: `case_mode`/`trim_mode` (structural `3c12ffe7712742ef`) are two four-arm lookup tables over disjoint `ParameterOp` variants. They share only the match shape, and each feeds a different transform.
 
 <a id="engine-state"></a>
 ### Share state snapshot and assignment preparation
@@ -207,22 +203,11 @@ Verification. Run `npm run test:rust`, parser API and bounded-printer tests, `np
 <a id="engine-interpreter"></a>
 ### Share interpreter control and diagnostic steps
 
-Starting evidence contains 7 exact and 0 structural occurrences.
+Done. On November 7, 2026, the two command-query missing-name branches share one streaming diagnostic helper. Quiet queries, original operand bytes, write order, status, cancellation, and descriptor ownership stay unchanged. Focused tests cover missing and slash-qualified operands, mixed successful queries, cancellation, and broken pipes. Removed only exact fingerprint `606b48116a4df88e` after the real check failed before extraction and both scans passed afterward.
 
-Extract repeated stderr writes, loop-step handling, child signal forwarding, resolution diagnostics, and reader outcome handling. Preserve status, scope, cancellation, and trap ordering.
+Parse-failure, expansion-failure and `for` identifier diagnostics now share `report_diagnostic`. It does a best-effort stderr write, and cancellation wins with 130. Focused tests cover the kept status, the written bytes and cancellation.
 
-Completed on November 7, 2026: the two command-query missing-name branches share one streaming diagnostic helper. Quiet queries, original operand bytes, write order, status, cancellation, and descriptor ownership stay unchanged. Focused tests cover missing and slash-qualified operands, mixed successful queries, cancellation, and broken pipes. Removed only exact fingerprint `606b48116a4df88e` after the real check failed before extraction and both scans passed afterward. The other interpreter clones remain deferred.
-
-interpreter.rs is under the prompt/session integration and the neutral-support migration. Concurrent edits to context, process group, and cancellation paths are not safe in this lane.
-
-Affected paths:
-
-- `shell/engine/src/interpreter.rs`.
-- `shell/engine/src/interpreter/command_builtin.rs`.
-- `shell/engine/src/interpreter/control.rs`.
-- `shell/engine/src/interpreter/reader.rs`.
-
-Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
+One entry is kept: exact `0ab088af8fa38b45`, the parent-to-child cancellation link in command and process substitution. A shared async helper measured 2–5% slower command substitution in a release A/B benchmark, and the same benchmark matched the base once the link was inline again.
 
 <a id="parser-budget-ast"></a>
 ### Share parser AST and budget construction
@@ -288,16 +273,8 @@ Verification. Run `npm run test:rust`, parser API and bounded-printer tests, `np
 <a id="engine-scopes"></a>
 ### Share evaluation context and parse limit construction
 
-Starting evidence contains 0 exact and 4 structural occurrences.
+Done. Two things now have one owner:
+- `Scope::descend` and `Scope::enter` share `deeper`, which bumps one depth against its cap.
+- Generated words, substitution tokens and backtick bodies share `with_generated_limits`, which sets the default depth and length-proportional fuel. Each parser entry point stays distinct.
 
-Consolidate reset/descend scope constructors, storage admission, and generated-word limit arithmetic without merging distinct syntax entry points.
-
-exec.rs and interpreter.rs share context ownership with the shell migration. The parser-wrapper pairs are structural similarities with different parser entry points and need characterization before changing their interface.
-
-Affected paths:
-
-- `shell/engine/src/exec.rs`.
-- `shell/engine/src/interpreter.rs`.
-- `shell/engine/src/parse.rs`.
-
-Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
+One entry is kept: `Scope::function_body` and `Context::condition` (structural `a3b1abb659180b7f`) are one-field struct-update derivations on two different types. A shared helper would need a trait over both contexts to save one line each.

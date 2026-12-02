@@ -1323,6 +1323,21 @@ async fn parse_failure(
     }
     let diagnostic = format!("/usr/bin/bash: {reader}: line {line}: {message}\n");
     let stderr = fds.borrow().get(2);
+    let exit = Outcome {
+        code: 2,
+        flow: Flow::Exit,
+    };
+    report_diagnostic(stderr, &diagnostic, context, exit).await
+}
+
+/// Writes `diagnostic` best-effort: a failed write never changes the status.
+/// Cancellation observed by the write still wins with status 130.
+async fn report_diagnostic(
+    stderr: Option<io::Endpoint>,
+    diagnostic: &str,
+    context: &Context,
+    outcome: Outcome,
+) -> Outcome {
     if let Some(stderr) = stderr {
         let _ = stderr
             .write_all(diagnostic.as_bytes(), &context.cancel)
@@ -1331,10 +1346,7 @@ async fn parse_failure(
     if context.cancel.is_cancelled() {
         return Outcome::status(130);
     }
-    Outcome {
-        code: 2,
-        flow: Flow::Exit,
-    }
+    outcome
 }
 
 pub(super) enum Syntax<'a, T> {
@@ -2624,6 +2636,7 @@ async fn case_item_matches_body(
             &context.cancel,
             context.limits().expansion_bytes,
             work,
+            expand::PatternKind::Case,
         )
         .await
         {
@@ -2808,15 +2821,7 @@ async fn expansion_failure(error: CommandError, fds: &Descriptors, context: &Con
         DiagnosticStderr::Inherited => fds.borrow().get(2),
         DiagnosticStderr::Redirected(stderr) => stderr,
     };
-    if let Some(stderr) = stderr {
-        let _ = stderr
-            .write_all(diagnostic.as_bytes(), &context.cancel)
-            .await;
-    }
-    if context.cancel.is_cancelled() {
-        return Outcome::status(130);
-    }
-    Outcome { code: status, flow }
+    report_diagnostic(stderr, &diagnostic, context, Outcome { code: status, flow }).await
 }
 
 enum SubshellSyntax<'a> {
@@ -5314,6 +5319,26 @@ mod scope_tests {
             Strand::untracked(),
         );
         (session.state(), session.core.descriptors.clone(), context)
+    }
+
+    #[test]
+    fn diagnostics_keep_their_status_unless_the_write_is_cancelled() {
+        let (_state, _fds, context) = replay_context();
+        let (reader, writer) = crate::io::pipe();
+        let outcome = report_diagnostic(Some(writer), "oops\n", &context, Outcome::status(5));
+        assert_eq!(finish_replay(outcome).code, 5);
+        let mut buffer = [0; 8];
+        assert_eq!(reader.read(&mut buffer).now_or_never(), Some(Ok(5)));
+        assert_eq!(&buffer[..5], b"oops\n");
+        let exit = Outcome {
+            code: 2,
+            flow: Flow::Exit,
+        };
+        let outcome = finish_replay(report_diagnostic(None, "lost\n", &context, exit));
+        assert!(matches!(outcome.flow, Flow::Exit) && outcome.code == 2);
+        context.cancel.cancel();
+        let outcome = finish_replay(report_diagnostic(None, "late\n", &context, exit));
+        assert_eq!(outcome.code, 130);
     }
 
     fn finish_replay(future: impl std::future::Future<Output = Outcome>) -> Outcome {

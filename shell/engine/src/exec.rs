@@ -474,23 +474,22 @@ impl Scope {
     }
 
     pub(crate) fn descend(&self) -> Result<Self, i32> {
-        if self.execution_depth >= MAX_EXECUTION_DEPTH {
-            return Err(2);
-        }
-        Ok(Self {
-            execution_depth: self.execution_depth + 1,
-            ..self.clone()
-        })
+        self.deeper(MAX_EXECUTION_DEPTH, |scope| &mut scope.execution_depth)
     }
 
     pub(crate) fn enter(&self) -> Result<Self, i32> {
-        if self.depth >= MAX_EVAL_DEPTH {
+        self.deeper(MAX_EVAL_DEPTH, |scope| &mut scope.depth)
+    }
+
+    /// One level deeper on the depth `field` selects, or status 2 at `max`.
+    fn deeper(&self, max: usize, field: fn(&mut Self) -> &mut usize) -> Result<Self, i32> {
+        let mut next = self.clone();
+        let depth = field(&mut next);
+        if *depth >= max {
             return Err(2);
         }
-        Ok(Self {
-            depth: self.depth + 1,
-            ..self.clone()
-        })
+        *depth += 1;
+        Ok(next)
     }
 
     pub(crate) fn admit_storage(&self, bytes: usize) -> Result<StorageAllocation, i32> {
@@ -646,11 +645,7 @@ impl Work {
     }
     #[inline]
     pub(crate) fn admit_storage(&mut self, bytes: usize) -> Result<(), Error> {
-        if bytes > self.storage_remaining {
-            return Err(2.into());
-        }
-        self.storage_remaining -= bytes;
-        Ok(())
+        spend(&mut self.storage_remaining, bytes)
     }
     #[inline]
     pub(crate) fn storage_left(&self) -> usize {
@@ -667,10 +662,7 @@ impl Work {
         self.fields_remaining = self.fields_remaining.saturating_sub(1);
     }
     pub(crate) async fn admit_parse(&mut self, bytes: usize, cancel: &Cancel) -> Result<(), Error> {
-        if bytes > self.parse_remaining {
-            return Err(2.into());
-        }
-        self.parse_remaining -= bytes;
+        spend(&mut self.parse_remaining, bytes)?;
         // Reserve cumulative parser work before its synchronous, nonrecursive
         // scalar-token call. No parser fuel/fallback is relied on for admission.
         self.checkpoint_steps(bytes.saturating_mul(8), cancel).await
@@ -749,6 +741,14 @@ impl WorkQuantum {
         Ok(())
     }
 }
+/// Spends `amount` from a fixed budget. An overdraw fails with status 2 and
+/// leaves the budget unchanged.
+#[inline]
+pub(crate) fn spend(remaining: &mut usize, amount: usize) -> Result<(), Error> {
+    *remaining = remaining.checked_sub(amount).ok_or(2)?;
+    Ok(())
+}
+
 pub(crate) fn fault<T>(message: &'static str, work: &mut Work) -> Result<T, Error> {
     work.admit_storage(message.len() * 2 + 128)?;
     Err(Error::Arithmetic {
@@ -761,6 +761,20 @@ pub(crate) fn fault<T>(message: &'static str, work: &mut Work) -> Result<T, Erro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spending_charges_exactly_and_never_overdraws() {
+        let mut remaining = 5;
+        assert!(matches!(spend(&mut remaining, 6), Err(Error::Status(2))));
+        assert_eq!(remaining, 5);
+        assert!(spend(&mut remaining, 5).is_ok());
+        assert_eq!(remaining, 0);
+        assert!(matches!(spend(&mut remaining, 1), Err(Error::Status(2))));
+        assert!(spend(&mut remaining, 0).is_ok());
+        let mut work = Work::new(0, 4, 0);
+        assert!(matches!(work.admit_storage(5), Err(Error::Status(2))));
+        assert_eq!(work.storage_remaining, 4);
+    }
 
     #[test]
     fn batched_work_shares_the_single_step_quantum_and_charges_to_exhaustion() {

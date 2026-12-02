@@ -1,6 +1,6 @@
 //! Scalar replacement adapted from the pinned Bashkit expansion.rs rules.
 //! Search and emission use the engine's shared admission and cancellation budget.
-use super::{Error, Expansion, Protection, Segment, Segments, Work, admit_vec_slot, pattern};
+use super::{Error, Expansion, Protection, Segment, Work, admit_vec_slot, pattern};
 
 enum Piece {
     Literal(char),
@@ -149,22 +149,14 @@ impl Expansion<'_> {
         };
         self.work.checkpoint_steps(value.len(), self.cancel).await?;
         let capacity = self.raw_remaining;
-        let mut child = Expansion {
-            segments: Segments::default(),
-            captured: None,
-            pattern: Some(pattern::Pattern::default()),
-            replacement: None,
-            pattern_context: true,
-            pattern_snapshots: true,
-            admit_frames: self.admit_frames,
-            ifs: None,
-            ifs_changed: false,
-            work: self.work,
-            cancel: self.cancel,
-            max_raw: capacity,
-            raw_remaining: capacity,
-            elements_remaining: self.elements_remaining,
-        };
+        let mut child = Expansion::pattern(
+            self.work,
+            self.cancel,
+            pattern::Pattern::default(),
+            self.admit_frames,
+            capacity,
+            self.elements_remaining,
+        );
         child
             .operand(pattern_source, state, false, false, depth + 1, true)
             .await?;
@@ -218,7 +210,10 @@ impl Expansion<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{executor::Cancel, expand::Captured};
+    use crate::{
+        executor::Cancel,
+        expand::{Captured, Segments},
+    };
     use futures::FutureExt;
 
     fn capture_storage(storage: usize, snapshots: bool) -> Result<usize, Error> {

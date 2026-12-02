@@ -230,24 +230,26 @@ async fn binary(
 ) -> Result<bool, Error> {
     let left = scalar(left, state, context, work).await?;
     if matches!(operator, "=" | "==" | "!=") {
-        let mut pattern = expand::conditional_pattern(
+        let mut pattern = expand::pattern(
             right,
             state,
             &context.cancel,
             context.limits().expansion_bytes,
             work,
+            expand::PatternKind::Conditional,
         )
         .await?;
         let matched = pattern.matches_full(&left, work, &context.cancel).await?;
         return Ok(if operator == "!=" { !matched } else { matched });
     }
     if operator == "=~" {
-        let pattern = expand::conditional_pattern(
+        let pattern = expand::pattern(
             right,
             state,
             &context.cancel,
             context.limits().expansion_bytes,
             work,
+            expand::PatternKind::Conditional,
         )
         .await?;
         regex::locale(state)?;
