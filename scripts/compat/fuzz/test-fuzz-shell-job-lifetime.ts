@@ -2,6 +2,7 @@ import * as fuzzer from "../../fuzz-shell-job-lifetime.ts";
 import {
   assertFuzzSourceIdentity,
   observation,
+  seededIdentityMutations,
   syntheticFixture,
 } from "./fuzz-test-observation.ts";
 import assert from "node:assert/strict";
@@ -157,25 +158,7 @@ test("strict byte/status comparison never grants unsupported exemptions", () => 
 
 test("fixture validation rejects source, oracle, environment, grammar and process mutations", () => {
   assert.deepEqual(validateFixture(path, fixtureFor(), options), matrixCases());
-  for (const change of [
-    (f: Fixture<Case>) => {
-      f.schema = 2;
-    },
-    (f: Fixture<Case>) => {
-      f.sourceHash = "changed";
-    },
-    (f: Fixture<Case>) => {
-      f.sourceHashes["fuzz-shell-results.ts"] = "changed";
-    },
-    (f: Fixture<Case>) => {
-      f.sourceHashes["shell-process-group.ts"] = "changed";
-    },
-    (f: Fixture<Case>) => {
-      f.bash = "GNU bash, version 5.2.0";
-    },
-    (f: Fixture<Case>) => {
-      f.oraclePath = "/bin/bash";
-    },
+  for (const change of seededIdentityMutations<Fixture<Case>>(fuzzer.sourceFiles).concat([
     (f: Fixture<Case>) => {
       f.environment = { ...environment, jobControl: "on" };
     },
@@ -230,7 +213,7 @@ test("fixture validation rejects source, oracle, environment, grammar and proces
     (f: Fixture<Case>) => {
       f.cases[0].bash.stderrBase64 = Buffer.alloc(outputLimit + 1).toString("base64");
     },
-  ]) {
+  ])) {
     const fixture = fixtureFor();
     change(fixture);
     assert.throws(() => validateFixture(path, fixture, options));
