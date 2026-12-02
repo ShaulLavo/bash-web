@@ -2,6 +2,7 @@ import * as fuzzer from "../../fuzz-shell-functions.ts";
 import {
   assertFuzzSourceIdentity,
   observation,
+  seededIdentityMutations,
   syntheticFixture,
 } from "./fuzz-test-observation.ts";
 import assert from "node:assert/strict";
@@ -23,7 +24,6 @@ import {
   maxGeneratedCount,
   optionsFor,
   render,
-  sourceFiles,
   validateFixture,
   values,
   valueVariants,
@@ -184,14 +184,7 @@ test("strict status/stdout health rejects unsupported, timeout and partial-outpu
 
 test("fixture validation rejects every identity and unhealthy-observation mutation", () => {
   assert.deepEqual(validateFixture(path, fixtureFor(), options), matrixCases());
-  const mutations: ((fixture: Fixture) => unknown)[] = [
-    (f) => f.schema++,
-    (f) => (f.sourceHash = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-functions.ts"] = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-results.ts"] = "stale"),
-    (f) => (f.sourceHashes[sourceFiles[3]] = "stale"),
-    (f) => (f.bash = "GNU bash, version 5.2.0"),
-    (f) => (f.oraclePath = "/bin/bash"),
+  const mutations = seededIdentityMutations<Fixture>(fuzzer.sourceFiles).concat([
     (f) => (f.environment = { ...environment, locale: "C.UTF-8" }),
     (f) => (f.environment = { ...environment, shellArgs: ["--posix", "-c", "SCRIPT"] }),
     (f) => (f.provenance = "inferred"),
@@ -212,7 +205,7 @@ test("fixture validation rejects every identity and unhealthy-observation mutati
     (f) => (f.cases[0].bash.error = "ENOBUFS"),
     (f) => (f.cases[0].bash.stdoutBase64 = "not base64"),
     (f) => (f.cases[0].bash.stderrBase64 = Buffer.alloc(outputLimit + 1).toString("base64")),
-  ];
+  ]);
   for (const mutate of mutations) {
     const fixture = fixtureFor();
     mutate(fixture);

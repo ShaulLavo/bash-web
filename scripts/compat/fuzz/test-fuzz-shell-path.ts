@@ -2,6 +2,7 @@ import * as fuzzer from "../../fuzz-shell-path.ts";
 import {
   assertFuzzSourceIdentity,
   observation,
+  seededIdentityMutations,
   syntheticFixture,
 } from "./fuzz-test-observation.ts";
 import assert from "node:assert/strict";
@@ -411,14 +412,7 @@ test("all transitive harness sources are pinned and raw bytes/status stay strict
 
 test("fixture identity rejects schema, grammar, oracle, environment, subset and raw-byte mutations", () => {
   assert.deepEqual(validateFixture(fixturePath, fixtureFor(), options), matrixCases());
-  const mutations: ((fixture: Fixture) => unknown)[] = [
-    (f) => f.schema++,
-    (f) => (f.sourceHash = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-path.ts"] = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-results.ts"] = "stale"),
-    (f) => (f.sourceHashes["shell-process-group.ts"] = "stale"),
-    (f) => (f.bash = "GNU bash, version 5.2.0"),
-    (f) => (f.oraclePath = "/bin/bash"),
+  const mutations = seededIdentityMutations<Fixture>(fuzzer.sourceFiles).concat([
     (f) => (f.environment = { ...environment, filesystem: { schema: 1, nodes: [] } }),
     (f) => (f.provenance = "inferred"),
     (f) => (f.seed = -1),
@@ -435,7 +429,7 @@ test("fixture identity rejects schema, grammar, oracle, environment, subset and 
     (f) => (f.cases[0].bash.stdoutBase64 = "not-base64"),
     (f) => (f.cases[0].bash.stderrBase64 = "YQ"),
     (f) => (f.cases[0].bash.stdoutBase64 = Buffer.alloc(outputLimit + 1).toString("base64")),
-  ];
+  ]);
   for (const mutate of mutations) {
     const fixture = structuredClone(fixtureFor());
     mutate(fixture);
