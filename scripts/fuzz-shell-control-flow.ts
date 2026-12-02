@@ -1,32 +1,40 @@
 #!/usr/bin/env node
-import { encode, decode, parseRecordedCases } from "./fuzz-shell-results.ts";
 // Generator-first differential control-flow gate. Oracle-only recording deliberately
 // does not depend on candidate support; replay is always strict, including UNSUPPORTED.
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { execFileSync, spawnSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { drainGroup, killGroup } from "./shell-process-group.ts";
-import type {
-  Classification,
-  Counts,
-  EncodedResult,
-  FuzzOptions,
-  ProcessResult,
-  RecordedCase,
-  ReplayOptions,
-  RunOptions,
+  encode,
+  decode,
+  active,
+  bashBin,
+  candidateShell,
+  healthy,
+  loadReplays,
+  matches,
+  oracleBash,
+  sharedOptions,
+  outputLimit,
+  reportMode,
+  run,
+  runIfMain,
+  selfQueue,
+  parseFrozenFixture,
+  seededFilename,
+  validateFrozenFixture,
+  writeFixture,
+  writeReport,
+  type Classification,
+  type Counts,
+  type EncodedResult,
+  type FuzzOptions,
+  type ProcessResult,
+  type RecordedCase,
+  type ReplayOptions,
 } from "./fuzz-shell-results.ts";
+import { drainGroup, killGroup } from "./shell-process-group.ts";
 
 type Options = ReplayOptions;
 type Spec = {
@@ -95,14 +103,10 @@ type Execution = {
 };
 type Report = Execution & { path?: string; seed?: number; bash?: string };
 
-const root = resolve(import.meta.dirname, "..");
 const sourcePath = fileURLToPath(import.meta.url);
 const queue = "/work/tmp/wave-heavy/run.sh";
-const bashBin = "/usr/bin/bash";
-const oracleVersion = /^GNU bash, version 5\.3\.15(?:\(|\s)/;
 export const defaultCount = 600;
 export const defaultTimeoutMs = 2000;
-export const outputLimit = 64 * 1024;
 export const depths = [0, 1, 2, 3];
 export const families = [
   "if",
@@ -161,6 +165,12 @@ export const errexitContexts = [
   "group",
 ];
 const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
+const regexSpelling = (mode: string, pattern: string) => {
+  if (mode === "literal") return quote(pattern);
+  if (mode === "quoted-variable") return '"$regex_pattern"';
+  if (mode === "raw") return pattern;
+  return "$regex_pattern";
+};
 export const fingerprint = () =>
   createHash("sha256")
     .update(readFileSync(sourcePath))
@@ -587,15 +597,7 @@ export const prerequisiteControls = (() => {
     mode = "variable",
     rhs?: string,
   ) => {
-    const spelling =
-      rhs ??
-      (mode === "literal"
-        ? quote(pattern)
-        : mode === "quoted-variable"
-          ? '"$regex_pattern"'
-          : mode === "raw"
-            ? pattern
-            : "$regex_pattern");
+    const spelling = rhs ?? regexSpelling(mode, pattern);
     add(
       "regex-" + name,
       "regex",
@@ -860,25 +862,6 @@ export function coverage(cases: Case[]) {
   };
 }
 
-export function healthy(result: ProcessResult | EncodedResult): boolean {
-  return (
-    typeof result.status === "number" &&
-    Number.isInteger(result.status) &&
-    result.status >= 0 &&
-    result.status <= 255 &&
-    result.signal === null &&
-    result.timedOut === false &&
-    result.error === null
-  );
-}
-export function matches(bash: ProcessResult, candidate: ProcessResult): boolean {
-  return (
-    healthy(bash) &&
-    healthy(candidate) &&
-    bash.status === candidate.status &&
-    bash.stdout.equals(candidate.stdout)
-  );
-}
 export function classify(
   bash: ProcessResult,
   candidate: ProcessResult,
@@ -900,214 +883,44 @@ export function classify(
   return "MISMATCH";
 }
 
-// Finite builtin grammar, plus cat in descriptor controls. Own every process
-// group and give each observation a fresh cwd: candidate output files must never
-// be supplied by an earlier oracle/candidate process, even during shrinking.
-const active = new Set<number>();
-export async function run(
-  bin: string,
-  script: string,
-  options: RunOptions,
-): Promise<ProcessResult> {
-  if (options.interrupted) throw new Error("interrupted");
-  if (!options.cwd) throw new Error("process sandbox parent required");
-  const sandbox = mkdtempSync(resolve(options.cwd, "process-"));
-  const child = spawn(bin, ["-c", script], {
-    cwd: sandbox,
-    detached: true,
-    stdio: ["ignore", "pipe", "pipe"],
-    env: { PATH: "/usr/bin:/bin", HOME: sandbox, TMPDIR: sandbox, LC_ALL: "C", LANG: "C" },
-  });
-  if (child.pid) active.add(child.pid);
-  const chunks: { stdout: Buffer[]; stderr: Buffer[] } = { stdout: [], stderr: [] };
-  let bytes = 0;
-  let timedOut = false;
-  let error: string | null = null;
-  const stop = (reason: string) => {
-    error ??= reason;
-    killGroup(child.pid, "SIGKILL");
-  };
-  const timer = setTimeout(() => {
-    timedOut = true;
-    stop("ETIMEDOUT");
-  }, options.timeoutMs);
-  for (const name of ["stdout", "stderr"] as const)
-    child[name].on("data", (chunk: Buffer) => {
-      bytes += chunk.length;
-      if (bytes > outputLimit) stop("ENOBUFS");
-      else chunks[name].push(chunk);
-    });
-  try {
-    const result = await new Promise<{ status: number | null; signal: NodeJS.Signals | null }>(
-      (done) => {
-        child.once("error", (failure: NodeJS.ErrnoException) => {
-          error ??= failure.code ?? "SPAWN_ERROR";
-        });
-        child.once("close", (status, signal) => done({ status, signal: signal ?? null }));
-      },
-    );
-    return {
-      ...result,
-      timedOut,
-      error,
-      stdout: Buffer.concat(chunks.stdout),
-      stderr: Buffer.concat(chunks.stderr),
-    };
-  } finally {
-    clearTimeout(timer);
-    await drainGroup(child.pid);
-    if (child.pid) active.delete(child.pid);
-    rmSync(sandbox, { recursive: true, force: true });
-  }
-}
-
 export function optionsFor(args: string[]): Options {
-  const options: Options = {
-    seed: 1,
-    count: defaultCount,
-    timeoutMs: defaultTimeoutMs,
-    replays: [],
-  };
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index];
-    if (arg === "--queue-active") continue;
-    if (arg === "--self-control") {
-      options.selfControl = true;
-      continue;
-    }
-    if (arg === "--help" || arg === "-h") {
-      options.help = true;
-      continue;
-    }
-    const split = arg.indexOf("=");
-    const name = split < 0 ? arg : arg.slice(0, split);
-    const value = split < 0 ? args[++index] : arg.slice(split + 1);
-    if (!value || value.startsWith("--")) throw new Error(name + " needs a value");
-    if (name === "--seed") {
-      options.seed = Number(value);
-      options.explicitSeed = true;
-    } else if (name === "--count") options.count = Number(value);
-    else if (name === "--timeout-ms") options.timeoutMs = Number(value);
-    else if (name === "--shell") options.shell = resolve(value);
-    else if (name === "--record") options.record = resolve(value);
-    else if (name === "--record-oracle") options.recordOracle = resolve(value);
-    else if (name === "--output") options.output = resolve(value);
-    else if (name === "--replay") options.replays.push(resolve(value));
-    else throw new Error("unknown option " + name);
-  }
-  validateOptions(options);
-  return options;
-}
-
-function validateOptions(options: FuzzOptions) {
-  if (!Number.isInteger(options.seed) || options.seed < 0 || options.seed > 0xffffffff)
-    throw new Error("invalid uint32 seed");
-  if (!Number.isSafeInteger(options.count) || options.count < 0 || options.count > 10000)
-    throw new Error("invalid count (0..10000)");
-  if (
-    !Number.isSafeInteger(options.timeoutMs) ||
-    options.timeoutMs < 1 ||
-    options.timeoutMs > 30000
-  )
-    throw new Error("invalid timeout (1..30000)");
-  if (
-    Number(Boolean(options.record)) +
-      Number(Boolean(options.recordOracle)) +
-      Number(Boolean(options.replays?.length)) +
-      Number(Boolean(options.selfControl)) >
-    1
-  )
-    throw new Error("record, record-oracle, replay and self-control are exclusive");
-  if ((options.recordOracle || options.selfControl) && options.shell)
-    throw new Error("oracle-only/self-control cannot select a shell");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+  return sharedOptions(args, { count: defaultCount, timeoutMs: defaultTimeoutMs });
 }
 
 export function parseFixture(path: string, value: unknown, options: FuzzOptions): Fixture {
-  if (!isRecord(value) || !Array.isArray(value.cases) || !Array.isArray(value.oracleArgs))
-    throw new Error("invalid control-flow fixture");
-  if (
-    typeof value.schema !== "number" ||
-    typeof value.sourceHash !== "string" ||
-    typeof value.seed !== "number" ||
-    typeof value.count !== "number" ||
-    typeof value.timeoutMs !== "number" ||
-    typeof value.bash !== "string" ||
-    typeof value.oraclePath !== "string" ||
-    typeof value.provenance !== "string" ||
-    !value.oracleArgs.every((arg) => typeof arg === "string")
-  )
-    throw new Error("invalid control-flow fixture");
-  const rawCases: unknown[] = value.cases;
-  const generated = generateCases(value.seed, value.count);
-  const generatedCoverage = coverage(generated);
-  if (JSON.stringify(value.coverage) !== JSON.stringify(generatedCoverage))
-    throw new Error("fixture coverage differs");
-  const cases = parseRecordedCases(rawCases, generated);
-  const fixture: Fixture = {
-    schema: value.schema,
-    sourceHash: value.sourceHash,
-    seed: value.seed,
-    count: value.count,
-    timeoutMs: value.timeoutMs,
-    bash: value.bash,
-    oraclePath: value.oraclePath,
-    oracleArgs: value.oracleArgs,
-    provenance: value.provenance,
-    coverage: generatedCoverage,
-    cases,
-  };
-  validateFixture(path, fixture, options);
-  return fixture;
+  return parseFrozenFixture<Case, Fixture>(path, value, options, {
+    name: "control-flow",
+    valid: (raw) =>
+      Array.isArray(raw.oracleArgs) &&
+      raw.oracleArgs.every((arg) => typeof arg === "string") &&
+      typeof raw.oraclePath === "string" &&
+      typeof raw.provenance === "string",
+    fields: (raw) => ({
+      oraclePath: raw.oraclePath as string,
+      oracleArgs: raw.oracleArgs as string[],
+      provenance: raw.provenance as string,
+    }),
+    generateCases,
+    coverage,
+    validate: validateFixture,
+  });
 }
 
 export function validateFixture(path: string, fixture: Fixture, options: FuzzOptions): Case[] {
-  if (fixture.schema !== 1 || fixture.sourceHash !== fingerprint())
-    throw new Error("stale control-flow fixture hash/schema");
-  if (
-    !oracleVersion.test(fixture.bash ?? "") ||
-    fixture.oraclePath !== bashBin ||
-    JSON.stringify(fixture.oracleArgs) !== JSON.stringify(["-c", "SCRIPT"])
-  )
-    throw new Error("fixture oracle differs");
-  if (!["oracle-only", "candidate-verified"].includes(fixture.provenance))
-    throw new Error("fixture provenance differs");
-  if (fixture.count !== options.count || fixture.timeoutMs !== options.timeoutMs)
-    throw new Error("fixture count/timeout differs");
-  if (
-    !Number.isInteger(fixture.seed) ||
-    fixture.seed < 0 ||
-    fixture.seed > 0xffffffff ||
-    (options.explicitSeed && fixture.seed !== options.seed)
-  )
-    throw new Error("fixture seed differs");
-  const filenameSeed = /shell-control-flow-seed-(\d+)\.json$/.exec(path);
-  if (!filenameSeed || Number(filenameSeed[1]) !== fixture.seed)
-    throw new Error("fixture filename seed differs");
-  const cases = generateCases(fixture.seed, fixture.count);
-  if (JSON.stringify(fixture.coverage) !== JSON.stringify(coverage(cases)))
-    throw new Error("fixture coverage differs");
-  if (!Array.isArray(fixture.cases) || fixture.cases.length !== cases.length)
-    throw new Error("fixture length differs");
-  for (const [index, test] of cases.entries()) {
-    const entry = fixture.cases[index];
-    if (JSON.stringify(entry?.case) !== JSON.stringify(test))
-      throw new Error("fixture case differs at " + index);
-    if (!entry?.bash || !healthy(entry.bash))
-      throw new Error("invalid fixture process result at " + index);
-    let bytes = 0;
-    for (const key of ["stdoutBase64", "stderrBase64"] as const) {
-      const value = entry.bash[key];
-      if (typeof value !== "string" || Buffer.from(value, "base64").toString("base64") !== value)
-        throw new Error("invalid fixture bytes at " + index);
-      bytes += Buffer.from(value, "base64").length;
-    }
-    if (bytes > outputLimit) throw new Error("fixture output limit exceeded at " + index);
-  }
-  return cases;
+  return validateFrozenFixture(path, fixture, options, {
+    name: "control-flow",
+    sourceHash: fingerprint(),
+    oracle: {
+      path: true,
+      fields: { oracleArgs: ["-c", "SCRIPT"] },
+      message: "fixture oracle differs",
+    },
+    provenance: true,
+    filename: { pattern: seededFilename("control-flow"), required: true },
+    output: { limit: outputLimit, perStream: false },
+    generateCases,
+    coverage,
+  });
 }
 
 export function reductions(test: Case): Case[] {
@@ -1210,25 +1023,6 @@ async function execute(
   return { total: cases.length, counts, byFamily, coverage: coverage(cases), mismatches, results };
 }
 
-function ensureQueued() {
-  if (process.argv.includes("--queue-active") || !existsSync(queue)) return;
-  const child = spawnSync(
-    "/usr/bin/bash",
-    [
-      queue,
-      "--class",
-      "light",
-      "bash-web-control-flow-fuzz",
-      "--",
-      process.execPath,
-      sourcePath,
-    ].concat(process.argv.slice(2), ["--queue-active"]),
-    { cwd: root, stdio: "inherit", env: process.env },
-  );
-  if (child.error) throw child.error;
-  process.exit(child.status ?? 1);
-}
-
 function assertRunning(options: FuzzOptions) {
   if (options.interrupted) throw new Error("interrupted");
 }
@@ -1241,16 +1035,24 @@ async function main() {
     );
     return;
   }
-  ensureQueued();
-  const shell = options.selfControl
-    ? bashBin
-    : (options.shell ??
-      process.env.FUZZ_SHELL_BIN ??
-      resolve(root, ".build/shell/release/shell-engine"));
-  if (!options.recordOracle && !existsSync(shell))
-    throw new Error("pass an existing native --shell PATH; never builds: " + shell);
-  if (options.record && realpathSync(shell) === realpathSync(bashBin))
-    throw new Error("cannot candidate-verify against Bash itself; use --record-oracle");
+  selfQueue(
+    existsSync(queue)
+      ? [
+          bashBin,
+          queue,
+          "--class",
+          "light",
+          "bash-web-control-flow-fuzz",
+          "--",
+          process.execPath,
+          sourcePath,
+        ]
+      : undefined,
+  );
+  const shell = candidateShell(options, {
+    missing: "pass an existing native --shell PATH; never builds: ",
+    recordBash: "cannot candidate-verify against Bash itself; use --record-oracle",
+  });
   const parent = process.env.FUZZ_CONTROL_SCRATCH ?? process.env.RUNNER_TEMP ?? "/work/tmp";
   mkdirSync(parent, { recursive: true });
   const scratch = mkdtempSync(resolve(parent, "bash-web-control-flow-run-"));
@@ -1268,11 +1070,7 @@ async function main() {
     const reports: Report[] = [];
     if (options.replays.length) {
       // Validate every fixture before starting any candidate process.
-      const inputs = options.replays.map((path) => {
-        const fixture = parseFixture(path, JSON.parse(readFileSync(path, "utf8")), options);
-        return { path, fixture, cases: validateFixture(path, fixture, options) };
-      });
-      for (const { path, fixture, cases } of inputs) {
+      for (const { path, fixture, cases } of loadReplays(options, parseFixture, validateFixture)) {
         assertRunning(options);
         reports.push({
           path,
@@ -1281,58 +1079,40 @@ async function main() {
         });
       }
     } else {
-      const bash = execFileSync(bashBin, ["--version"], {
-        encoding: "utf8",
-        env: { LC_ALL: "C", PATH: "/usr/bin:/bin" },
-        timeout: options.timeoutMs,
-        maxBuffer: outputLimit,
-      }).split("\n", 1)[0];
-      if (!oracleVersion.test(bash)) throw new Error("Bash 5.3.15 required, got " + bash);
+      const bash = oracleBash(options);
       const cases = generateCases(options.seed, options.count);
       const result = await execute(cases, options, shell);
       reports.push({ seed: options.seed, bash, ...result });
       const recordPath = options.record ?? options.recordOracle;
       if (recordPath && (result.counts.MISMATCH || result.counts.UNSUPPORTED))
         throw new Error("refusing candidate-verified recording with differences");
-      if (recordPath) {
-        const fixture = {
-          schema: 1,
-          sourceHash: fingerprint(),
-          seed: options.seed,
-          count: options.count,
-          timeoutMs: options.timeoutMs,
-          bash,
-          oraclePath: bashBin,
-          oracleArgs: ["-c", "SCRIPT"],
-          provenance: options.recordOracle ? "oracle-only" : "candidate-verified",
-          coverage: coverage(cases),
-          cases: result.results,
-        };
-        validateFixture(recordPath, fixture, options);
-        mkdirSync(dirname(recordPath), { recursive: true });
-        writeFileSync(recordPath, JSON.stringify(fixture, null, 2) + "\n");
-      }
+      if (recordPath)
+        writeFixture(
+          recordPath,
+          {
+            schema: 1,
+            sourceHash: fingerprint(),
+            seed: options.seed,
+            count: options.count,
+            timeoutMs: options.timeoutMs,
+            bash,
+            oraclePath: bashBin,
+            oracleArgs: ["-c", "SCRIPT"],
+            provenance: options.recordOracle ? "oracle-only" : "candidate-verified",
+            coverage: coverage(cases),
+            cases: result.results,
+          },
+          (path, fixture) => validateFixture(path, fixture, options),
+        );
     }
-    const report = {
+    writeReport(options, {
       schema: 1,
       sourceHash: fingerprint(),
-      mode: options.replays.length
-        ? "replay"
-        : options.recordOracle
-          ? "oracle-only"
-          : options.selfControl
-            ? "bash-self-control"
-            : "live",
+      mode: reportMode(options),
       shell: options.recordOracle ? null : shell,
       timeoutMs: options.timeoutMs,
       reports: reports.map(({ results: _results, ...report }) => report),
-    };
-    const text = JSON.stringify(report, null, 2) + "\n";
-    if (options.output) {
-      mkdirSync(dirname(options.output), { recursive: true });
-      writeFileSync(options.output, text);
-    }
-    process.stdout.write(text);
+    });
     if (interrupted) process.exitCode = 130;
     else if (
       reports.some(
@@ -1348,8 +1128,4 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)
-  main().catch((error) => {
-    console.error(error.stack ?? error);
-    process.exitCode = 1;
-  });
+runIfMain(import.meta.url, main);

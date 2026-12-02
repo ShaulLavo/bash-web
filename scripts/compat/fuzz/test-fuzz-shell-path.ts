@@ -34,15 +34,12 @@ import {
   generateCases,
   generatedPaths,
   generatedValues,
-  healthy,
-  matches,
   matrixCases,
   manifestLimits,
   parseManifest,
   validateManifest,
   maxGeneratedCount,
   optionsFor,
-  outputLimit,
   probe,
   provision,
   removeSandbox,
@@ -54,6 +51,7 @@ import {
   validateFixture,
   variants,
 } from "../../fuzz-shell-path.ts";
+import { healthy, matches, outputLimit } from "../../fuzz-shell-results.ts";
 
 const parent = scratchParent();
 import type { FuzzFixture } from "../../fuzz-shell-results.ts";
@@ -63,8 +61,8 @@ type Fixture = FuzzFixture<Case>;
 const options = { seed: 1, count: 0, timeoutMs: defaultTimeoutMs };
 const fixturePath = "shell-path-seed-1.json";
 const fixtureHashes: Record<string, string> = {
-  "shell-path-seed-1.json": "2bda03e4886d8952ad5ce875fd1d7bd765f761e65cf57a4064e9933948c90d14",
-  "shell-path-seed-42.json": "b7c8cae2d78ec1dfbadc74eb85338d907fd2dd5232f10cc6d77d238256df127e",
+  "shell-path-seed-1.json": "c41dd5dba3c5dae2010b7be6ee11da1d62bfc478ae455226a46415841601766e",
+  "shell-path-seed-42.json": "8e3fa56b5fed8b808b4313a9ce8c22a7e18903fcbb2bbdd753df065bad682bc0",
 };
 // Frozen before the manifest validator changed any harness source identity.
 // These independently pin every case and Bash observation, excluding metadata.
@@ -417,7 +415,7 @@ test("fixture identity rejects schema, grammar, oracle, environment, subset and 
     (f) => f.schema++,
     (f) => (f.sourceHash = "stale"),
     (f) => (f.sourceHashes["fuzz-shell-path.ts"] = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-control-flow.ts"] = "stale"),
+    (f) => (f.sourceHashes["fuzz-shell-results.ts"] = "stale"),
     (f) => (f.sourceHashes["shell-process-group.ts"] = "stale"),
     (f) => (f.bash = "GNU bash, version 5.2.0"),
     (f) => (f.oraclePath = "/bin/bash"),

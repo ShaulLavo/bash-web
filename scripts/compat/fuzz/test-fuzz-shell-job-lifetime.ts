@@ -15,18 +15,16 @@ import {
   families,
   generateCases,
   generatedStatuses,
-  healthy,
-  matches,
   matrixCases,
   maxGeneratedCount,
   optionsFor,
-  outputLimit,
   parseFixture,
   render,
   scopes,
   statuses,
   validateFixture,
 } from "../../fuzz-shell-job-lifetime.ts";
+import { healthy, matches, outputLimit } from "../../fuzz-shell-results.ts";
 import type { FuzzFixture as Fixture } from "../../fuzz-shell-results.ts";
 import type { Case } from "../../fuzz-shell-job-lifetime.ts";
 
@@ -167,7 +165,7 @@ test("fixture validation rejects source, oracle, environment, grammar and proces
       f.sourceHash = "changed";
     },
     (f: Fixture<Case>) => {
-      f.sourceHashes["fuzz-shell-control-flow.ts"] = "changed";
+      f.sourceHashes["fuzz-shell-results.ts"] = "changed";
     },
     (f: Fixture<Case>) => {
       f.sourceHashes["shell-process-group.ts"] = "changed";

@@ -11,12 +11,7 @@ export function assertFuzzSourceIdentity(
   },
   generator: string,
 ): void {
-  const files = [
-    generator,
-    "fuzz-shell-control-flow.ts",
-    "fuzz-shell-results.ts",
-    "shell-process-group.ts",
-  ];
+  const files = [generator, "fuzz-shell-results.ts", "shell-process-group.ts"];
   const hashes = source.sourceHashes();
   assert.deepEqual(source.sourceFiles, files);
   assert.deepEqual(Object.keys(hashes), files);

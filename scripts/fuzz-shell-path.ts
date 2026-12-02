@@ -1,41 +1,19 @@
 #!/usr/bin/env node
-import { validateResultBytes } from "./fuzz-shell-results.ts";
 // Original bounded PATH grammar and portable filesystem manifest. Process lifetime,
 // byte comparison, CLI and fixture identity follow the functions oracle family.
-import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  lstatSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { spawn } from "node:child_process";
+import { chmodSync, mkdirSync, lstatSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { resolve } from "node:path";
 import {
-  healthy,
-  matches,
-  optionsFor as sharedOptionsFor,
   outputLimit,
-} from "./fuzz-shell-control-flow.ts";
-import { drainGroup, killGroup } from "./shell-process-group.ts";
-export { healthy, matches, outputLimit };
-
-import {
-  encode,
-  decode,
-  type FuzzFixture,
-  type FuzzOptions,
-  type RecordedCase,
+  runIfMain,
+  seededFuzzer,
   type ProcessResult,
   type RunOptions,
 } from "./fuzz-shell-results.ts";
+import { drainGroup, killGroup } from "./shell-process-group.ts";
+
 type Case = ReturnType<typeof generateCases>[number];
 
 export const defaultCount = 128;
@@ -446,41 +424,41 @@ function renderQuery(spec: Spec) {
   if (Object.hasOwn(prefixes, kind)) {
     const directory = kind === "nonexec" ? "path-noexec" : null;
     return `PATH=${prefixes[kind]}; ${verbose ? exactQuery(`command -V ${probe}`, verboseExpected(directory)) : `command -v ${probe}`}`;
-  } else if (kind === "unset") {
+  }
+  if (kind === "unset")
     return `unset PATH; ${exactQuery(`command ${option} ${probe}`, verbose ? verboseExpected("") : `"$PWD/${probe}"`)}`;
-  } else if (
+  if (
     kind.startsWith("slash-") &&
     (Object.hasOwn(prefixes, kind.slice(6)) || kind === "slash-missing")
   )
     return `PATH=path-a; command ${option} ${prefixes[kind.slice(6)] ?? "missing"}/${probe}`;
-  else if (kind === "absolute") {
+  if (kind === "absolute") {
     const expected = verbose
       ? `"$PWD/path-a/${probe} is $PWD/path-a/${probe}"`
       : `"$PWD/path-a/${probe}"`;
     return `PATH=path-b; ${exactQuery(`command ${option} "$PWD/path-a/${probe}"`, expected)}`;
-  } else {
-    const operands = {
-      "": probe,
-      missing: "bw_path_missing_5315",
-      mixed: `bw_path_missing_5315 ${probe} bw_path_other_missing_5315`,
-      "all-missing": "bw_path_missing_5315 bw_path_other_missing_5315",
-      "no-args": "",
-      slash: `./path-a/${probe}`,
-      "builtin-function-external": `printf shadow ${probe}`,
-    }[kind];
-    if (operands === undefined) throw new Error("missing query variant");
-    const prefix = kind === "builtin-function-external" ? "shadow() { :; }; " : "";
-    let query = `command ${option} ${operands}`;
-    if (verbose && ["", "mixed", "builtin-function-external"].includes(kind)) {
-      const expected =
-        kind === "builtin-function-external"
-          ? quote("printf is a shell builtin\nshadow is a function\nshadow () \n{ \n    :\n}\n") +
-            verboseExpected("path-a")
-          : verboseExpected("path-a");
-      query = exactQuery(query, expected);
-    }
-    return `PATH=path-a; ${prefix}${query}`;
   }
+  const operands = {
+    "": probe,
+    missing: "bw_path_missing_5315",
+    mixed: `bw_path_missing_5315 ${probe} bw_path_other_missing_5315`,
+    "all-missing": "bw_path_missing_5315 bw_path_other_missing_5315",
+    "no-args": "",
+    slash: `./path-a/${probe}`,
+    "builtin-function-external": `printf shadow ${probe}`,
+  }[kind];
+  if (operands === undefined) throw new Error("missing query variant");
+  const prefix = kind === "builtin-function-external" ? "shadow() { :; }; " : "";
+  let query = `command ${option} ${operands}`;
+  if (verbose && ["", "mixed", "builtin-function-external"].includes(kind)) {
+    const expected =
+      kind === "builtin-function-external"
+        ? quote("printf is a shell builtin\nshadow is a function\nshadow () \n{ \n    :\n}\n") +
+          verboseExpected("path-a")
+        : verboseExpected("path-a");
+    query = exactQuery(query, expected);
+  }
+  return `PATH=path-a; ${prefix}${query}`;
 }
 function makeCase(id: string, spec: Spec) {
   return { id, ...spec, tags: [spec.family, "variant=" + spec.variant], script: render(spec) };
@@ -655,231 +633,28 @@ export async function run(
     removeSandbox(sandbox);
   }
 }
-const root = resolve(import.meta.dirname, "..");
-const sourcePath = fileURLToPath(import.meta.url);
-const bashBin = "/usr/bin/bash";
-const oracleVersion = /^GNU bash, version 5\.3\.15(?:\(|\s)/;
-const queue = process.env.FUZZ_HEAVY_RUNNER;
 export function scratchParent(env = process.env) {
   return env.FUZZ_JOB_SCRATCH ?? env.RUNNER_TEMP ?? tmpdir();
 }
-const processGroupSource = "shell-process-group.ts";
-export const sourceFiles = [
-  "fuzz-shell-path.ts",
-  "fuzz-shell-control-flow.ts",
-  "fuzz-shell-results.ts",
-  processGroupSource,
-];
-export const sourceHashes = () => {
-  const entries = sourceFiles.map((name) => {
-    const hash = createHash("sha256")
-      .update(readFileSync(new URL(name, import.meta.url)))
-      .digest("hex");
-    return [name, hash] as const;
-  });
-  return Object.fromEntries(entries);
-};
-export const fingerprint = () =>
-  createHash("sha256").update(JSON.stringify(sourceHashes())).digest("hex");
-export function optionsFor(args: string[]) {
-  const options = sharedOptionsFor(["--count", String(defaultCount)].concat(args));
-  if (options.count > maxGeneratedCount) throw new Error(`invalid count (0..${maxGeneratedCount})`);
-  return options;
-}
-export function validateFixture(path: string, fixture: FuzzFixture<Case>, options: FuzzOptions) {
-  if (
-    fixture.schema !== 1 ||
-    fixture.sourceHash !== fingerprint() ||
-    JSON.stringify(fixture.sourceHashes) !== JSON.stringify(sourceHashes())
-  )
-    throw new Error("stale path fixture hash/schema");
-  if (
-    !oracleVersion.test(fixture.bash ?? "") ||
-    fixture.oraclePath !== bashBin ||
-    JSON.stringify(fixture.environment) !== JSON.stringify(environment)
-  )
-    throw new Error("fixture oracle/environment differs");
-  if (!["oracle-only", "candidate-verified"].includes(fixture.provenance))
-    throw new Error("fixture provenance differs");
-  if (fixture.count !== options.count || fixture.timeoutMs !== options.timeoutMs)
-    throw new Error("fixture count/timeout differs");
-  if (
-    !Number.isInteger(fixture.seed) ||
-    fixture.seed < 0 ||
-    fixture.seed > 0xffffffff ||
-    (options.explicitSeed && fixture.seed !== options.seed)
-  )
-    throw new Error("fixture seed differs");
-  const filenameSeed = /shell-path-seed-(\d+)\.json$/.exec(path);
-  if (!filenameSeed || Number(filenameSeed[1]) !== fixture.seed)
-    throw new Error("fixture filename seed differs");
-  const cases = generateCases(fixture.seed, fixture.count);
-  if (JSON.stringify(fixture.coverage) !== JSON.stringify(coverage(cases)))
-    throw new Error("fixture coverage differs");
-  if (!Array.isArray(fixture.cases) || fixture.cases.length !== cases.length)
-    throw new Error("fixture length differs");
-  for (const [index, item] of cases.entries()) {
-    const entry = fixture.cases[index];
-    if (JSON.stringify(entry?.case) !== JSON.stringify(item))
-      throw new Error("fixture case differs at " + index);
-    if (!entry?.bash || !healthy(entry.bash))
-      throw new Error("invalid fixture process result at " + index);
-    validateResultBytes(entry.bash, outputLimit, index);
-  }
-  return cases;
-}
-export async function execute<T extends { id: string; family: string; script: string }>(
-  cases: readonly T[],
-  options: Pick<FuzzOptions, "cwd" | "timeoutMs" | "interrupted" | "record" | "recordOracle">,
-  shell: string,
-  recorded?: readonly Pick<RecordedCase<T>, "bash">[],
-) {
-  const counts = { MATCH: 0, MISMATCH: 0 },
-    byFamily: Record<string, { MATCH: number; MISMATCH: number }> = {},
-    mismatches = [],
-    results = [];
-  for (const [index, item] of cases.entries()) {
-    if (options.interrupted) throw new Error("interrupted");
-    const bash = recorded ? decode(recorded[index].bash) : await run(bashBin, item.script, options);
-    if (!healthy(bash))
-      throw new Error("unrecordable oracle: " + item.id + " " + JSON.stringify(encode(bash)));
-    if (options.record || options.recordOracle) results.push({ case: item, bash: encode(bash) });
-    if (options.recordOracle) continue;
-    const candidate = await run(shell, item.script, options);
-    const outcome = matches(bash, candidate) ? "MATCH" : "MISMATCH";
-    counts[outcome]++;
-    (byFamily[item.family] ??= { MATCH: 0, MISMATCH: 0 })[outcome]++;
-    if (outcome === "MISMATCH" && mismatches.length < 24)
-      mismatches.push({ case: item, bash: encode(bash), candidate: encode(candidate) });
-  }
-  return { total: cases.length, counts, byFamily, mismatches, results };
-}
-function ensureQueued() {
-  if (process.argv.includes("--queue-active") || !queue) return;
-  const child = spawnSync(
-    "bun",
-    [
-      queue,
-      "--class",
-      "light",
-      "bash-web-path-fuzz",
-      "--",
-      bashBin,
-      "-c",
-      'ulimit -c 0; exec "$@"',
-      "path-fuzz",
-      process.execPath,
-      sourcePath,
-    ].concat(process.argv.slice(2), ["--queue-active"]),
-    { cwd: root, stdio: "inherit", env: process.env },
-  );
-  if (child.error) throw child.error;
-  process.exit(child.status ?? 1);
-}
-async function main() {
-  const options = optionsFor(process.argv.slice(2));
-  if (options.help) {
-    console.log(
-      "Usage: node scripts/fuzz-shell-path.ts [--shell PATH] [--seed N] [--count 128]\n  --record-oracle PATH  Independent GNU Bash 5.3.15 recording\n  --record PATH         Record only strict candidate matches\n  --replay PATH         Strict all-case replay; repeatable; never invokes Bash\n  --self-control        Two independent Bash observations\n  --output PATH         Bounded diagnostics\nRequires the opt-in BASH_WEB_PATH_FIXTURE native/WASI test host manifest contract. No automatic build; optional FUZZ_HEAVY_RUNNER queues --class light.",
-    );
-    return;
-  }
-  ensureQueued();
-  const shell = options.selfControl
-    ? bashBin
-    : (options.shell ??
-      process.env.FUZZ_SHELL_BIN ??
-      resolve(root, ".build/shell/release/shell-engine"));
-  if (!options.recordOracle && !existsSync(shell))
-    throw new Error("pass an existing native --shell PATH: " + shell);
-  if (options.record && realpathSync(shell) === realpathSync(bashBin))
-    throw new Error("cannot candidate-verify against Bash itself; use --record-oracle");
-  const parent = scratchParent();
-  mkdirSync(parent, { recursive: true });
-  const scratch = mkdtempSync(resolve(parent, "oracle-run-"));
-  options.cwd = scratch;
-  const onSignal = () => {
-    options.interrupted = true;
-  };
-  process.on("SIGINT", onSignal);
-  process.on("SIGTERM", onSignal);
-  try {
-    const reports = [];
-    if (options.replays.length) {
-      const inputs = options.replays.map((path) => {
-        const fixture: FuzzFixture<Case> = JSON.parse(readFileSync(path, "utf8"));
-        return { path, fixture, cases: validateFixture(path, fixture, options) };
-      });
-      for (const { path, fixture, cases } of inputs)
-        reports.push({
-          path,
-          seed: fixture.seed,
-          ...(await execute(cases, options, shell, fixture.cases)),
-        });
-    } else {
-      const bash = execFileSync(bashBin, ["--version"], {
-        encoding: "utf8",
-        env: { LC_ALL: "C", PATH: "/usr/bin:/bin" },
-        timeout: options.timeoutMs,
-        maxBuffer: outputLimit,
-      }).split("\n", 1)[0];
-      if (!oracleVersion.test(bash)) throw new Error("Bash 5.3.15 required, got " + bash);
-      const cases = generateCases(options.seed, options.count),
-        result = await execute(cases, options, shell);
-      reports.push({ seed: options.seed, bash, ...result });
-      const recordPath = options.record ?? options.recordOracle;
-      if (recordPath && result.counts.MISMATCH)
-        throw new Error("refusing candidate-verified recording with differences");
-      if (recordPath) {
-        const fixture = {
-          schema: 1,
-          sourceHash: fingerprint(),
-          sourceHashes: sourceHashes(),
-          seed: options.seed,
-          count: options.count,
-          timeoutMs: options.timeoutMs,
-          bash,
-          oraclePath: bashBin,
-          environment,
-          provenance: options.recordOracle ? "oracle-only" : "candidate-verified",
-          coverage: coverage(cases),
-          cases: result.results,
-        };
-        validateFixture(recordPath, fixture, options);
-        mkdirSync(dirname(recordPath), { recursive: true });
-        writeFileSync(recordPath, JSON.stringify(fixture, null, 2) + "\n");
-      }
-    }
-    const report = {
-      schema: 1,
-      sourceHash: fingerprint(),
-      environment,
-      mode: options.replays.length
-        ? "replay"
-        : options.recordOracle
-          ? "oracle-only"
-          : options.selfControl
-            ? "bash-self-control"
-            : "live",
-      shell: options.recordOracle ? null : shell,
-      reports: reports.map(({ results: _results, ...report }) => report),
-    };
-    const text = JSON.stringify(report, null, 2) + "\n";
-    if (options.output) {
-      mkdirSync(dirname(options.output), { recursive: true });
-      writeFileSync(options.output, text);
-    }
-    process.stdout.write(text);
-    if (options.interrupted) process.exitCode = 130;
-    else if (reports.some((report) => report.counts.MISMATCH)) process.exitCode = 1;
-  } finally {
-    process.removeListener("SIGINT", onSignal);
-    process.removeListener("SIGTERM", onSignal);
-    rmSync(scratch, { recursive: true, force: true });
-  }
-}
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)
-  main().catch((error) => {
-    console.error(error.stack ?? error);
-    process.exitCode = 1;
-  });
+const fuzzer = seededFuzzer({
+  name: "path",
+  source: "fuzz-shell-path.ts",
+  usage:
+    "Usage: node scripts/fuzz-shell-path.ts [--shell PATH] [--seed N] [--count 128]\n  --record-oracle PATH  Independent GNU Bash 5.3.15 recording\n  --record PATH         Record only strict candidate matches\n  --replay PATH         Strict all-case replay; repeatable; never invokes Bash\n  --self-control        Two independent Bash observations\n  --output PATH         Bounded diagnostics\nRequires the opt-in BASH_WEB_PATH_FIXTURE native/WASI test host manifest contract. No automatic build; optional FUZZ_HEAVY_RUNNER queues --class light.",
+  defaultCount,
+  defaultTimeoutMs,
+  maxGeneratedCount,
+  environment,
+  generateCases,
+  coverage,
+  queue: () =>
+    process.env.FUZZ_HEAVY_RUNNER
+      ? { command: ["bun", process.env.FUZZ_HEAVY_RUNNER], coreLimit: true }
+      : undefined,
+  run,
+  scratchParent,
+  scratchPrefix: "oracle-run-",
+});
+export const { sourceFiles, sourceHashes, fingerprint, optionsFor, validateFixture, execute } =
+  fuzzer;
+runIfMain(import.meta.url, fuzzer.main);

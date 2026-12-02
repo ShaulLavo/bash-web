@@ -1,34 +1,29 @@
 #!/usr/bin/env node
-import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import {
-  parseRecordedCases,
-  encode,
+  bashBin,
   decode,
+  encode,
   matchesProcessResults,
+  parseFrozenFixture,
+  reportMode,
+  runBoundaryFuzzer,
+  runIfMain,
   runSync,
-} from "./fuzz-shell-results.ts";
-import type {
-  BasicFixture,
-  Classification,
-  Counts,
-  EncodedResult,
-  FuzzOptions,
-  ReplayOptions,
-  ProcessResult,
-  RecordedCase,
+  validateBoundaryFixture,
+  writeReport,
+  type BasicFixture,
+  type Classification,
+  type Counts,
+  type EncodedResult,
+  type FuzzOptions,
+  type ProcessResult,
+  type RecordedCase,
+  type ReplayOptions,
 } from "./fuzz-shell-results.ts";
 
 type Options = ReplayOptions;
@@ -76,13 +71,9 @@ type Execution = {
   mismatches: Shape[];
   results: RecordedCase<Case>[];
 };
-type Report = Execution & { path?: string; seed?: number; bash?: string };
 type RunConfig = { cwd?: string; timeoutMs: number };
 
-const root = resolve(import.meta.dirname, "..");
-const queue = "/work/tmp/wave-heavy/run.sh";
 const sourcePath = fileURLToPath(import.meta.url);
-const oracleVersion = /^GNU bash, version 5\.3\.15(?:\(|\s)/;
 const outputLimit = 4 * 1024 * 1024;
 
 export const boundaryContexts = [
@@ -515,92 +506,23 @@ export function coverage(cases: Case[]) {
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
 function parseFixture(path: string, value: unknown, options: FuzzOptions): Fixture {
-  if (!isRecord(value) || !Array.isArray(value.cases))
-    throw new Error("invalid substitution fixture");
-  if (
-    typeof value.schema !== "number" ||
-    typeof value.sourceHash !== "string" ||
-    typeof value.seed !== "number" ||
-    typeof value.count !== "number" ||
-    typeof value.timeoutMs !== "number" ||
-    typeof value.bash !== "string"
-  )
-    throw new Error("invalid substitution fixture");
-  const rawCases: unknown[] = value.cases;
-  const generated = generateCases(value.seed, value.count);
-  const generatedCoverage = coverage(generated);
-  if (JSON.stringify(value.coverage) !== JSON.stringify(generatedCoverage))
-    throw new Error("fixture coverage differs");
-  const cases = parseRecordedCases(rawCases, generated);
-  const fixture: Fixture = {
-    schema: value.schema,
-    sourceHash: value.sourceHash,
-    seed: value.seed,
-    count: value.count,
-    timeoutMs: value.timeoutMs,
-    bash: value.bash,
-    coverage: generatedCoverage,
-    cases,
-  };
-  validateFixture(path, fixture, options);
-  return fixture;
-}
-
-function validateFixtureIdentity(path: string, fixture: Fixture, options: FuzzOptions) {
-  if (fixture.schema !== 1 || fixture.sourceHash !== fingerprint())
-    throw new Error("stale substitution fixture hash/schema");
-  if (!oracleVersion.test(fixture.bash ?? "")) throw new Error("fixture Bash version differs");
-  if (fixture.count !== options.count || fixture.timeoutMs !== options.timeoutMs)
-    throw new Error("fixture count/timeout differs");
-  if (
-    !Number.isInteger(fixture.seed) ||
-    fixture.seed < 0 ||
-    fixture.seed > 0xffffffff ||
-    (options.explicitSeed && fixture.seed !== options.seed)
-  )
-    throw new Error("fixture seed differs");
-  const filenameSeed = /seed-(\d+)\.json$/.exec(path);
-  if (filenameSeed && Number(filenameSeed[1]) !== fixture.seed)
-    throw new Error("fixture filename seed differs");
+  return parseFrozenFixture<Case, Fixture>(path, value, options, {
+    name: "substitution",
+    generateCases,
+    coverage,
+    validate: validateFixture,
+  });
 }
 
 export function validateFixture(path: string, fixture: Fixture, options: FuzzOptions): Case[] {
-  validateFixtureIdentity(path, fixture, options);
-  const cases = generateCases(fixture.seed, fixture.count);
-  if (JSON.stringify(fixture.coverage) !== JSON.stringify(coverage(cases)))
-    throw new Error("fixture coverage differs");
-  if (!Array.isArray(fixture.cases) || fixture.cases.length !== cases.length)
-    throw new Error("fixture length differs");
-  for (const [index, test] of cases.entries()) {
-    const entry = fixture.cases[index];
-    if (JSON.stringify(test) !== JSON.stringify(entry?.case))
-      throw new Error("fixture case differs at " + index);
-    const result = entry.bash;
-    if (
-      !result ||
-      typeof result.status !== "number" ||
-      !Number.isInteger(result.status) ||
-      result.status < 0 ||
-      result.status > 255 ||
-      result.signal !== null ||
-      result.timedOut !== false ||
-      result.error !== null
-    )
-      throw new Error("invalid fixture process result at " + index);
-    for (const key of ["stdoutBase64", "stderrBase64"] as const)
-      if (
-        typeof result[key] !== "string" ||
-        Buffer.from(result[key], "base64").toString("base64") !== result[key] ||
-        Buffer.from(result[key], "base64").length > outputLimit
-      )
-        throw new Error("invalid fixture bytes at " + index);
-  }
-  return cases;
+  return validateBoundaryFixture(path, fixture, options, {
+    name: "substitution",
+    sourceHash: fingerprint(),
+    outputLimit,
+    generateCases,
+    coverage,
+  });
 }
 
 function mismatchSignature(
@@ -751,119 +673,57 @@ function execute(
   };
 }
 
-function ensureQueued() {
-  if (process.argv.includes("--queue-active") || !existsSync(queue)) return;
-  const child = spawnSync(
-    "bash",
-    [queue, "--class", "light", "brush-web-subst-fuzz", "--", process.execPath, sourcePath].concat(
-      process.argv.slice(2),
-      ["--queue-active"],
-    ),
-    { cwd: root, stdio: "inherit", env: process.env },
-  );
-  if (child.error) throw child.error;
-  process.exit(child.status ?? 1);
-}
-
 function main() {
   const options = optionsFor(process.argv.slice(2));
-  ensureQueued();
-  const bashBin = "/usr/bin/bash";
-  const shell = options.selfControl
-    ? bashBin
-    : (options.shell ??
-      process.env.FUZZ_SHELL_BIN ??
-      resolve(root, ".build/shell/release/shell-engine"));
-  if (!existsSync(shell))
-    throw new Error("Pass an existing native --shell PATH; no automatic builds: " + shell);
-  if (options.record && realpathSync(shell) === realpathSync(bashBin))
-    throw new Error("cannot record against Bash itself");
   const parent = process.env.FUZZ_SUBST_SCRATCH ?? process.env.RUNNER_TEMP ?? tmpdir();
-  mkdirSync(parent, { recursive: true });
-  const scratch = mkdtempSync(resolve(parent, "brush-web-subst-run-"));
-  options.cwd = scratch;
-  const cleanup = () => rmSync(scratch, { recursive: true, force: true });
-  const interrupted = () => {
-    cleanup();
-    process.exit(130);
-  };
-  process.once("SIGINT", interrupted);
-  process.once("SIGTERM", interrupted);
-  try {
-    let reports: Report[];
-    if (options.replays.length) {
-      reports = options.replays.map((path) => {
-        const fixture = parseFixture(path, JSON.parse(readFileSync(path, "utf8")), options);
-        const cases = validateFixture(path, fixture, options);
-        return {
-          path,
-          seed: fixture.seed,
-          ...execute(
-            cases,
-            options,
-            shell,
-            null,
-            fixture.cases.map((entry) => entry.bash),
-          ),
-        };
-      });
-    } else {
-      const bash = execFileSync(bashBin, ["--version"], { encoding: "utf8" }).split("\n", 1)[0];
-      if (!oracleVersion.test(bash)) throw new Error("Bash 5.3.15 required, got " + bash);
-      const cases = generateCases(options.seed, options.count);
-      const result = execute(cases, options, shell, bashBin);
-      reports = [{ seed: options.seed, bash, ...result }];
-      if (options.record && result.counts.MISMATCH !== 0)
+  runBoundaryFuzzer(options, {
+    queueLabel: "brush-web-subst-fuzz",
+    sourcePath,
+    bashBin,
+    scratchParent: parent,
+    scratchPrefix: "brush-web-subst-run-",
+    fingerprint,
+    parseFixture,
+    validateFixture,
+    generateCases,
+    coverage,
+    execute: (cases, shell, bash, recorded) =>
+      execute(
+        cases,
+        options,
+        shell,
+        bash,
+        recorded?.map((entry) => entry.bash),
+      ),
+    recordable(result) {
+      if (result.counts.MISMATCH !== 0)
         throw new Error(
           "Refusing to record " + result.counts.MISMATCH + " substitution mismatches",
         );
-      if (options.record) {
-        const fixture = {
-          schema: 1,
-          sourceHash: fingerprint(),
-          seed: options.seed,
-          count: options.count,
-          timeoutMs: options.timeoutMs,
-          bash,
-          coverage: coverage(cases),
-          cases: result.results,
-        };
-        validateFixture(options.record, fixture, options);
-        mkdirSync(dirname(options.record), { recursive: true });
-        writeFileSync(options.record, JSON.stringify(fixture, null, 2) + "\n");
-      }
-    }
-    const mismatchShapes = reports.flatMap((report) => report.mismatches);
-    // Minimized shapes go beside the run's scratch directory (or where
-    // FUZZ_SUBST_MISMATCHES points), never into the repository.
-    const mismatchOutputPath =
-      process.env.FUZZ_SUBST_MISMATCHES ?? resolve(parent, "brush-web-subst-mismatches.json");
-    mkdirSync(dirname(mismatchOutputPath), { recursive: true });
-    writeFileSync(mismatchOutputPath, JSON.stringify(mismatchShapes, null, 2) + "\n");
-    const report = {
-      schema: 1,
-      mode: options.replays.length ? "replay" : options.selfControl ? "bash-self-control" : "live",
-      sourceHash: fingerprint(),
-      originalGenerated: options.count,
-      fixed: fixedCases().length,
-      boundaryGenerated: boundaryCases(options.seed).length,
-      timeoutMs: options.timeoutMs,
-      shell,
-      mismatchOutput: mismatchOutputPath,
-      reports: reports.map(({ results: _results, ...item }) => item),
-    };
-    const text = JSON.stringify(report, null, 2) + "\n";
-    if (options.output) {
-      mkdirSync(dirname(options.output), { recursive: true });
-      writeFileSync(options.output, text);
-    }
-    process.stdout.write(text);
-    if (reports.some((item) => item.counts.MISMATCH)) process.exitCode = 1;
-  } finally {
-    process.removeListener("SIGINT", interrupted);
-    process.removeListener("SIGTERM", interrupted);
-    cleanup();
-  }
+      return true;
+    },
+    report(reports, shell) {
+      const mismatchShapes = reports.flatMap((report) => report.mismatches);
+      // Minimized shapes go beside the run's scratch directory (or where
+      // FUZZ_SUBST_MISMATCHES points), never into the repository.
+      const mismatchOutputPath =
+        process.env.FUZZ_SUBST_MISMATCHES ?? resolve(parent, "brush-web-subst-mismatches.json");
+      mkdirSync(dirname(mismatchOutputPath), { recursive: true });
+      writeFileSync(mismatchOutputPath, JSON.stringify(mismatchShapes, null, 2) + "\n");
+      writeReport(options, {
+        schema: 1,
+        mode: reportMode(options),
+        sourceHash: fingerprint(),
+        originalGenerated: options.count,
+        fixed: fixedCases().length,
+        boundaryGenerated: boundaryCases(options.seed).length,
+        timeoutMs: options.timeoutMs,
+        shell,
+        mismatchOutput: mismatchOutputPath,
+        reports: reports.map(({ results: _results, ...item }) => item),
+      });
+    },
+  });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main();
+runIfMain(import.meta.url, async () => main());

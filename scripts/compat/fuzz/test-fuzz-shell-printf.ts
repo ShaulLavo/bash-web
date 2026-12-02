@@ -14,20 +14,17 @@ import {
   generateCases,
   generatedModes,
   generatedSuffixes,
-  healthy,
-  matches,
   matrixCases,
   maxGeneratedCount,
   modes,
   optionsFor,
   originalEscapes,
   originalSequences,
-  outputLimit,
   render,
-  run,
   sequenceBodies,
   validateFixture,
 } from "../../fuzz-shell-printf.ts";
+import { healthy, matches, outputLimit, run } from "../../fuzz-shell-results.ts";
 
 import type { FuzzFixture } from "../../fuzz-shell-results.ts";
 type Case = ReturnType<typeof generateCases>[number];
@@ -186,7 +183,7 @@ test("fixture validation rejects identity, grammar, encoding and process mutatio
       f.sourceHash = "changed";
     },
     (f: Fixture) => {
-      f.sourceHashes["fuzz-shell-control-flow.ts"] = "changed";
+      f.sourceHashes["fuzz-shell-results.ts"] = "changed";
     },
     (f: Fixture) => {
       f.sourceHashes["shell-process-group.ts"] = "changed";
@@ -349,8 +346,8 @@ for (const seed of [1, 42])
     assert.equal(
       hash(bytes),
       seed === 1
-        ? "c9fdeed8a4fce0197aa6aaa24e0f968ee090107b12c8cc988e73cdb58670df4f"
-        : "3518e90017930aaca63ff2d739fff0fd68656ce3aad8a6008c485ea8ff81ca55",
+        ? "192db27daf50ccefec0456359ff38ceae70787eefc8fc9bfe83db179b22c2b6e"
+        : "85996fea433988c096d604cc80c9697feae99981bb91f4e7ce319e76453efe00",
     );
     const fixture: Fixture = JSON.parse(bytes.toString("utf8"));
     const cases = validateFixture(url.pathname, fixture, {

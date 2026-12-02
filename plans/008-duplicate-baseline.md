@@ -301,3 +301,13 @@ Affected paths:
 - `shell/engine/src/parse.rs`.
 
 Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
+
+<a id="fuzz-harness-progress"></a>
+
+## Fuzz harness progress
+
+The first fuzz slice moved the shared harness for control flow, functions, job lifetime, path, printf, echo, braces and substitution boundaries into `scripts/fuzz-shell-results.ts`: options parsing for the seeded grammars, process execution and report driving, recording, and one frozen-fixture validator that takes each schema's oracle, provenance, filename and output rules as explicit inputs.
+Functions, job lifetime, path and printf now hash their own source, `fuzz-shell-results.ts` and `shell-process-group.ts`; they no longer depend on `fuzz-shell-control-flow.ts`. Echo hashes itself, printf, results and the process group.
+That slice refreshed only `sourceHash` and `sourceHashes` in the affected fixtures.
+
+Still open: the arithmetic and readonly drivers on `fuzz-shell-process.ts`, the words and parse-boundaries option parsers, and the braces and substitution option and seed code.

@@ -19,20 +19,17 @@ import {
   generateCases,
   generatedValues,
   generatedVariants,
-  healthy,
-  matches,
   matrixCases,
   maxGeneratedCount,
   optionsFor,
-  outputLimit,
   render,
-  run,
   sourceFiles,
   validateFixture,
   values,
   valueVariants,
   variants,
 } from "../../fuzz-shell-functions.ts";
+import { healthy, matches, outputLimit, run } from "../../fuzz-shell-results.ts";
 
 import type { FuzzFixture, RecordedCase } from "../../fuzz-shell-results.ts";
 type Case = ReturnType<typeof generateCases>[number];
@@ -41,8 +38,8 @@ type Fixture = FuzzFixture<Case>;
 const options = { seed: 1, count: 0, timeoutMs: defaultTimeoutMs };
 const path = "shell-functions-seed-1.json";
 const fixtureHashes: Record<string, string> = {
-  1: "99868122df87bd81393604e86756aca10de4ec9bb8cad7ecf80a2ace856ae513",
-  42: "daad5040fdc79585f9997e40d8a3464bc7cf7c40fe14065320646305aa3f133b",
+  1: "7cc2267f5063c349bd020bc2867ec55a203e52c705db19c519cca51e0cd92517",
+  42: "9f2d148d27f025ba953aea550ed55ccb2f60dedbcc99ebcf8cbbabcdfac65ca3",
 };
 
 const fixtureFor = () => syntheticFixture(fuzzer);
@@ -191,7 +188,7 @@ test("fixture validation rejects every identity and unhealthy-observation mutati
     (f) => f.schema++,
     (f) => (f.sourceHash = "stale"),
     (f) => (f.sourceHashes["fuzz-shell-functions.ts"] = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-control-flow.ts"] = "stale"),
+    (f) => (f.sourceHashes["fuzz-shell-results.ts"] = "stale"),
     (f) => (f.sourceHashes[sourceFiles[3]] = "stale"),
     (f) => (f.bash = "GNU bash, version 5.2.0"),
     (f) => (f.oraclePath = "/bin/bash"),
