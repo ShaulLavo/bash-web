@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
+import { lockedArchive, readBunLock } from "./bun-lock.ts";
+import { packageDirectory } from "./package-directory.ts";
 import {
   assertPackageHostInterface,
   assertRuntimePeer,
@@ -25,38 +27,26 @@ export function readMetadata(path: string): Record<string, unknown> {
   return metadataRecord(value);
 }
 
-function packageDirectory(entry: string, name: string): string {
-  let directory = dirname(realpathSync(entry));
-  while (true) {
-    const path = resolve(directory, "package.json");
-    if (existsSync(path) && readMetadata(path).name === name) return directory;
-    const parent = dirname(directory);
-    assert.notEqual(parent, directory, `Cannot locate installed package ${name}`);
-    directory = parent;
-  }
+// Every installed @waffle-os family, each looked up from the package that depends on it.
+function familyDirectories(root: string): Map<string, string> {
+  const directories = new Map<string, string>();
+  const visit = (from: string) => {
+    const dependencies = readMetadata(resolve(from, "package.json")).dependencies ?? {};
+    for (const name of Object.keys(metadataRecord(dependencies))) {
+      if (!name.startsWith("@waffle-os/") || directories.has(name)) continue;
+      const directory = packageDirectory(from, name);
+      directories.set(name, directory);
+      visit(directory);
+    }
+  };
+  visit(root);
+  return directories;
 }
 
-function runtimeLockEntries(root: string, selected: Record<string, unknown>): void {
-  const packages = metadataRecord(readMetadata(resolve(root, "package-lock.json")).packages);
-  const entries = Object.entries(packages).filter(
-    ([path, entry]) =>
-      /(?:^|\/)node_modules\/@waffle-os\/runtime$/.test(path) ||
-      metadataRecord(entry).name === "@waffle-os/runtime",
-  );
-  assert.equal(entries.length, 1, "Expected exactly one npm runtime lock entry");
-  assert.equal(entries[0][0], "node_modules/@waffle-os/runtime");
-  assert.equal(
-    metadataRecord(entries[0][1]).resolved,
-    selected.tarball,
-    "Unselected npm runtime archive",
-  );
-  const bun = readFileSync(resolve(root, "bun.lock"), "utf8");
-  const matches = Array.from(
-    bun.matchAll(/^\s*"([^"\n]+)":\s*\["@waffle-os\/runtime@([^"\n]+)"/gm),
-  );
-  assert.equal(matches.length, 1, "Expected exactly one Bun runtime lock entry");
-  assert.equal(matches[0][1], "@waffle-os/runtime");
-  assert.equal(matches[0][2], selected.version, "Unselected Bun runtime release");
+function runtimeLockEntry(root: string, selected: Record<string, unknown>): void {
+  const locked = lockedArchive(readBunLock(root), "@waffle-os/runtime");
+  assert.equal(locked.version, selected.version, "Unselected Bun runtime release");
+  assert.equal(selected.tarball, locked.url, "Unselected runtime archive");
 }
 
 export function verifyInstalledWaffle(
@@ -73,16 +63,18 @@ export function verifyInstalledWaffle(
     selected.specifier,
     "Unselected build runtime",
   );
-  runtimeLockEntries(root, selected);
+  runtimeLockEntry(root, selected);
   const require = createRequire(resolve(root, "package.json"));
   const runtimeEntry = realpathSync(require.resolve("@waffle-os/runtime"));
-  const runtimeDirectory = packageDirectory(runtimeEntry, "@waffle-os/runtime");
+  const runtimeDirectory = packageDirectory(root, "@waffle-os/runtime");
   const runtime = readMetadata(resolve(runtimeDirectory, "package.json"));
   assertPackageHostInterface(runtime, required, "installed Waffle");
   assert.equal(runtime.version, selected.version, "Installed Waffle release mismatch");
+  const installed = familyDirectories(root);
   const directories = new Map<string, string>();
   for (const name of families) {
-    const directory = packageDirectory(require.resolve(name), name);
+    const directory = installed.get(name);
+    assert.ok(directory, `Cannot locate installed package ${name}`);
     const metadata = readMetadata(resolve(directory, "package.json"));
     assertPackageHostInterface(metadata, required, name);
     assertRuntimePeer(metadata, name);

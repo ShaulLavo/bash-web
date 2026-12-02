@@ -5,7 +5,7 @@ Rust parser and original async shell engine with separate native/WASI CLI and br
 From the repository root:
 
 ```sh
-npm ci
+bun install --frozen-lockfile
 npm run build:shell
 npm run test:rust
 ```

@@ -60,10 +60,10 @@ function browserInputs(consumer: string) {
     ["node_modules/@waffle-os/runtime", "Waffle"],
     ["node_modules/@fregat/hotkeys", "Hotkeys"],
     ["node_modules/remix", "Remix"],
-    ["node_modules/@waffle-os/coreutils", "Coreutils"],
-    ["node_modules/@waffle-os/findutils", "Findutils"],
-    ["node_modules/@waffle-os/grep", "Grep"],
-    ["node_modules/@waffle-os/sed", "Sed"],
+    ["node_modules/@waffle-os/base/node_modules/@waffle-os/coreutils", "Coreutils"],
+    ["node_modules/@waffle-os/base/node_modules/@waffle-os/findutils", "Findutils"],
+    ["node_modules/@waffle-os/base/node_modules/@waffle-os/grep", "Grep"],
+    ["node_modules/@waffle-os/base/node_modules/@waffle-os/sed", "Sed"],
     ["node_modules/@waffle-os/ripgrep", "Ripgrep"],
   ]) {
     put(consumer, `${directory}/LICENSE`, `${label} license ©\n`);
@@ -71,10 +71,11 @@ function browserInputs(consumer: string) {
   }
   put(consumer, "node_modules/@waffle-os/ripgrep/dist/rg.NOTICES.txt", "Ripgrep license notice\n");
   mkdirSync(resolve(consumer, "scripts/build"), { recursive: true });
-  copyFileSync(
-    resolve(root, "scripts/build/browser-notices.ts"),
-    resolve(consumer, "scripts/build/browser-notices.ts"),
-  );
+  for (const script of ["browser-notices.ts", "package-directory.ts"])
+    copyFileSync(
+      resolve(root, "scripts/build", script),
+      resolve(consumer, "scripts/build", script),
+    );
 }
 
 function aggregate(consumer: string) {

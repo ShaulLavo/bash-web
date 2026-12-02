@@ -32,7 +32,7 @@ jobs:
         with:
           bun-version: 1.4.4
 
-      - run: npm ci
+      - run: bun install --frozen-lockfile
       - uses: dtolnay/rust-toolchain@1.98.1
         with:
           targets: wasm32-wasip1

@@ -108,4 +108,4 @@ The script saw its `/tmp/demo`. Your disk never did.
 - Put the shell in a web page: [Embed a shell in a page](guides/embed-in-a-page.md). That path needs the WASI build, so check [Development](development.md#prerequisites) first.
 - Learn how the pieces fit: [How bash-web works](concepts/architecture.md).
 - See what works and what does not: [Status and limits](status.md).
-- Run the test suite: `npm ci && npm run test:rust` ([Development](development.md#build-and-test)).
+- Run the test suite: `bun install --frozen-lockfile && npm run test:rust` ([Development](development.md#build-and-test)).
