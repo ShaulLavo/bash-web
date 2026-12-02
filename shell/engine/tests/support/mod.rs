@@ -2,9 +2,18 @@
 use futures::FutureExt;
 use shell_engine::{
     executor::{Budget, Cancel},
-    io::{Endpoint, MemoryFs, OpenOptions},
+    io::{Endpoint, FdTable, MemoryFs, OpenOptions},
     process::{InProcessHost, SpawnRequest},
 };
+
+/// A descriptor table holding only stdin, stdout and stderr.
+pub fn standard_fds(stdin: Endpoint, stdout: Endpoint, stderr: Endpoint) -> FdTable {
+    let mut fds = FdTable::default();
+    fds.insert(0, stdin);
+    fds.insert(1, stdout);
+    fds.insert(2, stderr);
+    fds
+}
 
 pub fn register_utilities(host: &InProcessHost, fs: &MemoryFs, with_seq: bool) {
     let files = fs.clone();

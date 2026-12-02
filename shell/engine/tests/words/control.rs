@@ -291,7 +291,12 @@ fn closed_descriptor_redirects_diagnose_without_unconditionally_aborting() {
         assert!(rig.errors.bytes().is_empty(), "{source}");
     }
     check_output(": 2>&- 1>&9; echo status:$?", "status:1\n");
-    for number in ["4294967296", "999999999999999999999999999"] {
+    let numbers = [
+        "4294967296".to_owned(),
+        "999999999999999999999999999".to_owned(),
+        "8".repeat(8192),
+    ];
+    for number in numbers {
         let rig = Rig::new(Limits::default());
         assert_eq!(rig.run(&format!(": >&{number}; echo status:$?")), 0);
         assert_eq!(rig.output.bytes(), b"status:1\n");
@@ -300,14 +305,6 @@ fn closed_descriptor_redirects_diagnose_without_unconditionally_aborting() {
             format!("/usr/bin/bash: line 1: {number}: Bad file descriptor\n").as_bytes()
         );
     }
-    let number = "8".repeat(8192);
-    let rig = Rig::new(Limits::default());
-    assert_eq!(rig.run(&format!(": >&{number}; echo status:$?")), 0);
-    assert_eq!(rig.output.bytes(), b"status:1\n");
-    assert_eq!(
-        rig.errors.bytes(),
-        format!("/usr/bin/bash: line 1: {number}: Bad file descriptor\n").as_bytes()
-    );
     let rig = Rig::new(Limits::default());
     rig.variable("fd", &format!("{}9", "0".repeat(8192)));
     assert_eq!(rig.run(": 1>&\"$fd\"; echo status:$?"), 0);
@@ -846,11 +843,13 @@ fn control_diagnostics_preserve_resource_failure() {
     for case in &ARGUMENT_ERRORS {
         let rig = interactive_argument_rig();
         let (stderr, _) = capture(0);
-        let mut fds = FdTable::default();
-        fds.insert(0, Endpoint::null());
-        fds.insert(1, Endpoint::null());
-        fds.insert(2, stderr);
-        rig.shell.set_descriptors(fds).unwrap();
+        rig.shell
+            .set_descriptors(support::standard_fds(
+                Endpoint::null(),
+                Endpoint::null(),
+                stderr,
+            ))
+            .unwrap();
         assert_eq!(rig.run(&format!("{}; TRAILING=bad", case.source)), 2);
         assert_eq!(rig.value("TRAILING"), None);
         assert_eq!(rig.value("INNER"), None);

@@ -22,11 +22,13 @@ fn assert_value(rig: &Rig, name: &str, value: &str) {
 fn pending_input(rig: &Rig, bytes: &[u8]) -> (Endpoint, Endpoint) {
     let (reader, writer) = pipe();
     assert_eq!(writer.write(bytes).now_or_never(), Some(Ok(bytes.len())));
-    let mut fds = FdTable::default();
-    fds.insert(0, reader.clone());
-    fds.insert(1, Endpoint::null());
-    fds.insert(2, Endpoint::null());
-    rig.shell.set_descriptors(fds).unwrap();
+    rig.shell
+        .set_descriptors(support::standard_fds(
+            reader.clone(),
+            Endpoint::null(),
+            Endpoint::null(),
+        ))
+        .unwrap();
     (reader, writer)
 }
 
@@ -132,11 +134,13 @@ fn read_count_line_limit_and_admission_failure_do_not_assign_partial_values() {
 fn read_count_pending_cancellation_refunds_storage_and_keeps_assignment_atomic() {
     let rig = Rig::new(Limits::default());
     let (reader, writer) = pipe();
-    let mut fds = FdTable::default();
-    fds.insert(0, reader);
-    fds.insert(1, capture(128).0);
-    fds.insert(2, capture(128).0);
-    rig.shell.set_descriptors(fds).unwrap();
+    rig.shell
+        .set_descriptors(support::standard_fds(
+            reader,
+            capture(128).0,
+            capture(128).0,
+        ))
+        .unwrap();
     rig.variable("x", "old");
     assert_eq!(writer.write(b"ab").now_or_never(), Some(Ok(2)));
     let job = rig.shell.start("read -n2147483647 x; x=bad").unwrap();

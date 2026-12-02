@@ -37,11 +37,13 @@ pub(super) fn recorded_endpoint_with_limit(limit: usize) -> (Endpoint, Rc<RefCel
 }
 
 pub(super) fn replace_output(rig: &Rig, output: Endpoint) {
-    let mut fds = FdTable::default();
-    fds.insert(0, Endpoint::null());
-    fds.insert(1, output);
-    fds.insert(2, Endpoint::null());
-    rig.shell.set_descriptors(fds).unwrap();
+    rig.shell
+        .set_descriptors(support::standard_fds(
+            Endpoint::null(),
+            output,
+            Endpoint::null(),
+        ))
+        .unwrap();
 }
 
 pub(super) fn assert_recovery(rig: &Rig, source: &str, status: i32) {
@@ -236,6 +238,20 @@ fn printf_cancellation_during_admission_outputs_no_fabricated_success() {
     interrupt_empty(&rig, job);
 }
 
+/// Both the format and a `%b` operand decode `input` to `expected` bytes.
+fn check_unicode_escape(locale: &str, input: &str, expected: &[u8]) {
+    for source in [
+        format!("printf {}", quote(input)),
+        format!("printf '%b' {}", quote(input)),
+    ] {
+        let rig = Rig::new(Limits::default());
+        rig.variable("LC_ALL", locale);
+        assert_eq!(rig.run(&source), 0, "{source}");
+        assert_eq!(rig.output.bytes(), expected, "{source}");
+        assert!(rig.errors.bytes().is_empty());
+    }
+}
+
 #[test]
 fn printf_unicode_boundaries_preserve_bash_c_locale_spelling() {
     for (input, expected) in [
@@ -255,18 +271,7 @@ fn printf_unicode_boundaries_preserve_bash_c_locale_spelling() {
         ),
         (r"a\U80000000b\Uffffffffc", &b"abc"[..]),
     ] {
-        for percent_b in [false, true] {
-            let rig = Rig::new(Limits::default());
-            rig.variable("LC_ALL", "C");
-            let source = if percent_b {
-                format!("printf '%b' {}", quote(input))
-            } else {
-                format!("printf {}", quote(input))
-            };
-            assert_eq!(rig.run(&source), 0, "{source}");
-            assert_eq!(rig.output.bytes(), expected, "{source}");
-            assert!(rig.errors.bytes().is_empty());
-        }
+        check_unicode_escape("C", input, expected);
     }
 }
 
@@ -289,18 +294,7 @@ fn printf_utf8_unicode_includes_non_scalar_and_legacy_encoding_bytes() {
         ),
         (r"a\U80000000b\Uffffffffc", &b"abc"[..]),
     ] {
-        for percent_b in [false, true] {
-            let rig = Rig::new(Limits::default());
-            rig.variable("LC_ALL", "C.UTF-8");
-            let source = if percent_b {
-                format!("printf '%b' {}", quote(input))
-            } else {
-                format!("printf {}", quote(input))
-            };
-            assert_eq!(rig.run(&source), 0, "{source}");
-            assert_eq!(rig.output.bytes(), expected, "{source}");
-            assert!(rig.errors.bytes().is_empty());
-        }
+        check_unicode_escape("C.UTF-8", input, expected);
     }
 }
 
@@ -375,11 +369,7 @@ fn printf_warning_write_failure_preserves_only_the_real_streamed_prefix() {
 fn printf_small_invocation_is_one_write_and_large_output_uses_4096_byte_records() {
     let rig = Rig::new(Limits::default());
     let (output, records) = recorded_endpoint();
-    let mut fds = FdTable::default();
-    fds.insert(0, Endpoint::null());
-    fds.insert(1, output);
-    fds.insert(2, Endpoint::null());
-    rig.shell.set_descriptors(fds).unwrap();
+    replace_output(&rig, output);
     assert_eq!(rig.run("printf 'A%s\\n' x"), 0);
     assert_eq!(*records.borrow(), vec![b"Ax\n".to_vec()]);
     for (length, expected) in [
@@ -400,16 +390,27 @@ fn printf_small_invocation_is_one_write_and_large_output_uses_4096_byte_records(
 fn printf_repeated_format_and_percent_b_stop_each_flush_at_invocation_end() {
     let rig = Rig::new(Limits::default());
     let (output, records) = recorded_endpoint();
-    let mut fds = FdTable::default();
-    fds.insert(0, Endpoint::null());
-    fds.insert(1, output);
-    fds.insert(2, Endpoint::null());
-    rig.shell.set_descriptors(fds).unwrap();
+    replace_output(&rig, output);
     assert_eq!(rig.run("printf 'A%s' b c"), 0);
     assert_eq!(*records.borrow(), vec![b"AbAc".to_vec()]);
     records.borrow_mut().clear();
     assert_eq!(rig.run("printf '%b:%s\\n' 'a\\cb' after tail"), 0);
     assert_eq!(*records.borrow(), vec![b"a".to_vec()]);
+}
+
+fn shutdown_both(ex: &Executor, shell_a: &Session, shell_b: &Session) {
+    let shutdown_a = shell_a.shutdown();
+    let shutdown_b = shell_b.shutdown();
+    futures::pin_mut!(shutdown_a, shutdown_b);
+    for _ in 0..1000 {
+        ex.drive(64);
+        if shutdown_a.as_mut().now_or_never().is_some()
+            && shutdown_b.as_mut().now_or_never().is_some()
+        {
+            return;
+        }
+    }
+    panic!("concurrent printf sessions did not shut down");
 }
 
 #[test]
@@ -432,11 +433,13 @@ fn concurrent_small_printf_writers_never_split_marker_records() {
     );
     let (output, records) = recorded_endpoint();
     for shell in [&shell_a, &shell_b] {
-        let mut fds = FdTable::default();
-        fds.insert(0, Endpoint::null());
-        fds.insert(1, output.clone());
-        fds.insert(2, Endpoint::null());
-        shell.set_descriptors(fds).unwrap();
+        shell
+            .set_descriptors(support::standard_fds(
+                Endpoint::null(),
+                output.clone(),
+                Endpoint::null(),
+            ))
+            .unwrap();
     }
     let job_a = shell_a.start("printf 'writer-A\\n'").unwrap();
     let job_b = shell_b.start("printf 'writer-B\\n'").unwrap();
@@ -454,29 +457,20 @@ fn concurrent_small_printf_writers_never_split_marker_records() {
         observed,
         vec![b"writer-A\n".to_vec(), b"writer-B\n".to_vec()]
     );
-    let shutdown_a = shell_a.shutdown();
-    let shutdown_b = shell_b.shutdown();
-    futures::pin_mut!(shutdown_a, shutdown_b);
-    for _ in 0..1000 {
-        ex.drive(64);
-        if shutdown_a.as_mut().now_or_never().is_some()
-            && shutdown_b.as_mut().now_or_never().is_some()
-        {
-            return;
-        }
-    }
-    panic!("concurrent printf sessions did not shut down");
+    shutdown_both(&ex, &shell_a, &shell_b);
 }
 
 #[test]
 fn printf_aliased_stderr_writes_diagnostic_before_buffered_stdout() {
     let rig = Rig::new(Limits::default());
     let (output, records) = recorded_endpoint();
-    let mut fds = FdTable::default();
-    fds.insert(0, Endpoint::null());
-    fds.insert(1, output.clone());
-    fds.insert(2, output);
-    rig.shell.set_descriptors(fds).unwrap();
+    rig.shell
+        .set_descriptors(support::standard_fds(
+            Endpoint::null(),
+            output.clone(),
+            output,
+        ))
+        .unwrap();
     assert_eq!(rig.run(r"printf 'prefixA\xZ'"), 0);
     assert_eq!(records.borrow().len(), 2);
     assert!(records.borrow()[0].ends_with(b"missing hex digit for \\x\n"));
@@ -501,11 +495,13 @@ fn concurrent_printf_writers_on_one_engine_pipe_keep_each_marker_whole() {
     );
     let (reader, writer) = pipe();
     for shell in [&shell_a, &shell_b] {
-        let mut fds = FdTable::default();
-        fds.insert(0, Endpoint::null());
-        fds.insert(1, writer.clone());
-        fds.insert(2, Endpoint::null());
-        shell.set_descriptors(fds).unwrap();
+        shell
+            .set_descriptors(support::standard_fds(
+                Endpoint::null(),
+                writer.clone(),
+                Endpoint::null(),
+            ))
+            .unwrap();
     }
     let marker_a = format!("writer-A:{}\n", "a".repeat(64));
     let marker_b = format!("writer-B:{}\n", "b".repeat(64));
@@ -553,18 +549,7 @@ fn concurrent_printf_writers_on_one_engine_pipe_keep_each_marker_whole() {
         output == concatenated_ab || output == concatenated_ba,
         "interleaved pipe output: {output:?}"
     );
-    let shutdown_a = shell_a.shutdown();
-    let shutdown_b = shell_b.shutdown();
-    futures::pin_mut!(shutdown_a, shutdown_b);
-    for _ in 0..1000 {
-        ex.drive(64);
-        if shutdown_a.as_mut().now_or_never().is_some()
-            && shutdown_b.as_mut().now_or_never().is_some()
-        {
-            return;
-        }
-    }
-    panic!("concurrent printf pipe sessions did not shut down");
+    shutdown_both(&ex, &shell_a, &shell_b);
 }
 
 #[test]

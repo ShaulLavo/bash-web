@@ -90,7 +90,7 @@ fn inherited_local_copy_yields_before_mutation_and_can_be_cancelled() {
         "ready",
         "yes",
     );
-    rig.interrupt_after_counting_yields(job);
+    rig.interrupt_after_yield(job);
     assert_eq!(rig.value("v"), Some(outer));
     assert_eq!(rig.ex.drive(64).pending, 0);
 }

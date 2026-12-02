@@ -9,26 +9,22 @@ fn metadata_query_baseline_keeps_keywords_builtins_and_standins_distinct() {
         "if", "then", "else", "elif", "fi", "case", "esac", "for", "select", "while", "until",
         "do", "done", "in", "function", "time", "{", "}", "!", "[[", "]]", "coproc",
     ];
-    for name in keywords {
-        let before = rig.output.bytes().len();
-        assert_eq!(rig.run(&format!("command -V '{name}'")), 0, "{name}");
-        assert_eq!(
-            &rig.output.bytes()[before..],
-            format!("{name} is a shell keyword\n").as_bytes()
-        );
-    }
     let builtins = [
         ":", "true", "false", "echo", "printf", "read", "export", "local", "readonly", "declare",
         "typeset", "type", "cd", "pwd", "set", "shift", "command", "builtin", "shopt", "exit",
         "return", "jobs", "wait", "kill", "unset", "test", "[", "break", "continue", "exec",
         "eval", "let",
     ];
-    for name in builtins {
+    let views = [(&keywords[..], "keyword"), (&builtins[..], "builtin")];
+    for (name, kind) in views
+        .into_iter()
+        .flat_map(|(names, kind)| names.iter().map(move |name| (name, kind)))
+    {
         let before = rig.output.bytes().len();
         assert_eq!(rig.run(&format!("command -V '{name}'")), 0, "{name}");
         assert_eq!(
             &rig.output.bytes()[before..],
-            format!("{name} is a shell builtin\n").as_bytes()
+            format!("{name} is a shell {kind}\n").as_bytes()
         );
     }
     rig.variable("PATH", "/missing");
