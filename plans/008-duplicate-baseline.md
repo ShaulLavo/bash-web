@@ -312,4 +312,6 @@ That slice refreshed only `sourceHash` and `sourceHashes` in the affected fixtur
 
 The second slice shared option parsing and seeds: one flag reader behind the seeded and the brace/substitution CLIs, the `lcg` and `xorshift32` generators, the sampled-tuple case generator, and the coverage summaries. Each grammar keeps its own defaults, zero-seed state and usage text.
 
-Still open: the arithmetic and readonly drivers on `fuzz-shell-process.ts`, the words and parse-boundaries option parsers, and the PATH fuzzer's private process runner.
+The third slice moved the arithmetic and readonly drivers (options, fixture parsing, replay, execution, recording and reports) into `fuzz-shell-process.ts`. Each fuzzer passes its own case parser, fixture identity checks and report summary. Their fixtures now hash the entry script, `fuzz-shell-process.ts` and `fuzz-shell-results.ts`, because the runner takes its random generator from the results module.
+
+Still open: the words option parser (words hashes only its own source), the PATH fuzzer's private process runner, the P-family result codec, which has no `error` field and so cannot share the seeded codec without a fixture format change, and the brace/substitution `shrink` loops.
