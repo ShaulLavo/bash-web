@@ -41,8 +41,14 @@ The schemes differ per family:
 - Control flow hashes its own source, `fuzz-shell-results.ts` and `shell-process-group.ts`; echo hashes itself, printf, control flow and results.
 - Functions, job lifetime, path and printf record `sourceHashes` for their own source, `fuzz-shell-control-flow.ts`, `fuzz-shell-results.ts` and `shell-process-group.ts`, and `sourceHash` is the digest of that map.
 
-The owner allows dedupe PRs to refresh only `sourceHash` and `sourceHashes`, following the #185 precedent.
-Each such PR proves every case, seed, script, oracle result and Bash observation byte-identical with the hash fields stripped, and reruns the frozen replays and fixture-validation negative probes.
+The owner (December 2, 2026) allows dedupe PRs to refresh only `sourceHash` and `sourceHashes` in `scripts/fixtures/*.json`, following the #185 precedent. Every such PR must:
+
+- Prove every case, seed, script, oracle result and Bash observation byte-identical by comparing old and new fixtures with the hash fields removed, and publish that comparison's output in the PR description.
+- Show the frozen replay tests and every fixture-validation negative probe passing or failing exactly as before.
+- Get an independent Sol review before merge.
+- State in the PR description that it follows the #185 precedent.
+
+The same terms cover parser `sources.lock.json` pins only when the pinned upstream source bytes are unchanged and only first-party wrapper or generator code moved. A change to pinned upstream bytes is a separate owner question.
 
 <a id="stale-fingerprints"></a>
 
