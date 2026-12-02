@@ -152,40 +152,22 @@ Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/m
 <a id="engine-state"></a>
 ### Share state snapshot and assignment preparation
 
-Starting evidence contains 3 exact and 0 structural occurrences.
-
-Extract the repeated memory fork and assignment-name preparation in state.rs and the parameter-expansion branch construction in ast_copy.rs. Preserve rollback and allocation charging.
-
-The copies operate on transactional bindings and memory accounting. Targeted failure-at-each-allocation tests are needed before extraction; a mechanical helper substitution is not enough evidence.
-
-Affected paths:
-
-- `shell/engine/src/ast_copy.rs`.
-- `shell/engine/src/state.rs`.
-
-Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
+Done. None of this group's 3 exact occurrences remains in the baseline: earlier state and `ast_copy.rs` changes removed them, and the recorder dropped them as stale.
 
 <a id="neutral-support"></a>
 ### Remove clones after the Waffle support migration
 
-Starting evidence contains 13 exact and 1 structural occurrences.
+Done. The migration landed in #203: `executor.rs` and `io.rs` now come from `waffle_program_support`, and their clones were removed then.
 
-After the executor and I/O migration lands, rescan the listed exact and structural fingerprints. Delete removed entries. Share surviving generic descriptor, cancellation, path normalization, and group-wait mechanics in Waffle, while keeping shell policy local.
+The surviving group-wait, detach, direct-join and input-pump clones in `process.rs` and `runtime.rs` now share one engine implementation:
+- `GroupWaits` holds the weak shared-drain registry.
+- `detach_group_wait` and `join_child_waits` are shared helpers.
+- The `share_group_waits!` macro holds the `ProcessHost` group-wait wiring.
+- `InputPump::read_by` is the one reader check.
 
-The parent track exclusively owns executor.rs, io.rs, runtime.rs, runtime/wasi.rs and their adjacent process support. Editing these clones concurrently would overlap that migration.
+They live in the engine rather than Waffle because `GroupId` and the `ProcessHost` group contract are shell types, and Waffle has no process-group concept. Each host keeps only its own child filter and drain.
 
-Affected paths:
-
-- `shell/engine/src/compat.rs`.
-- `shell/engine/src/executor.rs`.
-- `shell/engine/src/io.rs`.
-- `shell/engine/src/process.rs`.
-- `shell/engine/src/runtime.rs`.
-- `shell/engine/src/runtime/tests.rs`.
-- `shell/engine/src/runtime/wasi.rs`.
-- `shell/engine/src/runtime_main.rs`.
-
-Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
+The runtime test session clone of `runtime_main.rs` was removed with the engine unit-test fixtures.
 
 <a id="parser-scanner"></a>
 ### Share parser scanner transitions
