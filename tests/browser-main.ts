@@ -3,8 +3,7 @@ import { installBase } from "@waffle-os/base";
 import { createRuntime, type Runtime } from "@waffle-os/runtime";
 import { type SharedFilesystemOptions } from "@waffle-os/runtime/adapter/host";
 import { mountBrowser, type BrowserRuntimeLease } from "../src/browser/main";
-import { RELOAD_GRACE_MS } from "../src/browser/runtime";
-import { DEFAULT_WORKSPACE } from "../src/browser/start-fresh";
+import { DEFAULT_WORKSPACE, RELOAD_GRACE_MS } from "../src/browser/runtime";
 import { genericProgramLauncher } from "../src/runtime/program-launcher";
 import { runtimeStartupObserver } from "../src/runtime/startup-diagnostics";
 import { installShellCommands } from "../src/shell-commands";
@@ -97,9 +96,6 @@ mountBrowser({
     return {
       runtime,
       ready,
-      // Start fresh deletes IndexedDB only, so it is offered only when the runtime really uses
-      // IndexedDB (the URL's storage selector is ignored outside test mode).
-      workspace: runtime.filesystem.vfs.storage === "indexeddb" ? filesystem.name : undefined,
       dispose() {
         registration.abort(new Error("Test program registration was cancelled."));
         // The owner fences admitted filesystem work itself. Do not wait for a fetch

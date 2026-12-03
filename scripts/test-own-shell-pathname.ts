@@ -161,4 +161,31 @@ printf '<%s>\n' "$1"
       assert.equal(liveNodeWorkers(), 0);
     },
   );
+  // Waffle refuses a 256-byte name component with ENAMETOOLONG, as Linux does. GNU Bash 5.3
+  // skips that candidate in a PATH search and reports it for an explicit path.
+  test(
+    "production Waffle command lookup of an over-long name follows Bash",
+    { timeout: 20000 },
+    async () => {
+      const name = "a".repeat(256);
+      const actual = await run(`x=${name}
+$x; echo "path:$?"
+"/usr/bin/$x"; echo "explicit:$?"
+type "$x" 2>/dev/null; echo "type:$?"
+command -v "$x"; echo "command:$?"
+`);
+      assert.equal(actual.crash, undefined);
+      assert.equal(actual.status, 0);
+      assert.equal(actual.stdout.toString(), "path:127\nexplicit:126\ntype:1\ncommand:1\n");
+      // Compare the reasons; this runner's "-c" diagnostics carry no "line N:" prefix.
+      assert.deepEqual(
+        actual.stderr
+          .toString()
+          .split("\n")
+          .map((line) => line.replace(/^\/usr\/bin\/bash: (?:line \d+: )?/, "")),
+        [`${name}: command not found`, `/usr/bin/${name}: File name too long`, ""],
+      );
+      assert.equal(liveNodeWorkers(), 0);
+    },
+  );
 }

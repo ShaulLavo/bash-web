@@ -136,11 +136,15 @@ test("hosted inventory is exactly H01/H02 and requires the flag before resources
   assert.deepEqual(suite.page, { path: "/prompt-hook-fixture", script: "/prompt-hook-page.js" });
   const allocation = suite.policy.allocation;
   assert.ok(allocation);
-  allocation({ kind: "indexeddb", name: "prompt-costs-run" }, ["H02"], "run");
+  // The ledger names the database Waffle creates for the workspace, never the bare workspace.
+  allocation({ kind: "indexeddb", name: "waffle-diskfs-prompt-costs-run" }, ["H02"], "run");
+  assert.throws(() => allocation({ kind: "indexeddb", name: "prompt-costs-run" }, ["H02"], "run"));
   assert.throws(() =>
-    allocation({ kind: "indexeddb", name: "prompt-costs-timestamp" }, ["H02"], "run"),
+    allocation({ kind: "indexeddb", name: "waffle-diskfs-prompt-costs-timestamp" }, ["H02"], "run"),
   );
-  assert.throws(() => allocation({ kind: "indexeddb", name: "prompt-costs-run" }, [], "run"));
+  assert.throws(() =>
+    allocation({ kind: "indexeddb", name: "waffle-diskfs-prompt-costs-run" }, [], "run"),
+  );
 });
 
 const costs = {
@@ -162,7 +166,7 @@ test("H02 waits for actual allocation before in-case compile and real task resul
   const driving = drivePromptHook(
     host({
       allocateDatabase: async (prefix) => {
-        assert.equal(prefix, "prompt-costs");
+        assert.equal(prefix, "waffle-diskfs-prompt-costs");
         events.push("allocate");
         return allocation.promise;
       },
@@ -194,7 +198,7 @@ test("H02 waits for actual allocation before in-case compile and real task resul
     },
   );
   assert.deepEqual(events, ["case-start", "allocate"]);
-  allocation.resolve("prompt-costs-real-run");
+  allocation.resolve("waffle-diskfs-prompt-costs-real-run");
   await delay(0);
   assert.deepEqual(events, ["case-start", "allocate", "compile"]);
   compiling.resolve("compiled");
@@ -334,7 +338,7 @@ test("measurement console and actual host container preserve exact original atta
   assert.ok(entry.drive);
   await entry.drive(
     host({
-      allocateDatabase: async () => "prompt-costs-run",
+      allocateDatabase: async () => "waffle-diskfs-prompt-costs-run",
       task: async () => {},
       script: async () => costs,
     }),
@@ -383,7 +387,7 @@ test("asset bootstrap reuses diagnostics and exact-ledger cleanup without compil
     page,
     /import \{ promptStatusDiagnostics \} from "\.\/prompt-status-diagnostics.ts"/,
   );
-  assert.match(page, /finish: \(ledger\) => cleanupStorage\(ledger\)/);
+  assert.match(page, /finish: \(ledger\) => cleanupWorkspaceDatabases\(ledger\)/);
 });
 
 test("public CLI without a native target exits before native allocation", async (t) => {

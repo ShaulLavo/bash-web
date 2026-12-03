@@ -115,8 +115,9 @@ values reject with `INVALID_VFS_SETTINGS` before runtime creation. An explicit
 option takes precedence over the query. Borrowed runtimes and factory leases never
 read the selector. Their owner selects storage.
 
-IndexedDB keeps the `waffle-workspace` workspace across reloads. Memory storage does
-not persist and loses all changes when its owner stops.
+IndexedDB keeps the demo's default workspace, `bash-web`, across reloads. Waffle stores it
+in the IndexedDB database `waffle-diskfs-bash-web`. Memory storage does not persist and
+loses all changes when its owner stops.
 
 `src/runtime/storage.ts` observes `runtime.filesystem.state` before shell
 admission. `opening` is not a shell failure: the host shows “Starting shell…” and
@@ -136,12 +137,10 @@ so the 60-second guard bounds that wait too. See Waffle's
 [persistence guide](https://github.com/ShaulLavo/waffle/blob/main/docs/guides/persist-the-filesystem.md).
 
 A workspace saved by the filesystem Waffle used before diskfs fails with
-`UNSUPPORTED_FORMAT`. Waffle neither reads nor migrates it. For the IndexedDB workspace
-it opened, the demo offers Start fresh: it disposes the failed runtime, deletes the old
-database (named after the workspace, with `metadata`, `journal` and `data` stores) and
-reloads. A database without those stores is never deleted. If another connection holds
-the old database open, Start fresh reports the workspace as open in another tab, and the
-browser finishes the delete once that connection closes.
+`UNSUPPORTED_FORMAT`, shown as an ordinary startup error. Waffle neither reads, migrates
+nor deletes it, and neither does the demo. That filesystem named the default workspace
+`waffle-workspace`. The demo's default is `bash-web`, so an old database stays in the
+browser, unread, beside the new workspace. Clearing the site's data removes it.
 
 `storage-wait-requested` and `storage-wait-resolved` describe only this consumer's
 storage-readiness await. They remain distinct from `runtime-lease` preparation,

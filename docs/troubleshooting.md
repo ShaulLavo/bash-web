@@ -54,11 +54,11 @@ The shell writes to a 256 KiB output ring, and the page has to drain it. When th
 
 ## The page shows `WORKSPACE_BUSY`
 
-Another tab owns the same saved workspace. Waffle gives one tab a workspace at a time, so the second tab fails instead of sharing it. Close the other tab and press Restart. The demo accepts `?storage=memory` for storage that does not persist and is never busy. See [Storage ownership](browser-runtime.md#storage-ownership-and-disposal).
+Another tab owns the same saved workspace. Waffle gives one tab a workspace at a time, so the second tab fails instead of sharing it. Close the other tab and press Restart. See [Storage ownership](browser-runtime.md#storage-ownership-and-disposal).
 
 ## The page shows `UNSUPPORTED_FORMAT`
 
-The browser holds a workspace saved by the filesystem Waffle used before diskfs. Waffle no longer reads it. The demo offers Start fresh, which deletes that old database and reloads into a new workspace. Its files are lost.
+The page opened a workspace saved by the filesystem Waffle used before diskfs. Waffle neither reads nor migrates it. The demo's default workspace is `bash-web`, a new name, so this happens only when a page names an old workspace, such as `waffle-workspace`, explicitly. Open a different workspace. To delete the old one, clear the site's data in the browser; its files are lost.
 
 ## `Runtime is disposed`
 

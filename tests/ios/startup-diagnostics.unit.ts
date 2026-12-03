@@ -20,6 +20,8 @@ const demo = {
 };
 
 class StartupControl implements HostCase {
+  readonly prefixes: string[] = [];
+  acknowledge = (prefix: string) => `${prefix}-run`;
   async workers(): Promise<never> {
     assert.fail("unexpected browser Worker observation");
   }
@@ -63,9 +65,10 @@ class StartupControl implements HostCase {
   setTimeout(timeout: number): void {
     this.timeouts.push(timeout);
   }
-  async allocateDatabase(): Promise<string> {
+  async allocateDatabase(prefix: string): Promise<string> {
     this.events.push("allocation-acknowledged");
-    return "startup-S01-run";
+    this.prefixes.push(prefix);
+    return this.acknowledge(prefix);
   }
   async script(source: string): Promise<unknown> {
     this.events.push("script");
@@ -124,6 +127,18 @@ test("demo import happens after the exact workspace acknowledgement", async () =
   await page.goto("/?test=1&renderer=canvas");
   assert.deepEqual(host.events, ["script", "allocation-acknowledged", "task-entered"]);
   await assert.rejects(page.goto("/?test=1&renderer=canvas"));
+});
+
+test("the startup ledger records the workspace's diskfs database, not the bare workspace", async () => {
+  const recorded = new StartupControl();
+  await new StartupPage(recorded, "startup-S01", demo).goto("/?test=1&renderer=canvas");
+  assert.deepEqual(recorded.prefixes, ["waffle-diskfs-startup-S01"]);
+  const bare = new StartupControl();
+  bare.acknowledge = () => "startup-S01-run";
+  await assert.rejects(
+    new StartupPage(bare, "startup-S01", demo).goto("/?test=1&renderer=canvas"),
+    /Not a Waffle workspace database/,
+  );
 });
 
 test("restart retains the actual promise while readiness observes and changes its live body deadline", async () => {

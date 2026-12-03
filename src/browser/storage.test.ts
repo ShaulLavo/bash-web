@@ -8,12 +8,11 @@ import {
 } from "@waffle-os/runtime";
 import { installVfsKernelWorker } from "@waffle-os/runtime/adapter/host";
 import { BrowserSession } from "bash-web/session";
-import { acquireBrowserRuntime, type BrowserHostOptions } from "./runtime";
-import { unreadableWorkspace } from "./start-fresh";
+import { acquireBrowserRuntime, DEFAULT_WORKSPACE, type BrowserHostOptions } from "./runtime";
 import { createStartupDiagnostics, type StartupStage } from "../runtime/startup-diagnostics";
 import { STORAGE_READY_TIMEOUT_MS, waitForStorage } from "../runtime/storage";
 
-type KernelRequest = { readonly id: number; readonly type?: string };
+type KernelRequest = { readonly id: number; readonly type?: string; readonly config?: unknown };
 type KernelFailure = { readonly code: string; readonly message: string };
 
 /**
@@ -27,6 +26,8 @@ class KernelWorker {
   terminated = false;
   private readonly channel = new MessageChannel();
   private held: unknown[] | undefined = [];
+  /** The `init` config the runtime sent, which names the workspace it mounts. */
+  initConfig: unknown;
 
   constructor(
     readonly workers: KernelWorker[],
@@ -38,6 +39,7 @@ class KernelWorker {
   }
 
   postMessage(message: KernelRequest, transfer?: Transferable[]) {
+    if (message.type === "init") this.initConfig = message.config;
     if (message.type === "init" && this.failInit) {
       this.deliver({ id: message.id, ok: false, ...this.failInit });
       return;
@@ -322,7 +324,7 @@ test("storage markers ignore thrown, rejected and never-settling diagnostic obse
   assert.equal(runtime.filesystem.onStateChange, undefined);
 });
 
-test("an old-format workspace fails startup with UNSUPPORTED_FORMAT and offers Start fresh", async (context) => {
+test("an old-format workspace fails startup with UNSUPPORTED_FORMAT", async (context) => {
   const { runtime, worker } = kernel(context, {
     code: "UNSUPPORTED_FORMAT",
     message: "uses the legacy Waffle fs format",
@@ -335,14 +337,12 @@ test("an old-format workspace fails startup with UNSUPPORTED_FORMAT and offers S
   assert.ok(rejection instanceof VfsError);
   assert.equal(rejection.code, "UNSUPPORTED_FORMAT");
   assert.equal(runtime.filesystem.state.status, "failed");
-  assert.equal(unreadableWorkspace(rejection, runtime.filesystem.state), true);
 });
 
 for (const storage of ["indexeddb", "memory"] as const) {
   test(`standalone owns the selected ${storage} runtime and awaits its close`, async (context) => {
     const { runtime, lease, worker } = kernel(context).acquire({ storage });
     assert.equal(runtime.filesystem.vfs.storage, storage);
-    assert.equal(lease.workspace, storage === "indexeddb" ? "waffle-workspace" : undefined);
     worker.release();
     const disposing = lease.dispose();
     assert.equal(runtime.disposed, true);
@@ -359,20 +359,31 @@ for (const storage of ["indexeddb", "memory"] as const) {
   });
 }
 
-test("standalone defaults to the saved IndexedDB workspace", (context) => {
-  const { runtime, lease, worker } = kernel(context).acquire();
+test("standalone defaults to bash-web's own saved IndexedDB workspace", (context) => {
+  const { runtime, worker } = kernel(context).acquire();
   assert.equal(runtime.filesystem.vfs.storage, "indexeddb");
-  assert.equal(lease.workspace, "waffle-workspace");
+  assert.equal(DEFAULT_WORKSPACE, "bash-web");
+  assert.deepEqual(diskWorkspaces(worker), [{ backend: "indexeddb", workspace: "bash-web" }]);
   worker.release();
 });
 
+/** The diskfs workspaces a kernel Worker was told to mount. */
+function diskWorkspaces(worker: KernelWorker) {
+  const config = worker.initConfig;
+  assert.ok(config && typeof config === "object" && "mounts" in config);
+  assert.ok(Array.isArray(config.mounts));
+  return config.mounts
+    .filter((mount: { type?: string }) => mount.type === "diskfs")
+    .map((mount: { backend?: string; workspace?: string }) => ({
+      backend: mount.backend,
+      workspace: mount.workspace,
+    }));
+}
+
 test("standalone explicit memory overrides the query without opening persistent storage", (context) => {
-  const { runtime, lease, worker } = kernel(context).acquire(
-    { storage: "memory" },
-    "?storage=safe",
-  );
+  const { runtime, worker } = kernel(context).acquire({ storage: "memory" }, "?storage=safe");
   assert.equal(runtime.filesystem.vfs.storage, "memory");
-  assert.equal(lease.workspace, undefined);
+  assert.deepEqual(diskWorkspaces(worker), []);
   worker.release();
 });
 

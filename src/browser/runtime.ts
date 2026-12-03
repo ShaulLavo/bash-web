@@ -1,6 +1,5 @@
 import { createRuntime, VfsError, type Runtime, type StorageKind } from "@waffle-os/runtime";
 import { runtimeStartupObserver, type StartupObserver } from "../runtime/startup-diagnostics";
-import { DEFAULT_WORKSPACE } from "./start-fresh";
 
 /** The storage an owned demo runtime may select: a saved IndexedDB workspace or memory. */
 type BrowserStorage = Extract<StorageKind, "indexeddb" | "memory">;
@@ -11,15 +10,15 @@ type BrowserStorage = Extract<StorageKind, "indexeddb" | "memory">;
  */
 export const RELOAD_GRACE_MS = 3000;
 
+/**
+ * The saved workspace the demo opens when the page names none. It is bash-web's own name, so a
+ * database another app or an older Waffle left under a different name is never opened or touched.
+ */
+export const DEFAULT_WORKSPACE = "bash-web";
+
 export type BrowserRuntimeLease = {
   runtime: Runtime;
   ready: Promise<void>;
-  /**
-   * The saved IndexedDB workspace this lease opened. Set it so the demo can offer Start fresh
-   * when Waffle cannot read that workspace's format. Start fresh deletes IndexedDB only, so
-   * leave it unset for OPFS storage and for a runtime the page must not delete.
-   */
-  workspace?: string;
   dispose(): Promise<void>;
 };
 export type BrowserHostOptions =
@@ -64,7 +63,6 @@ export function acquireBrowserRuntime(
   return {
     runtime,
     ready: Promise.resolve(),
-    workspace: storage === "indexeddb" ? DEFAULT_WORKSPACE : undefined,
     dispose: () => runtime.dispose(),
   };
 }
