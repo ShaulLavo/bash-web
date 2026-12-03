@@ -14,7 +14,7 @@ const session = await BrowserSession.create({
 });
 const workerURL = URL.createObjectURL(new Blob([PRODUCER], {type:"text/javascript"}));
 const worker = new Worker(workerURL,{type:"module"});
-worker.onmessage = ({data}) => { acknowledgements++; if(data.bytes) consumed.push(...data.bytes); };
+worker.onmessage = ({data}) => { acknowledgements++; if(data.bytes) consumed.push(...data.bytes); if(data.exited) globalThis.drainExit({code:0}); };
 worker.postMessage({kind:"init",buffer:globalThis.drainBridge.buffer});
 window.sessionDrain = {
   output, states, consumed,
@@ -44,7 +44,9 @@ export function runtimeSnapshot() { return {}; }
 export async function createShell({terminal}) {
   globalThis.drainBridge = terminal;
   terminal.publishPrompt(0);
-  return {process:{wasmBytes:0},done:new Promise(()=>{}),waitForPrompt(options) {return waitForPrompt(terminal, options);},interrupt(){},async dispose(){}};
+  // Like the shell host, the shell settles done once it has stored phase 3.
+  const done = new Promise((resolve) => { globalThis.drainExit = resolve; });
+  return {process:{wasmBytes:0},done,waitForPrompt(options) {return waitForPrompt(terminal, options);},interrupt(){},async dispose(){}};
 }
 `;
 
@@ -65,6 +67,7 @@ onmessage = ({data}) => {
     bridge.write(new Uint8Array(data.bytes));
     Atomics.store(bridge.state,control.phase,data.kind === "exit" ? 3 : 4);
     bridge.signal();
+    if(data.kind === "exit") {postMessage({exited:true}); return;}
   }
   postMessage({});
 };
