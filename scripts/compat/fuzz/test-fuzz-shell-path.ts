@@ -66,8 +66,8 @@ type Fixture = FuzzFixture<Case>;
 const options = { seed: 1, count: 0, timeoutMs: defaultTimeoutMs };
 const fixturePath = "shell-path-seed-1.json";
 const fixtureHashes: Record<string, string> = {
-  "shell-path-seed-1.json": "86205079e9344b3d4202bf2ed00b51a0d143aded85857400a1f5b7971acbcaca",
-  "shell-path-seed-42.json": "de701cc210b7a2db99bf1545d3e5ab63219e37fd427e515de8ab9c8b4b11bd29",
+  "shell-path-seed-1.json": "605766c3a5c9a620d51cfdeaca27e069c6416b096f203c132cc69b789d4fb38a",
+  "shell-path-seed-42.json": "e32fc3b5fbcc85e484c4d6908aadb14989b2267352e4e17d5d31bdad79fd02e2",
 };
 // Frozen before the manifest validator changed any harness source identity.
 // These independently pin every case and Bash observation, excluding metadata.

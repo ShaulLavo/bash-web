@@ -1840,8 +1840,9 @@ impl Expansion<'_> {
         }
         // These operators read their source value, unlike the four lazy
         // presence-testing operators below. Check before operand side effects.
-        let transform = parameter_transform(operator);
-        if transform.is_some()
+        // Classify again after the await: a classification held across it
+        // would grow every charged expansion frame.
+        if parameter_transform(operator).is_some()
             || matches!(
                 operator,
                 ParameterOp::ReplaceFirst { .. } | ParameterOp::ReplaceAll { .. }
@@ -1875,6 +1876,7 @@ impl Expansion<'_> {
                 )
                 .await;
         }
+        let transform = parameter_transform(operator);
         if let Some(Transform::Trim { prefix, longest }) = transform {
             return self
                 .trim(

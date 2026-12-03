@@ -389,15 +389,11 @@ export async function collectChild(
       if (bytes > outputLimit) stop("ENOBUFS");
       else chunks[name].push(chunk);
     });
+  child.once("error", (failure: NodeJS.ErrnoException) => {
+    error ??= failure.code ?? "SPAWN_ERROR";
+  });
   try {
-    const result = await new Promise<{ status: number | null; signal: NodeJS.Signals | null }>(
-      (done) => {
-        child.once("error", (failure: NodeJS.ErrnoException) => {
-          error ??= failure.code ?? "SPAWN_ERROR";
-        });
-        child.once("close", (status, signal) => done({ status, signal: signal ?? null }));
-      },
-    );
+    const result = await childClosed(child);
     return {
       ...result,
       timedOut,
@@ -408,6 +404,15 @@ export async function collectChild(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Resolves with the child's exit status and signal once its streams close. */
+function childClosed(
+  child: ChildProcessByStdio<null, Readable, Readable>,
+): Promise<{ status: number | null; signal: NodeJS.Signals | null }> {
+  return new Promise((done) =>
+    child.once("close", (status, signal) => done({ status, signal: signal ?? null })),
+  );
 }
 
 /** The path-valued flags every fuzzer CLI shares. */

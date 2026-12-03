@@ -43,8 +43,8 @@ type Fixture = FuzzFixture<Case>;
 const options = { seed: 1, count: 0, timeoutMs: defaultTimeoutMs };
 const path = "shell-functions-seed-1.json";
 const fixtureHashes: Record<string, string> = {
-  1: "0e5293ca8b25e22f747aaa6f56647b8d59004ad4cae314139e6793429ad5500b",
-  42: "bb4fa7548ac553d763c318e8cd8953dc41361182959711070f33f9fe7187c5f1",
+  1: "49af097b5c5902023333a6f8ee76190beb6e121f26a857e1c492e65ea9677cc2",
+  42: "509dfa434e6c53c436d8d136b63a4ee53d4cb2e18b2b8707e9a2e21118c08883",
 };
 
 const fixtureFor = () => syntheticFixture(fuzzer);

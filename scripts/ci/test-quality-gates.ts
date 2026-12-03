@@ -476,42 +476,64 @@ for (const reason of [undefined, "", "   ", "first line\nsecond line"]) {
   test(`duplicate baselines reject a missing or blank reason ${JSON.stringify(reason)}`, () => {
     const baseline = explainedBaseline();
     const reasons = { [cloneId]: { kind: "fixture", reason } };
-    assert.throws(() => parseDuplicateBaseline({ ...baseline, reasons }), /one-line reason/);
+    assert.throws(
+      () => parseDuplicateBaseline({ ...baseline, reasons }, "exact"),
+      /one-line reason/,
+    );
   });
 }
 
 test("every baseline fingerprint needs its own reason, including new entries", () => {
   const baseline = explainedBaseline();
-  assert.throws(() => parseDuplicateBaseline({ ...baseline, reasons: {} }), /Missing reason/);
+  assert.throws(
+    () => parseDuplicateBaseline({ ...baseline, reasons: {} }, "exact"),
+    /Missing reason/,
+  );
   assert.throws(
     () =>
-      parseDuplicateBaseline({
-        ...baseline,
-        fingerprints: { ...baseline.fingerprints, fedcba9876543210: 1 },
-      }),
+      parseDuplicateBaseline(
+        {
+          ...baseline,
+          fingerprints: { ...baseline.fingerprints, fedcba9876543210: 1 },
+        },
+        "exact",
+      ),
     /Missing reason.*fedcba9876543210/,
   );
-  assert.throws(() => parseDuplicateBaseline({ ...baseline, fingerprints: {} }), /Reason without/);
+  assert.throws(
+    () => parseDuplicateBaseline({ ...baseline, fingerprints: {} }, "exact"),
+    /Reason without/,
+  );
   assert.throws(
     () =>
-      parseDuplicateBaseline({
-        ...baseline,
-        reasons: { [cloneId]: { kind: "intentional", reason: "Ordinary production code." } },
-      }),
+      parseDuplicateBaseline(
+        {
+          ...baseline,
+          reasons: { [cloneId]: { kind: "intentional", reason: "Ordinary production code." } },
+        },
+        "exact",
+      ),
     /Reason kind/,
   );
 });
 
-test("duplicate baselines accept independent look-alikes with a reason", () => {
+test("only structural clones may be independent look-alikes", () => {
   const baseline = explainedBaseline();
   const reasons = {
     [cloneId]: { kind: "independent", reason: "One-field struct updates on two unrelated types." },
   };
-  assert.deepEqual(parseDuplicateBaseline({ ...baseline, reasons }).reasons, reasons);
+  assert.deepEqual(
+    parseDuplicateBaseline({ ...baseline, reasons }, "rust-structural").reasons,
+    reasons,
+  );
+  assert.throws(
+    () => parseDuplicateBaseline({ ...baseline, reasons }, "exact"),
+    /Only structural clones may be independent/,
+  );
 });
 
 test("record only removes fingerprints and lowers multiplicities without inventing reasons", () => {
-  const baseline = parseDuplicateBaseline(explainedBaseline());
+  const baseline = parseDuplicateBaseline(explainedBaseline(), "exact");
   assert.deepEqual(shrinkDuplicateBaseline(baseline, {}), {
     version: 1,
     fingerprints: {},
@@ -570,16 +592,19 @@ test("unreadable chosen duplicate baselines fail closed instead of using another
 
 test("deferred duplicates require an existing Approved removal item", () =>
   fixture((directory) => {
-    const baseline = parseDuplicateBaseline({
-      ...explainedBaseline(),
-      reasons: {
-        [cloneId]: {
-          kind: "deferred",
-          reason: "Share the parser setup after its owning migration lands.",
-          plan: "plans/cleanup.md#parser",
+    const baseline = parseDuplicateBaseline(
+      {
+        ...explainedBaseline(),
+        reasons: {
+          [cloneId]: {
+            kind: "deferred",
+            reason: "Share the parser setup after its owning migration lands.",
+            plan: "plans/cleanup.md#parser",
+          },
         },
       },
-    });
+      "exact",
+    );
     assert.throws(() => validateDuplicatePlans(baseline, directory), /ENOENT/);
     writeRepoFile(directory, "plans/cleanup.md", 'Status: Idea\n<a id="parser"></a>\n');
     assert.throws(() => validateDuplicatePlans(baseline, directory), /must be Approved/);
