@@ -66,7 +66,6 @@
     "42e0421710d03419": 1,
     "438437735b69b793": 1,
     "43902743a9afca8e": 1,
-    "43f58ec692c77ce8": 1,
     "4442240b509ff601": 1,
     "460076390d9033ab": 1,
     "461d999d6e3029aa": 1,
@@ -156,7 +155,6 @@
     "96d3ce64a4288677": 1,
     "9716a9844a570eae": 1,
     "9922b214eb352a77": 1,
-    "99afb09848365a32": 1,
     "9cafed0d0348cd87": 1,
     "9d02043b3ab8bf85": 1,
     "9f47b28b2f8e30fa": 1,
@@ -169,7 +167,6 @@
     "a7b5c12f9be4c03d": 1,
     "a81771c40051774b": 1,
     "a8be62a7b2a0c948": 1,
-    "a8e1cbc8110f410e": 1,
     "a97cfaedff5cae37": 1,
     "a99ba257e8c66ce8": 1,
     "ab3c4e4814f7454b": 1,
@@ -209,7 +206,6 @@
     "c775d05eb9060e77": 1,
     "c96920543ce64d5d": 1,
     "c97efaddd6825445": 1,
-    "cb4a5ecc71889154": 1,
     "cb7d121a8c707252": 1,
     "cd36d7310b13ae64": 1,
     "cd3add9b066c88be": 1,
@@ -564,10 +560,6 @@
     "43902743a9afca8e": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/tests/words/command.rs:947-954 (sustained_arithmetic_replay_yields_cancels_and_preserves_background); shell/engine/tests/words/command.rs:1326-1333 (sequential_eval_loops_cross_the_former_allowance_and_interrupt_without_killing_background); preserve scenario-specific failure evidence."
-    },
-    "43f58ec692c77ce8": {
-      "kind": "fixture",
-      "reason": "Independent test setup or assertions for src/runtime/terminal.test.ts:22-27 (shared terminal input and output stay bounded); tests/terminal.unit.ts:55-60 (terminal immediate operations return EAGAIN without entering a blocking path); preserve scenario-specific failure evidence."
     },
     "4442240b509ff601": {
       "kind": "deferred",
@@ -984,10 +976,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/builtins/printf.rs:1051-1056 (printf_buffer_rejects_insufficient_shared_live_memory_before_printf_output); shell/engine/tests/words.rs:48-53 (new); preserve scenario-specific failure evidence."
     },
-    "99afb09848365a32": {
-      "kind": "fixture",
-      "reason": "Independent test setup or assertions for scripts/test-bash-compat-audit.ts:96-104 (read); scripts/test-bash-compat-runner.ts:45-54 (Bash capture uses real stdout pipe without changing shell input or status); preserve scenario-specific failure evidence."
-    },
     "9cafed0d0348cd87": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/tests/words/printf.rs:254-260 (printf_unicode_boundaries_preserve_bash_c_locale_spelling); shell/engine/tests/words/printf.rs:288-294 (printf_utf8_unicode_includes_non_scalar_and_legacy_encoding_bytes); preserve scenario-specific failure evidence."
@@ -1042,10 +1030,6 @@
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:6820-6827 (heredoc_body_parts); shell/parser/src/parser/mod.rs:6907-6914 (heredoc_body_escapes); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
       "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "a8e1cbc8110f410e": {
-      "kind": "fixture",
-      "reason": "Independent test setup or assertions for src/runtime/terminal.test.ts:99-104 (a crashed terminal section fails its bridge closed without stealing its ring lock); tests/terminal.unit.ts:238-243 (unrecoverable crashed holder fails terminal closed without unsafe lock reclamation); preserve scenario-specific failure evidence."
     },
     "a97cfaedff5cae37": {
       "kind": "deferred",
@@ -1228,10 +1212,6 @@
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:5173-5183 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5218-5228 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
       "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "cb4a5ecc71889154": {
-      "kind": "fixture",
-      "reason": "Independent test setup or assertions for src/browser/storage.test.ts:376-381 (a queued ownership wait gets a fresh recovery budget only after the lock grant); src/browser/storage.test.ts:579-584 (a borrowed session bounds acquired recovery without disposing its runtime); preserve scenario-specific failure evidence."
     },
     "cb7d121a8c707252": {
       "kind": "fixture",
