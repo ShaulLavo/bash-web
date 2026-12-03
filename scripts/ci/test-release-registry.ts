@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -19,7 +19,7 @@ const script = run
   .join("\n");
 const sha = "a".repeat(40);
 
-function checkRegistry(visibleAfter: number) {
+function checkRegistry(visibleAfter: number, versionBump = true) {
   const dir = mkdtempSync(join(tmpdir(), "release-registry-"));
   try {
     writeFileSync(join(dir, "package.json"), '{"version":"9.9.9"}');
@@ -28,7 +28,7 @@ function checkRegistry(visibleAfter: number) {
       `#!/bin/bash
 case "$1 $2" in
   "show ${sha}:package.json") echo '{"version":"1.0.1"}' ;;
-  "show ${sha}~1:package.json") echo '{"version":"1.0.0"}' ;;
+  "show ${sha}~1:package.json") echo '{"version":"${versionBump ? "1.0.0" : "1.0.1"}"}' ;;
   "ls-remote --tags") exit 0 ;;
   "tag -f") echo "$3 $4" > "$TEST_DIR/tag" ;;
   "push origin") exit 0 ;;
@@ -46,7 +46,7 @@ echo "$count" > "$TEST_DIR/count"
 [[ "$*" == *https://registry.npmjs.org/bash-web/1.0.1 ]] || exit 1
 if (( count <= ${visibleAfter} )); then printf 404; exit 0; fi
 while (( $# )); do if [[ "$1" == -o ]]; then shift; output=$1; fi; shift; done
-printf '{"name":"bash-web","version":"1.0.1","gitHead":"${sha}"}' > "$output"
+printf '{"name":"bash-web","version":"1.0.1","gitHead":"${versionBump ? sha : "b".repeat(40)}"}' > "$output"
 printf 200
 `,
       { mode: 0o755 },
@@ -60,8 +60,9 @@ printf 200
     return {
       status: result.status,
       stderr: result.stderr,
+      stdout: result.stdout,
       count: Number(readFileSync(join(dir, "count"), "utf8")),
-      tag: result.status === 0 ? readFileSync(join(dir, "tag"), "utf8").trim() : null,
+      tag: existsSync(join(dir, "tag")) ? readFileSync(join(dir, "tag"), "utf8").trim() : null,
     };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -73,6 +74,14 @@ test("uses the triggering commit even after Changesets changes the checkout and 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.count, 14);
   assert.equal(result.tag, `bash-web@1.0.1 ${sha}`);
+});
+
+test("skips an unpublished Changesets version when the triggering commit did not bump", () => {
+  const result = checkRegistry(0, false);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.count, 1);
+  assert.equal(result.tag, null);
+  assert.match(result.stdout, /No release published/);
 });
 
 test("fails closed after the bounded registry wait", () => {
