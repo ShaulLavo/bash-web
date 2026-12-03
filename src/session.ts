@@ -113,6 +113,7 @@ export class BrowserSession {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private phase = -1;
   private finalStatus?: number;
+  private guestExited = false;
   private disposed = false;
   private disposal?: Promise<void>;
   private failed = false;
@@ -230,6 +231,12 @@ export class BrowserSession {
     if (result.error) this.failureMessage = result.error;
     this.bridge.signal();
     await this.outputClosed.promise;
+    // The pump saw the guest exit and delivered its last output. The host's result is the one
+    // owner of the status: the bridge's status cell is shared with prompt receipts.
+    if (this.guestExited && !this.failed && !result.error) {
+      this.finalStatus = result.code;
+      this.setState("exited", `exit status ${result.code}`);
+    }
     await this.dispose();
     return result;
   }
@@ -280,7 +287,11 @@ export class BrowserSession {
   get lastExit(): number {
     return this.receipt?.status ?? 0;
   }
-  /** The shell's own exit status once it has exited: its code, or 128 + the signal that ended it. */
+  /**
+   * The shell's own exit status once the session reported `exited`: its code, or 128 + the
+   * signal that ended it. Undefined before then, after a failure, and after the caller disposed
+   * or cancelled the session.
+   */
   get exitStatus(): number | undefined {
     return this.finalStatus;
   }
@@ -330,10 +341,6 @@ export class BrowserSession {
     if (this.bridge.cancelled()) return;
     this.pendingReady = false;
     this.setState("ready");
-  }
-  private exited(): void {
-    this.finalStatus = Atomics.load(this.bridge.state, control.status);
-    this.setState("exited", `exit status ${this.finalStatus}`);
   }
   private setState(state: SessionState, detail?: string): void {
     if (state === this.currentState) return;
@@ -504,7 +511,6 @@ export class BrowserSession {
     if (phase !== this.phase && !this.bridge.cancelled()) {
       this.phase = phase;
       if (phase === 2) this.setState("running");
-      if (phase === 3) this.exited();
     }
     const receipt = this.bridge.readPrompt();
     if (receipt) this.acceptPrompt(receipt);
@@ -514,6 +520,7 @@ export class BrowserSession {
       Atomics.load(this.bridge.state, control.outputWrite) ===
         Atomics.load(this.bridge.state, control.outputRead)
     ) {
+      this.guestExited = true;
       this.stop();
       return;
     }
