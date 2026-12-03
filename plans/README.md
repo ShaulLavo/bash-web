@@ -10,3 +10,4 @@ This folder stays at `plans/` because the frozen scoreboard evidence (`docs/evid
 | `005-bash-web-packaging.md` | Package boundary with Waffle and the browser integration | Approved |
 | `006-engine-boundaries.md` | Layer gate, shared execution types, utilities as separate programs | Approved |
 | `009-read-timeouts-and-mapfile.md` | Streaming `read` timeouts and `mapfile` publication | Approved |
+| `010-compound-redirect-targets.md` | Bash errors for compound redirection targets and unclosed `((` | Idea |

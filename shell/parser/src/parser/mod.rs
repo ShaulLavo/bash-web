@@ -116,6 +116,32 @@ impl RedirectOperator {
     }
 }
 
+/// What a redirection does when its target word fails to parse.
+#[derive(Clone, Copy)]
+enum TargetErrors {
+    /// The parse fails with the target's error.
+    Fail,
+    /// The redirection is dropped and parsing goes on. Resource limits
+    /// still fail.
+    Drop,
+}
+
+impl TargetErrors {
+    /// A compound command's suffix keeps the previous parser's statuses:
+    /// most operators drop a target that fails (`{ :; } >` parses), while
+    /// `<>`, `N<>` and `N<<<` fail. Making these fail like simple commands
+    /// is follow-up work in plans/010-compound-redirect-targets.md.
+    fn in_compound_suffix(token: &tokens::Token) -> Self {
+        use tokens::Token;
+        match token {
+            Token::RedirectReadWrite | Token::RedirectFdReadWrite(_) | Token::HereStringFd(_) => {
+                Self::Fail
+            }
+            _ => Self::Drop,
+        }
+    }
+}
+
 /// A Bash `name`: an ASCII letter or underscore, then ASCII letters, digits
 /// and underscores. Variable and array names in assignments and expansions.
 pub fn is_name(text: &str) -> bool {
@@ -939,13 +965,17 @@ impl<'a> Parser<'a> {
 
     /// An unclosed `<(`/`>(` follows the end-of-input rules of an unclosed
     /// `$(`: its body's own syntax error first, then the open delimiter.
+    /// An end-of-input error consumes the token, so a caller that drops the
+    /// error does not read the `<(` again.
     #[inline(never)]
     fn unterminated_substitution_error(&mut self) -> Error {
-        if let Err(error) = self.classify_unterminated_token(true) {
-            return error;
-        }
+        let error = match self.classify_unterminated_token(true) {
+            Err(error) if eof_delimiter(&error).is_none() => return error,
+            Err(error) => error,
+            Ok(()) => self.lexer_eof(),
+        };
         self.current_token = None;
-        self.lexer_eof()
+        error
     }
 
     /// Before an end-of-input error: bash has parsed the substitutions this
@@ -998,7 +1028,7 @@ impl<'a> Parser<'a> {
             // The open body ran out inside a construct (`$( ((`): bash's
             // reader hits the end of input there too, and names what the
             // nested reader was still inside.
-            Err(error) if !closed && let Some(close) = eof_delimiter(&error) => {
+            Err(error) if !closed && at_end && let Some(close) = eof_delimiter(&error) => {
                 Err(self.unexpected_eof(close))
             }
             Err(_) if closed || !at_end => Err(Error::ShellWord { line }),
@@ -1444,7 +1474,7 @@ impl<'a> Parser<'a> {
         loop {
             match &self.current_token {
                 Some(tokens::Token::RedirectBothAppend) => {
-                    self.parse_append_both(&mut Vec::new(), &mut redirects)?;
+                    self.parse_append_both(&mut Vec::new(), &mut redirects, TargetErrors::Drop)?;
                 }
                 Some(tokens::Token::HereDoc)
                 | Some(tokens::Token::HereDocStrip)
@@ -1482,13 +1512,14 @@ impl<'a> Parser<'a> {
                             self.parse_heredoc_redirect(&mut redirects, fd_var)?;
                         }
                         Some(tokens::Token::RedirectBothAppend) => {
-                            self.parse_append_both(&mut words, &mut redirects)?;
+                            self.parse_append_both(&mut words, &mut redirects, TargetErrors::Fail)?;
                         }
-                        _ => self.parse_simple_redirect(&mut words, &mut redirects)?,
+                        _ => self.parse_simple_redirect(&mut words, &mut redirects, TargetErrors::Fail)?,
                     }
                 }
                 Some(token) if RedirectOperator::of(token).is_some() => {
-                    self.parse_simple_redirect(&mut Vec::new(), &mut redirects)?;
+                    let targets = TargetErrors::in_compound_suffix(token);
+                    self.parse_simple_redirect(&mut Vec::new(), &mut redirects, targets)?;
                 }
                 _ => break,
             }
@@ -1932,13 +1963,9 @@ impl<'a> Parser<'a> {
         let mut paren_depth = 0;
 
         if self.peeked_token.is_none() {
-            // Read `((init; cond; step))` as written (see read_dparen_body_checked).
-            let body = match self.lexer.read_dparen_body_checked() {
-                Ok(body) => body,
-                Err(false) => return Err(self.unterminated_substitution_error()),
-                Err(true) => {
-                    return Err(Error::parse("unexpected end of input in for loop".to_string()));
-                }
+            // Read `((init; cond; step))` as written (see read_dparen_body).
+            let Some(body) = self.lexer.read_dparen_body() else {
+                return Err(Error::parse("unexpected end of input in for loop".to_string()));
             };
             let raws = split_arith_for_parts(&body);
             if raws.len() != 3 {
@@ -2028,7 +2055,9 @@ impl<'a> Parser<'a> {
                     current_expr.push('&');
                     self.advance();
                 }
-                None => return Err(self.unexpected_eof(')')),
+                None => {
+                    return Err(Error::parse("unexpected end of input in for loop".to_string()));
+                }
                 _ => {
                     self.advance();
                 }
@@ -2746,7 +2775,7 @@ impl<'a> Parser<'a> {
 
     fn parse_arithmetic_command(&mut self) -> Result<CompoundCommand> {
         if self.peeked_token.is_none() {
-            // Read `(( expr ))` as written (see read_dparen_body_checked); the
+            // Read `(( expr ))` as written (see read_dparen_body); the
             // command keeps that text, so `type` prints it unchanged.
             let saved = self.lexer.clone();
             let body = match self.lexer.read_dparen_body_checked() {
@@ -2759,7 +2788,9 @@ impl<'a> Parser<'a> {
                     self.current_token = Some(tokens::Token::LeftParen);
                     return self.parse_subshell();
                 }
-                Err(false) => return Err(self.unterminated_substitution_error()),
+                Err(false) => {
+                    return Err(Error::parse("unexpected end of input in arithmetic command".to_string()));
+                }
             };
             self.advance();
             return Ok(CompoundCommand::Arithmetic(body));
@@ -2899,7 +2930,9 @@ impl<'a> Parser<'a> {
                     expr.push_str(">>");
                     self.advance();
                 }
-                None => return Err(self.unexpected_eof(')')),
+                None => {
+                    return Err(Error::parse("unexpected end of input in arithmetic command".to_string()));
+                }
                 _ => {
                     self.advance();
                 }
@@ -3472,16 +3505,6 @@ impl<'a> Parser<'a> {
             Some(tokens::Token::QuotedWord(w)) | Some(tokens::Token::QuotedGlobWord(w)) => {
                 (w.clone(), true)
             }
-            // Bash reads `<(`/`>(` here as part of the delimiter word, so an
-            // unclosed one fails like an unclosed process substitution.
-            Some(tokens::Token::ProcessSubIn | tokens::Token::ProcessSubOut)
-                if self.peeked_token.is_none() =>
-            {
-                if !self.lexer.skip_subst_body() {
-                    return Err(self.unterminated_substitution_error());
-                }
-                return Err(Error::parse("expected delimiter after <<".to_string()));
-            }
             _ => return Err(Error::parse("expected delimiter after <<".to_string())),
         };
         let (delimiter, quoted, printed) = match self.current_raw.as_deref() {
@@ -3559,11 +3582,13 @@ impl<'a> Parser<'a> {
         &mut self,
         words: &mut Vec<Word>,
         redirects: &mut Vec<Redirect>,
+        targets: TargetErrors,
     ) -> Result<()> {
         let fd_var = Self::pop_fd_var(words);
         self.advance();
-        let target = self.expect_word()?;
-        Self::push_append_both(redirects, fd_var, target);
+        if let Some(target) = self.redirect_target(targets)? {
+            Self::push_append_both(redirects, fd_var, target);
+        }
         Ok(())
     }
 
@@ -3723,10 +3748,10 @@ impl<'a> Parser<'a> {
                 | tokens::Token::RedirectFdReadWrite(_)
                 | tokens::Token::HereStringFd(_),
             ) => {
-                self.parse_simple_redirect(&mut parts.words, &mut parts.redirects)?;
+                self.parse_simple_redirect(&mut parts.words, &mut parts.redirects, TargetErrors::Fail)?;
             }
             Some(tokens::Token::RedirectBothAppend) => {
-                self.parse_append_both(&mut parts.words, &mut parts.redirects)?;
+                self.parse_append_both(&mut parts.words, &mut parts.redirects, TargetErrors::Fail)?;
             }
             // {, } and ]] as arguments (not in command position) are literal words
             Some(
@@ -4020,6 +4045,7 @@ impl<'a> Parser<'a> {
         &mut self,
         words: &mut Vec<Word>,
         redirects: &mut Vec<Redirect>,
+        targets: TargetErrors,
     ) -> Result<()> {
         let Some(operator) = self.current_token.as_ref().and_then(RedirectOperator::of) else {
             return Ok(());
@@ -4031,7 +4057,10 @@ impl<'a> Parser<'a> {
         };
         self.advance();
         let target = match operator.target {
-            RedirectTarget::Word => self.expect_word()?,
+            RedirectTarget::Word => match self.redirect_target(targets)? {
+                Some(target) => target,
+                None => return Ok(()),
+            },
             RedirectTarget::Fd(fd) => Word::literal(fd.to_string()),
             RedirectTarget::Close => Word::literal("-"),
         };
@@ -4045,6 +4074,18 @@ impl<'a> Parser<'a> {
             heredoc_delim: None,
         });
         Ok(())
+    }
+
+    /// A redirection's target word, or `None` when `targets` drops a target
+    /// that fails to parse. Resource limits always fail.
+    fn redirect_target(&mut self, targets: TargetErrors) -> Result<Option<Word>> {
+        match (self.expect_word(), targets) {
+            (Ok(word), _) => Ok(Some(word)),
+            (Err(error @ Error::ResourceLimit(_)), _) | (Err(error), TargetErrors::Fail) => {
+                Err(error)
+            }
+            (Err(_), TargetErrors::Drop) => Ok(None),
+        }
     }
 
     /// Expect a word token and return it as a Word
