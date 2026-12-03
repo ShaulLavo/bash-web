@@ -183,14 +183,6 @@ const DEFAULT_MAX_PARSER_OPERATIONS: usize = 100_000;
 /// Bash's end-of-input diagnostic, before the open delimiter it names.
 const UNEXPECTED_EOF: &str = "unexpected EOF while looking for matching ";
 
-/// The delimiter an [`UNEXPECTED_EOF`] error names.
-fn eof_delimiter(error: &Error) -> Option<char> {
-    let Error::Parse { message, .. } = error else {
-        return None;
-    };
-    message.strip_prefix(UNEXPECTED_EOF)?.strip_prefix('`')?.chars().next()
-}
-
 /// Parser for bash scripts.
 pub struct Parser<'a> {
     input: &'a str,
@@ -795,7 +787,14 @@ impl<'a> Parser<'a> {
         let unfinished = message.starts_with("syntax error: empty ")
             || (message.starts_with("expected '") && !message.ends_with("function definition"))
             || message.starts_with("expected command after");
-        // A missing word (`echo >`, `case ;`) is the token found instead.
+        // A missing word (`echo >`, `case ;`) is the token found instead,
+        // and an unterminated one the delimiter still open. Only the text
+        // changes: the error stays a plain syntax error.
+        if message == "expected word"
+            && let Some(tokens::Token::Error(msg)) = &self.current_token
+        {
+            return self.unterminated_close(msg).map(|close| self.unexpected_eof(close));
+        }
         if !unfinished
             && !message.starts_with("unexpected token")
             && !message.starts_with("expected '")
@@ -934,23 +933,27 @@ impl<'a> Parser<'a> {
         }
         if let Some(tokens::Token::Error(msg)) = &self.current_token {
             self.classify_unterminated_token(msg == "unterminated command substitution")?;
-            // bash: `unexpected EOF while looking for matching `"'`, naming
-            // the innermost delimiter still open at the end of input.
-            let close = self.lexer.eof_close().or(match msg.as_str() {
-                "unterminated double quote" => Some('"'),
-                "unterminated single quote" => Some('\''),
-                "unterminated subscript" => Some(']'),
-                "unterminated command substitution" => Some(')'),
-                "unterminated parameter expansion" => Some('}'),
-                "unterminated backtick substitution" => Some('`'),
-                _ => None,
-            });
-            if let Some(close) = close {
+            if let Some(close) = self.unterminated_close(msg) {
                 return Err(self.unexpected_eof(close));
             }
             return Err(self.error(format!("syntax error: {}", msg)));
         }
         Ok(())
+    }
+
+    /// The delimiter bash names in `unexpected EOF while looking for
+    /// matching` for the lexer error `msg`: the innermost one still open at
+    /// the end of input.
+    fn unterminated_close(&self, msg: &str) -> Option<char> {
+        self.lexer.eof_close().or(match msg {
+            "unterminated double quote" => Some('"'),
+            "unterminated single quote" => Some('\''),
+            "unterminated subscript" => Some(']'),
+            "unterminated command substitution" => Some(')'),
+            "unterminated parameter expansion" => Some('}'),
+            "unterminated backtick substitution" => Some('`'),
+            _ => None,
+        })
     }
 
     /// Bash's end-of-input error for an open `close` delimiter.
@@ -961,21 +964,6 @@ impl<'a> Parser<'a> {
     /// [`Self::unexpected_eof`] for the delimiter the lexer was still inside.
     fn lexer_eof(&self) -> Error {
         self.unexpected_eof(self.lexer.eof_close().unwrap_or(')'))
-    }
-
-    /// An unclosed `<(`/`>(` follows the end-of-input rules of an unclosed
-    /// `$(`: its body's own syntax error first, then the open delimiter.
-    /// An end-of-input error consumes the token, so a caller that drops the
-    /// error does not read the `<(` again.
-    #[inline(never)]
-    fn unterminated_substitution_error(&mut self) -> Error {
-        let error = match self.classify_unterminated_token(true) {
-            Err(error) if eof_delimiter(&error).is_none() => return error,
-            Err(error) => error,
-            Ok(()) => self.lexer_eof(),
-        };
-        self.current_token = None;
-        error
     }
 
     /// Before an end-of-input error: bash has parsed the substitutions this
@@ -1025,12 +1013,6 @@ impl<'a> Parser<'a> {
             Err(error @ Error::ResourceLimit(_)) => Err(error),
             // A nested substitution's own syntax error, wherever it surfaced.
             Err(Error::ShellWord { .. }) => Err(Error::ShellWord { line }),
-            // The open body ran out inside a construct (`$( ((`): bash's
-            // reader hits the end of input there too, and names what the
-            // nested reader was still inside.
-            Err(error) if !closed && at_end && let Some(close) = eof_delimiter(&error) => {
-                Err(self.unexpected_eof(close))
-            }
             Err(_) if closed || !at_end => Err(Error::ShellWord { line }),
             _ => Ok(()),
         }
@@ -1965,7 +1947,9 @@ impl<'a> Parser<'a> {
         if self.peeked_token.is_none() {
             // Read `((init; cond; step))` as written (see read_dparen_body).
             let Some(body) = self.lexer.read_dparen_body() else {
-                return Err(Error::parse("unexpected end of input in for loop".to_string()));
+                return Err(Error::parse(
+                    "unexpected end of input in for loop".to_string(),
+                ));
             };
             let raws = split_arith_for_parts(&body);
             if raws.len() != 3 {
@@ -2056,7 +2040,9 @@ impl<'a> Parser<'a> {
                     self.advance();
                 }
                 None => {
-                    return Err(Error::parse("unexpected end of input in for loop".to_string()));
+                    return Err(Error::parse(
+                        "unexpected end of input in for loop".to_string(),
+                    ));
                 }
                 _ => {
                     self.advance();
@@ -2789,7 +2775,9 @@ impl<'a> Parser<'a> {
                     return self.parse_subshell();
                 }
                 Err(false) => {
-                    return Err(Error::parse("unexpected end of input in arithmetic command".to_string()));
+                    return Err(Error::parse(
+                        "unexpected end of input in arithmetic command".to_string(),
+                    ));
                 }
             };
             self.advance();
@@ -2931,7 +2919,9 @@ impl<'a> Parser<'a> {
                     self.advance();
                 }
                 None => {
-                    return Err(Error::parse("unexpected end of input in arithmetic command".to_string()));
+                    return Err(Error::parse(
+                        "unexpected end of input in arithmetic command".to_string(),
+                    ));
                 }
                 _ => {
                     self.advance();
@@ -4140,7 +4130,10 @@ impl<'a> Parser<'a> {
                 let direct = self.peeked_token.is_none();
                 let scanned = direct && self.lexer.skip_subst_body();
                 if direct && !scanned {
-                    return Err(self.unterminated_substitution_error());
+                    // Same end-of-input rules as an unterminated `$(`.
+                    self.classify_unterminated_token(true)?;
+                    self.current_token = None;
+                    return Err(self.lexer_eof());
                 }
                 // A fused `<((` span is raw text until it expands (bash).
                 let fused = scanned && self.lexer.last_substitution_fused();
@@ -4305,12 +4298,7 @@ impl<'a> Parser<'a> {
                     raw,
                 })
             }
-            _ => {
-                // An unterminated quote or substitution reports the lexer's
-                // error, as Bash does, rather than a missing word.
-                self.check_error_token()?;
-                Err(self.error("expected word"))
-            }
+            _ => Err(self.error("expected word")),
         }
     }
 

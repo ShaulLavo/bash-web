@@ -1709,6 +1709,33 @@ fn unclosed_arithmetic_commands_end_in_a_plain_syntax_error() {
 }
 
 #[test]
+fn malformed_redirection_targets_stay_plain_syntax_errors() {
+    // GNU Bash 5.3 exits 2 on these, as the previous parser did: a target
+    // that fails to parse is not classified as a command substitution's
+    // syntax error (127), whichever redirection reads it.
+    for source in [
+        "echo > $(cat <<EOF\n$(echo ;;\nEOF\n",
+        "{ :; } {fd}&>> $(echo ;;",
+        "{ :; } {fd}&>> ${x",
+        "{ :; } {fd}&>> $((1",
+    ] {
+        for strict in [false, true] {
+            let parser = Parser::new(source);
+            let parser = if strict {
+                parser.with_strict_substitution_bodies()
+            } else {
+                parser
+            };
+            let result = parser.parse();
+            assert!(
+                matches!(result, Err(Error::Parse { .. })),
+                "{source:?} strict={strict}: {result:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn compound_redirection_targets_charge_parser_fuel() {
     // The process-substitution target used to be dropped when it ran out of
     // fuel, leaving a loop without its input redirection.
