@@ -4,16 +4,14 @@ import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_pr
 import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { resolve } from "node:path";
-import { promisify } from "node:util";
-import { brotliCompress, constants, gzipSync } from "node:zlib";
 import { shellTargetDirectory, wasiBuildEnvironment } from "../wasi-build.ts";
 import { verifyCiArtifacts } from "./ci-artifacts.ts";
-import { familyProgramNames, familyWasmPath } from "../build/family-assets.ts";
+import { familyProgramNames } from "../build/family-assets.ts";
 import { verifyFamilyGuest } from "../build/verify-family-guests.ts";
 import { wasiTestArguments, wasiTestFiles, wasiTestTargets } from "../build/prepare-wasi-tests.ts";
+import { measureWasiSizes } from "./artifact-sizes.ts";
 import { functionNames, verifyWasiGuest } from "../build/verify-wasi-guests.ts";
 
-const brotliAsync = promisify(brotliCompress);
 const root = resolve(import.meta.dirname, "../..");
 const prebuilt = process.argv[2] === "--prebuilt" ? process.argv[3] : undefined;
 assert.ok(
@@ -164,20 +162,6 @@ const helpers = execFileSync(
 );
 assert.equal(helpers, "['a', 'b c']\n/home/fixture\nNone\n");
 
-async function measureSize(label: string, path: string, verify = () => verifyWasiGuest(path)) {
-  verify();
-  const bytes = readFileSync(path);
-  const [brotli, gzip] = await Promise.all([
-    brotliAsync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }),
-    Promise.resolve(gzipSync(bytes, { level: 9 }).length),
-  ]);
-  return {
-    line: `${label}: ${bytes.length} bytes raw; ${gzip} bytes gzip-9; ${brotli.length} bytes brotli-11`,
-    brotli: brotli.length,
-  };
-}
-
-const runtimeWasm = resolve(release, "shell-runtime.wasm");
 for (const binary of ["shell-runtime", "argv-py", "printenv-py"]) {
   const path = resolve(release, `${binary}.wasm`);
   verifyWasiGuest(path, undefined, "waffle_program_support::runtime::wasi");
@@ -197,18 +181,5 @@ for (const binary of ["shell-runtime", "argv-py", "printenv-py"]) {
   );
 }
 
-const sizeTasks: Promise<{ line: string; brotli: number }>[] = [
-  measureSize("Shell core release WASI (standalone embedding)", wasm),
-  measureSize("Shell core release WASI (browser runtime)", runtimeWasm, () =>
-    verifyWasiGuest(runtimeWasm, undefined, "waffle_program_support::runtime::wasi"),
-  ),
-].concat(
-  familyProgramNames.map((program) =>
-    measureSize(`Utility add-on ${program}`, familyWasmPath(program), () =>
-      verifyFamilyGuest(program),
-    ),
-  ),
-);
-const measured = await Promise.all(sizeTasks);
-for (const entry of measured) console.log(entry.line);
-assert.ok(measured[0].brotli <= 1_000_000, "shell core exceeds Brush's 1.0 MB brotli guardrail");
+for (const name of familyProgramNames) verifyFamilyGuest(name);
+if (!prebuilt) console.table(await measureWasiSizes(root, release));
