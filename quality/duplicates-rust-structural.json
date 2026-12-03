@@ -4,7 +4,6 @@
     "05a052dfe3a51e82": 1,
     "348c850d1b702d73": 1,
     "3c12ffe7712742ef": 1,
-    "430f85b7bb990e52": 1,
     "4336ca1065e2457d": 1,
     "4dffc8008c9bc9cb": 1,
     "9fb31e4a69f5ccaf": 1,
@@ -29,11 +28,6 @@
       "kind": "deferred",
       "reason": "Remove shell/engine/src/expand.rs:2315-2323 (case_mode); shell/engine/src/expand.rs:2325-2333 (trim_mode); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
       "plan": "plans/008-duplicate-baseline.md#engine-expansion"
-    },
-    "430f85b7bb990e52": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/ast.rs:357-365 (literal); shell/parser/src/parser/ast.rs:368-376 (quoted_literal); Parser provenance updates are prohibited here. Budget and printer paths enforce allocation/work limits, so the cleanup needs existing bounded-printer and parser failure tests rather than relabeling these production copies as fixtures.",
-      "plan": "plans/008-duplicate-baseline.md#parser-budget-ast"
     },
     "4336ca1065e2457d": {
       "kind": "deferred",

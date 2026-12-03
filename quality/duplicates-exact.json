@@ -53,8 +53,6 @@
     "340d74fd9b38a04f": 1,
     "3713eb4518c4258e": 1,
     "38175ab65a0a8dfd": 1,
-    "38b802926746a28e": 1,
-    "39522d2940861044": 1,
     "39aca5f22fe3eac6": 1,
     "3b3b4172098cb614": 1,
     "3fe846292ca937fd": 1,
@@ -74,7 +72,6 @@
     "48234c260f73d9f4": 1,
     "4829c6c75f39d55c": 1,
     "49997267e595ea8f": 1,
-    "4a1e7a1f5e3f8942": 1,
     "4d0bb1df41677594": 1,
     "4e35b27e39554812": 1,
     "4e9fd7cd85990f3c": 1,
@@ -131,7 +128,6 @@
     "8478281e51986e16": 1,
     "8504fbcf18bed85c": 1,
     "8607bf0ec69beaf1": 1,
-    "8617b0d879532e20": 1,
     "86c63ffd408d772c": 1,
     "87fce1c6d0ba8b2b": 1,
     "88f9872096175bb2": 1,
@@ -176,7 +172,6 @@
     "af33925050e07326": 1,
     "aff0417917253b84": 1,
     "b009d47745c1d36e": 1,
-    "b0c3385aae063fb6": 1,
     "b123cc345d45a404": 1,
     "b1d225db13c964a7": 1,
     "b333dd07fb719dda": 1,
@@ -499,16 +494,6 @@
       "reason": "Remove shell/engine/src/process.rs:672-681 (wait_group); shell/engine/src/runtime.rs:1406-1415 (wait_group); The parent track exclusively owns executor.rs, io.rs, runtime.rs, runtime/wasi.rs and their adjacent process support. Editing these clones concurrently would overlap that migration.",
       "plan": "plans/008-duplicate-baseline.md#neutral-support"
     },
-    "38b802926746a28e": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/ast.rs:450-468 (fmt); shell/parser/src/parser/print_cmd.rs:496-514 (stream_parts); Parser provenance updates are prohibited here. Budget and printer paths enforce allocation/work limits, so the cleanup needs existing bounded-printer and parser failure tests rather than relabeling these production copies as fixtures.",
-      "plan": "plans/008-duplicate-baseline.md#parser-budget-ast"
-    },
-    "39522d2940861044": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/ast.rs:394-403 (fmt); shell/parser/src/parser/print_cmd.rs:427-436 (stream_parts); Parser provenance updates are prohibited here. Budget and printer paths enforce allocation/work limits, so the cleanup needs existing bounded-printer and parser failure tests rather than relabeling these production copies as fixtures.",
-      "plan": "plans/008-duplicate-baseline.md#parser-budget-ast"
-    },
     "39aca5f22fe3eac6": {
       "kind": "deferred",
       "reason": "Remove scripts/fuzz-shell-functions.ts:624-642 (validateFixture); scripts/fuzz-shell-printf.ts:465-483 (validateFixture); The clone includes release evidence validation. A mistake could admit a changed Bash observation. The protected fixture hashes and all existing negative probes must be reviewed together outside this lane.",
@@ -599,11 +584,6 @@
       "kind": "deferred",
       "reason": "Remove shell/engine/src/process.rs:643-649 (wait_group); shell/engine/src/process.rs:659-665 (wait_group); The parent track exclusively owns executor.rs, io.rs, runtime.rs, runtime/wasi.rs and their adjacent process support. Editing these clones concurrently would overlap that migration.",
       "plan": "plans/008-duplicate-baseline.md#neutral-support"
-    },
-    "4a1e7a1f5e3f8942": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/print_cmd.rs:1037-1046 (reconstruct_word); shell/parser/src/parser/print_cmd.rs:1584-1593 (reconstruct_word); Parser provenance updates are prohibited here. Budget and printer paths enforce allocation/work limits, so the cleanup needs existing bounded-printer and parser failure tests rather than relabeling these production copies as fixtures.",
-      "plan": "plans/008-duplicate-baseline.md#parser-budget-ast"
     },
     "4d0bb1df41677594": {
       "kind": "deferred",
@@ -863,11 +843,6 @@
       "reason": "Remove scripts/fuzz-shell-control-flow.ts:1263-1275 (main); scripts/fuzz-shell-job-lifetime.ts:385-396 (main); The clone includes release evidence validation. A mistake could admit a changed Bash observation. The protected fixture hashes and all existing negative probes must be reviewed together outside this lane.",
       "plan": "plans/008-duplicate-baseline.md#fuzz-validation"
     },
-    "8617b0d879532e20": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/print_cmd.rs:33-46 (function_string_bounded); shell/parser/src/parser/print_cmd.rs:1611-1624 (command_string); Parser provenance updates are prohibited here. Budget and printer paths enforce allocation/work limits, so the cleanup needs existing bounded-printer and parser failure tests rather than relabeling these production copies as fixtures.",
-      "plan": "plans/008-duplicate-baseline.md#parser-budget-ast"
-    },
     "86c63ffd408d772c": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/tests/words.rs:732-737 (unsupported_case_targets_transformations_and_selected_patterns_fail_closed); shell/engine/tests/words.rs:1196-1201 (unsupported_trim_targets_and_selected_patterns_fail_without_dispatch); preserve scenario-specific failure evidence."
@@ -1072,11 +1047,6 @@
     "b009d47745c1d36e": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/interpreter.rs:5674-5685 (function_memory_background_calls_share_pool_with_next_session_start_and_refund); shell/engine/src/interpreter.rs:5950-5961 (review_resource_pipeline_publishes_stage_codes_before_unwinding_and_recovers); preserve scenario-specific failure evidence."
-    },
-    "b0c3385aae063fb6": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/print_cmd.rs:33-43 (function_string_bounded); shell/parser/src/parser/print_cmd.rs:1645-1655 (comsub_commands_bounded); Parser provenance updates are prohibited here. Budget and printer paths enforce allocation/work limits, so the cleanup needs existing bounded-printer and parser failure tests rather than relabeling these production copies as fixtures.",
-      "plan": "plans/008-duplicate-baseline.md#parser-budget-ast"
     },
     "b123cc345d45a404": {
       "kind": "deferred",
