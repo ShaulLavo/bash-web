@@ -1514,6 +1514,19 @@
         ],
         "change": "Enumerate malformed-substitution header characters instead of maintaining a loop counter.",
         "reason": "Pass the blocking explicit_counter_loop lint while preserving Unicode character offsets and existing recovery decisions."
+      },
+      {
+        "paths": [
+          "shell/parser/src/parser/ast.rs",
+          "shell/parser/src/parser/budget.rs",
+          "shell/parser/src/parser/mod.rs",
+          "shell/parser/src/parser/subst_scan.rs",
+          "shell/parser/tests/api.rs",
+          "shell/parser/tests/command_print.rs",
+          "shell/parser/tests/support/quoted_heredoc_delimiters.rs"
+        ],
+        "change": "Share parser test fixtures: a test-only SimpleCommand::literal builder, word-display and budget-check helpers, single-simple-command and scalar-assignment parse helpers, request-budget builders, and one quoted heredoc delimiter table included by the scanner unit test and the parser API test. Every upstream and local assertion is kept; no production code, grammar or diagnostic changes.",
+        "reason": "Remove duplicated test setup reported by the duplicate-code gate while keeping each test case and its failure message. No upstream test removed."
       }
     ],
     "removedUpstreamTests": [
