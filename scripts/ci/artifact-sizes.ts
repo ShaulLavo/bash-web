@@ -1,0 +1,102 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { promisify } from "node:util";
+import { brotliCompress, constants, gzipSync } from "node:zlib";
+import { measurePromptSize } from "../browser/test-prompt-size.ts";
+import { familyProgramNames, familyWasmPath } from "../build/family-assets.ts";
+import { shellTargetDirectory } from "../wasi-build.ts";
+
+const brotliAsync = promisify(brotliCompress);
+
+async function measureWasm(path: string) {
+  const bytes = await readFile(path);
+  const brotli = await brotliAsync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } });
+  if (bytes.length === 0) throw new Error(`Empty WASI artifact: ${path}`);
+  return [bytes.length, gzipSync(bytes, { level: 9 }).length, brotli.length];
+}
+
+export async function measureWasiSizes(root: string, release: string) {
+  const paths = [
+    ["shell-engine.wasm", resolve(release, "shell-engine.wasm")],
+    ["shell-runtime.wasm", resolve(release, "shell-runtime.wasm")],
+  ].concat(familyProgramNames.map((program) => [`${program}.wasm`, familyWasmPath(program, root)]));
+  return Object.fromEntries(
+    await Promise.all(
+      paths.map(async ([label, path]) => [label, await measureWasm(path)] as const),
+    ),
+  );
+}
+
+async function measure(root: string) {
+  const release = resolve(shellTargetDirectory(root), "wasm32-wasip1/release");
+  const [wasi, prompt] = await Promise.all([
+    measureWasiSizes(root, release),
+    measurePromptSize(root),
+  ]);
+  return {
+    ...wasi,
+    "prompt eager": [prompt.eagerBytesGzip],
+    "prompt config graph": [prompt.configGraphBytesGzip],
+    "prompt config incremental": [prompt.configIncrementalBytesGzip],
+    "prompt status incremental": [prompt.statusIncrementalBytesGzip],
+    "prompt objects incremental": [prompt.objectsIncrementalBytesGzip],
+    "prompt total": [prompt.totalBytesGzip],
+  };
+}
+
+function isSize(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+async function readSizes(path: string) {
+  const data: unknown = JSON.parse(await readFile(path, "utf8"));
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    throw new Error(`Invalid artifact sizes in ${path}`);
+  const sizes = new Map<string, readonly number[]>();
+  for (const [label, size] of Object.entries(data)) {
+    if (!Array.isArray(size) || ![1, 3].includes(size.length) || !size.every(isSize))
+      throw new Error(`Invalid size for ${label} in ${path}`);
+    sizes.set(label, size);
+  }
+  if (sizes.size === 0) throw new Error(`Missing measurements in ${path}`);
+  return sizes;
+}
+
+async function report(headPath: string, basePath?: string) {
+  const head = await readSizes(headPath);
+  const lines = [
+    "### WASI and prompt artifact sizes",
+    "",
+    "WASI values are raw / gzip-9 / Brotli-11 bytes. Prompt values are gzip bytes.",
+    "",
+  ];
+  if (!basePath) {
+    lines.push("| Artifact | Bytes |", "| --- | ---: |");
+    for (const [label, size] of head) lines.push(`| ${label} | ${size.join(" / ")} |`);
+    return lines.join("\n");
+  }
+  const base = await readSizes(basePath);
+  lines.push(
+    "| Artifact | Merge base (B) | PR head (B) | Delta (B) |",
+    "| --- | ---: | ---: | ---: |",
+  );
+  for (const [label, after] of head) {
+    const before = base.get(label);
+    if (!before || before.length !== after.length) {
+      throw new Error(`Missing merge-base measurement for ${label}`);
+    }
+    const delta = after.map((size, index) => size - before[index]);
+    const signed = delta.map((value) => (value > 0 ? `+${value}` : String(value)));
+    lines.push(
+      `| ${label} | ${before.join(" / ")} | ${after.join(" / ")} | ${signed.join(" / ")} |`,
+    );
+  }
+  return lines.join("\n");
+}
+
+if (import.meta.main) {
+  const [command, path, baseline] = process.argv.slice(2);
+  if (command === "measure" && path) console.log(JSON.stringify(await measure(path)));
+  else if (command === "report" && path) console.log(await report(path, baseline));
+  else throw new Error("Use artifact-sizes.ts measure ROOT or report HEAD_JSON [BASE_JSON]");
+}

@@ -209,6 +209,61 @@ jobs:
           exit "$status"
         env:
           CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime run -W max-memory-size=268435456
+      - name: Select artifact size merge base
+        if: github.event_name != 'pull_request' || steps.paths.outputs.code == 'true'
+        id: size-base
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          base="$GITHUB_SHA"
+          if [[ -n "$PR_HEAD" ]]; then
+            base=$(git merge-base HEAD^1 "$PR_HEAD")
+          fi
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+      - name: Cache exact artifact size baseline
+        if: github.event_name != 'pull_request' || steps.paths.outputs.code == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/bash-web-artifact-size-base.json
+          key: bash-web-artifact-sizes-${{ runner.os }}-${{ runner.arch }}-node26.12.1-${{ hashFiles('scripts/ci/artifact-sizes.ts', 'scripts/browser/*prompt-size.ts', 'scripts/build/family-assets.ts') }}-${{ steps.size-base.outputs.sha }}
+      - name: Report WASI and prompt size changes
+        if: github.event_name != 'pull_request' || steps.paths.outputs.code == 'true'
+        env:
+          BASE: ${{ steps.size-base.outputs.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          reporter="$GITHUB_WORKSPACE/scripts/ci/artifact-sizes.ts"
+          baseline="$RUNNER_TEMP/bash-web-artifact-size-base.json"
+          head="$RUNNER_TEMP/bash-web-artifact-size-head.json"
+          scratch=$(mktemp -d "$RUNNER_TEMP/bash-web-size.XXXXXX")
+          cleanup() {
+            if [[ -d "$scratch/tree" ]]; then git worktree remove --force "$scratch/tree"; fi
+            rmdir "$scratch"
+          }
+          trap cleanup EXIT
+          measure() {
+            local commit="$1" output="$2"
+            if [[ "$(git rev-parse "$commit^{tree}")" == "$(git rev-parse 'HEAD^{tree}')" ]]; then
+              node "$reporter" measure "$GITHUB_WORKSPACE" > "$output"
+              return
+            fi
+            git worktree add --detach "$scratch/tree" "$commit"
+            (
+              cd "$scratch/tree"
+              bun install --frozen-lockfile --ignore-scripts
+              node scripts/build/build-shell.ts
+            )
+            node "$reporter" measure "$scratch/tree" > "$output"
+            git worktree remove --force "$scratch/tree"
+          }
+          if [[ ! -f "$baseline" ]]; then measure "$BASE" "$baseline"; fi
+          if [[ -z "$PR_HEAD" ]]; then
+            node "$reporter" report "$baseline" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            measure "$PR_HEAD" "$head"
+            printf 'Merge base: %s. PR head: %s.\n\n' "$BASE" "$PR_HEAD" >> "$GITHUB_STEP_SUMMARY"
+            node "$reporter" report "$head" "$baseline" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Pack shared native artifacts
         if: github.event_name != 'pull_request' || steps.paths.outputs.code == 'true'
         run: |
@@ -310,7 +365,7 @@ jobs:
       - uses: bytecodealliance/actions/wasmtime/setup@v1.1.3
         with:
           version: v49.0.3
-      - name: WASI tests and size
+      - name: WASI tests
         run: |
           ulimit -c 0
           npm run test:shell:wasi -- --prebuilt .build/ci-native
