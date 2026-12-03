@@ -29,16 +29,13 @@
     "1cf095d9eff44084": 1,
     "20320fefbe33f3ae": 1,
     "21ff09937964f407": 1,
-    "241560c73c4834e9": 1,
     "25262ba421525b6a": 1,
     "2858364e59b4f24b": 1,
-    "299b555c275d0d39": 1,
     "29a29b9125718f4b": 1,
     "2b4befc249c018d1": 1,
     "2d4cf2af23ae0569": 1,
     "334d9f201aeefe42": 1,
     "3713eb4518c4258e": 1,
-    "38175ab65a0a8dfd": 1,
     "39aca5f22fe3eac6": 1,
     "3b3b4172098cb614": 1,
     "3fe846292ca937fd": 1,
@@ -54,7 +51,6 @@
     "471ef5d266a491dc": 1,
     "48234c260f73d9f4": 1,
     "4829c6c75f39d55c": 1,
-    "49997267e595ea8f": 1,
     "4d0bb1df41677594": 1,
     "4e35b27e39554812": 1,
     "4e9fd7cd85990f3c": 1,
@@ -91,7 +87,6 @@
     "7e201cd92502e643": 1,
     "7e3fd5390a29cbf4": 1,
     "81eb8faf39564b89": 1,
-    "8223a10c9294e83b": 1,
     "8349bddfabd5cc9f": 1,
     "840db1969be75dab": 1,
     "8416138b04d098cb": 1,
@@ -322,11 +317,6 @@
       "reason": "Remove scripts/fuzz-shell-arithmetic.ts:639-669 (main); scripts/fuzz-shell-readonly.ts:303-333 (main); Fuzzer source files and shared helpers are hashed into frozen scripts/fixtures records. This lane may not change those records. Extraction needs a separate provenance-reviewed change that proves frozen case and oracle bytes stay identical.",
       "plan": "plans/008-duplicate-baseline.md#fuzz-options"
     },
-    "241560c73c4834e9": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/process.rs:594-605 (kill_group); shell/engine/src/runtime.rs:1254-1265 (kill_group); The parent track exclusively owns executor.rs, io.rs, runtime.rs, runtime/wasi.rs and their adjacent process support. Editing these clones concurrently would overlap that migration.",
-      "plan": "plans/008-duplicate-baseline.md#neutral-support"
-    },
     "25262ba421525b6a": {
       "kind": "deferred",
       "reason": "Remove scripts/fuzz-shell-arithmetic.ts:114-122 (optionsFor); scripts/fuzz-shell-braces.ts:153-161 (optionsFor); Fuzzer source files and shared helpers are hashed into frozen scripts/fixtures records. This lane may not change those records. Extraction needs a separate provenance-reviewed change that proves frozen case and oracle bytes stay identical.",
@@ -336,11 +326,6 @@
       "kind": "deferred",
       "reason": "Remove scripts/fuzz-shell-arithmetic.ts:504-513 (parseFixture); scripts/fuzz-shell-substitution-boundaries.ts:524-533 (parseFixture); The clone includes release evidence validation. A mistake could admit a changed Bash observation. The protected fixture hashes and all existing negative probes must be reviewed together outside this lane.",
       "plan": "plans/008-duplicate-baseline.md#fuzz-validation"
-    },
-    "299b555c275d0d39": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/process.rs:618-639 (detach_group); shell/engine/src/runtime.rs:1286-1307 (detach_group); The parent track exclusively owns executor.rs, io.rs, runtime.rs, runtime/wasi.rs and their adjacent process support. Editing these clones concurrently would overlap that migration.",
-      "plan": "plans/008-duplicate-baseline.md#neutral-support"
     },
     "29a29b9125718f4b": {
       "kind": "deferred",
@@ -366,11 +351,6 @@
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:756-763 (tick); shell/parser/src/parser/mod.rs:780-787 (tick_units); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
       "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "38175ab65a0a8dfd": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/process.rs:672-681 (wait_group); shell/engine/src/runtime.rs:1406-1415 (wait_group); The parent track exclusively owns executor.rs, io.rs, runtime.rs, runtime/wasi.rs and their adjacent process support. Editing these clones concurrently would overlap that migration.",
-      "plan": "plans/008-duplicate-baseline.md#neutral-support"
     },
     "39aca5f22fe3eac6": {
       "kind": "deferred",
@@ -445,11 +425,6 @@
       "kind": "deferred",
       "reason": "Remove scripts/fuzz-shell-functions.ts:716-728 (main); scripts/fuzz-shell-printf.ts:548-560 (main); The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.",
       "plan": "plans/008-duplicate-baseline.md#fuzz-execution"
-    },
-    "49997267e595ea8f": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/process.rs:643-649 (wait_group); shell/engine/src/process.rs:659-665 (wait_group); The parent track exclusively owns executor.rs, io.rs, runtime.rs, runtime/wasi.rs and their adjacent process support. Editing these clones concurrently would overlap that migration.",
-      "plan": "plans/008-duplicate-baseline.md#neutral-support"
     },
     "4d0bb1df41677594": {
       "kind": "deferred",
@@ -620,11 +595,6 @@
       "kind": "deferred",
       "reason": "Remove scripts/fuzz-shell-arithmetic.ts:9-27 (fuzz-shell-arithmetic); scripts/fuzz-shell-readonly.ts:9-27 (fuzz-shell-readonly); These source modules participate in frozen fixture source hashes. Their migration cannot safely land here without the prohibited fixture metadata changes.",
       "plan": "plans/008-duplicate-baseline.md#fuzz-models"
-    },
-    "8223a10c9294e83b": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/runtime.rs:1052-1058 (spawn); shell/engine/src/runtime.rs:1128-1134 (spawn); The parent track exclusively owns executor.rs, io.rs, runtime.rs, runtime/wasi.rs and their adjacent process support. Editing these clones concurrently would overlap that migration.",
-      "plan": "plans/008-duplicate-baseline.md#neutral-support"
     },
     "8349bddfabd5cc9f": {
       "kind": "fixture",
