@@ -48,7 +48,6 @@
     "29a29b9125718f4b": 1,
     "2af72d46f958c349": 1,
     "2b4befc249c018d1": 1,
-    "2c11d2109a56326e": 1,
     "2cad2d33e140a265": 1,
     "2d4cf2af23ae0569": 1,
     "334d9f201aeefe42": 1,
@@ -59,7 +58,6 @@
     "39522d2940861044": 1,
     "39aca5f22fe3eac6": 1,
     "3b3b4172098cb614": 1,
-    "3f6a58428560deeb": 1,
     "3fe846292ca937fd": 1,
     "40115f8cfcd30546": 1,
     "40392ea0ef62b086": 1,
@@ -73,7 +71,6 @@
     "460076390d9033ab": 1,
     "461d999d6e3029aa": 1,
     "4633028ff88de7e3": 1,
-    "46c9ca77debaab81": 1,
     "470c20da6ac4871b": 1,
     "471ef5d266a491dc": 1,
     "48234c260f73d9f4": 1,
@@ -114,7 +111,6 @@
     "6ccc5b1a5edd789c": 1,
     "6eb3db8b9af4b6be": 1,
     "7012078e4ce22671": 1,
-    "70abc20b8b554904": 1,
     "718660df9c447f5a": 1,
     "71dcb4e690e52479": 1,
     "72cf1ccdf24113c7": 1,
@@ -143,11 +139,9 @@
     "88f9872096175bb2": 1,
     "8a3b5455fd344b81": 1,
     "8b7663f4a941e83a": 1,
-    "8c01855dcb4d9644": 1,
     "8cefc1df885ff6e8": 1,
     "8db4b04b6a224791": 1,
     "8e153cdfb43a61a3": 1,
-    "8f45b949e83e765b": 1,
     "8f8f56cfbd70024d": 1,
     "902b9e0b5cd45b18": 1,
     "9037e482551f2b44": 1,
@@ -183,7 +177,6 @@
     "ac1181c32a6e2530": 1,
     "ac96c720d253cbb9": 1,
     "ace27d1e6572fb8c": 1,
-    "ae9c9ed22bda9a76": 1,
     "af33925050e07326": 1,
     "aff0417917253b84": 1,
     "b009d47745c1d36e": 1,
@@ -222,7 +215,6 @@
     "cd3add9b066c88be": 1,
     "cdbcbc4ae03a18ee": 1,
     "cdcb3e67bf49fe9e": 1,
-    "ceae78c65ae45893": 1,
     "d0c3d0bc1d952f04": 1,
     "d123d154741e033a": 1,
     "d2988392171b9f77": 1,
@@ -487,10 +479,6 @@
       "reason": "Remove scripts/fuzz-shell-functions.ts:716-728 (main); scripts/fuzz-shell-job-lifetime.ts:368-380 (main); The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.",
       "plan": "plans/008-duplicate-baseline.md#fuzz-execution"
     },
-    "2c11d2109a56326e": {
-      "kind": "fixture",
-      "reason": "Independent test setup or assertions for scripts/test-fuzz-shell-functions.ts:281-287 (shared runner drains timed); scripts/test-fuzz-shell-job-lifetime.ts:294-300 (CLI retains strict bounded options and mutually exclusive modes); preserve scenario-specific failure evidence."
-    },
     "2cad2d33e140a265": {
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/lexer.rs:1058-1074 (read_word_from); shell/parser/src/parser/lexer.rs:1179-1195 (read_word_from); The lexer is protected parser-provenance code. Command substitution and expansion have different quote contexts; a shared transition helper needs the parser API and substitution-boundary regressions together.",
@@ -539,10 +527,6 @@
       "kind": "deferred",
       "reason": "Remove scripts/fuzz-shell-braces.ts:637-650 (parseFixture); scripts/fuzz-shell-control-flow.ts:1043-1056 (parseFixture); The clone includes release evidence validation. A mistake could admit a changed Bash observation. The protected fixture hashes and all existing negative probes must be reviewed together outside this lane.",
       "plan": "plans/008-duplicate-baseline.md#fuzz-validation"
-    },
-    "3f6a58428560deeb": {
-      "kind": "fixture",
-      "reason": "Independent test setup or assertions for scripts/test-fuzz-shell-functions.ts:87-92 (finite deterministic functions grammar keeps fixed cases separate from seeded semantic tuples); scripts/test-fuzz-shell-printf.ts:84-89 (deterministic finite grammar has distinct substantive seeded cases); preserve scenario-specific failure evidence."
     },
     "3fe846292ca937fd": {
       "kind": "deferred",
@@ -603,10 +587,6 @@
     "4633028ff88de7e3": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:1836-1844 (background_eval_parser_routes_consuming_interrupt_to_the_current_foreground); shell/engine/src/runtime/tests.rs:1871-1879 (nested_capture_eval_parser_interrupts_foreground_without_stopping_background); preserve scenario-specific failure evidence."
-    },
-    "46c9ca77debaab81": {
-      "kind": "fixture",
-      "reason": "Independent test setup or assertions for scripts/test-fuzz-shell-functions.ts:287-296 (shared runner drains timed); scripts/test-fuzz-shell-job-lifetime.ts:300-309 (CLI retains strict bounded options and mutually exclusive modes); preserve scenario-specific failure evidence."
     },
     "470c20da6ac4871b": {
       "kind": "deferred",
@@ -794,10 +774,6 @@
       "reason": "Remove scripts/fuzz-shell-braces.ts:142-148 (optionsFor); scripts/fuzz-shell-substitution-boundaries.ts:257-263 (optionsFor); The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.",
       "plan": "plans/008-duplicate-baseline.md#fuzz-execution"
     },
-    "70abc20b8b554904": {
-      "kind": "fixture",
-      "reason": "Independent test setup or assertions for scripts/test-fuzz-shell-job-lifetime.ts:181-190 (fixture validation rejects source); scripts/test-fuzz-shell-printf.ts:194-203 (fixture validation rejects identity); preserve scenario-specific failure evidence."
-    },
     "718660df9c447f5a": {
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:1486-1514 (parse_trailing_redirects); shell/parser/src/parser/mod.rs:4392-4420 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
@@ -929,10 +905,6 @@
       "reason": "Remove scripts/fuzz-shell-arithmetic.ts:114-119 (optionsFor); scripts/fuzz-shell-words.ts:173-178 (parseArgs); Fuzzer source files and shared helpers are hashed into frozen scripts/fixtures records. This lane may not change those records. Extraction needs a separate provenance-reviewed change that proves frozen case and oracle bytes stay identical.",
       "plan": "plans/008-duplicate-baseline.md#fuzz-options"
     },
-    "8c01855dcb4d9644": {
-      "kind": "fixture",
-      "reason": "Independent test setup or assertions for scripts/test-fuzz-shell-functions.ts:267-272 (CLI enforces finite count); scripts/test-fuzz-shell-job-lifetime.ts:284-289 (CLI retains strict bounded options and mutually exclusive modes); preserve scenario-specific failure evidence."
-    },
     "8cefc1df885ff6e8": {
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/lexer.rs:1350-1361 (read_word_from); shell/parser/src/parser/lexer.rs:1678-1689 (read_continuation_into); The lexer is protected parser-provenance code. Command substitution and expansion have different quote contexts; a shared transition helper needs the parser API and substitution-boundary regressions together.",
@@ -946,10 +918,6 @@
       "kind": "deferred",
       "reason": "Remove scripts/fuzz-shell-control-flow.ts:1087-1095 (validateFixture); scripts/fuzz-shell-job-lifetime.ts:298-306 (validateFixture); The clone includes release evidence validation. A mistake could admit a changed Bash observation. The protected fixture hashes and all existing negative probes must be reviewed together outside this lane.",
       "plan": "plans/008-duplicate-baseline.md#fuzz-validation"
-    },
-    "8f45b949e83e765b": {
-      "kind": "fixture",
-      "reason": "Independent test setup or assertions for scripts/test-fuzz-shell-functions.ts:209-215 (fixture validation rejects every identity and unhealthy); scripts/test-fuzz-shell-path.ts:436-442 (fixture identity rejects schema); preserve scenario-specific failure evidence."
     },
     "8f8f56cfbd70024d": {
       "kind": "deferred",
@@ -1111,10 +1079,6 @@
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:4316-4324 (parse_simple_redirect); shell/parser/src/parser/mod.rs:4367-4375 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
       "plan": "plans/008-duplicate-baseline.md#parser-redirects"
-    },
-    "ae9c9ed22bda9a76": {
-      "kind": "fixture",
-      "reason": "Independent test setup or assertions for scripts/test-fuzz-shell-functions.ts:82-92 (finite deterministic functions grammar keeps fixed cases separate from seeded semantic tuples); scripts/test-fuzz-shell-path.ts:130-140 (finite PATH grammar is deterministic); preserve scenario-specific failure evidence."
     },
     "af33925050e07326": {
       "kind": "deferred",
@@ -1290,10 +1254,6 @@
     "cdcb3e67bf49fe9e": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/process.rs:981-987 (dropped_pending_finish_preserves_abandon_cleanup); shell/engine/src/process.rs:1148-1154 (pid_kill_leaves_orphan_after_intermediate_reaping_until_group_cleanup); preserve scenario-specific failure evidence."
-    },
-    "ceae78c65ae45893": {
-      "kind": "fixture",
-      "reason": "Independent test setup or assertions for scripts/test-fuzz-shell-functions.ts:214-229 (fixture validation rejects every identity and unhealthy); scripts/test-fuzz-shell-job-lifetime.ts:187-202 (fixture validation rejects source); preserve scenario-specific failure evidence."
     },
     "d0c3d0bc1d952f04": {
       "kind": "deferred",

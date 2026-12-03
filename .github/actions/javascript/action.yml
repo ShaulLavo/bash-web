@@ -3,6 +3,10 @@ description: Reuse the single dependency install and worker build from this run
 runs:
   using: composite
   steps:
+    # Oracle migrations and Bun-run scripts in every job use the same pinned Bun.
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.4.4
     - uses: actions/download-artifact@v8
       with:
         digest-mismatch: error

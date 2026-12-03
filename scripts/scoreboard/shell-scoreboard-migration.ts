@@ -140,8 +140,7 @@ async function buildTarget(
   );
   for (const name of ["shell-runtime", "argv-py", "printenv-py"])
     await verify(resolve(release, `${name}.wasm`));
-  const cache = process.env.NPM_CONFIG_CACHE ?? process.env.npm_config_cache;
-  await run("npm", ["ci", "--ignore-scripts"], checkout, cache ? { NPM_CONFIG_CACHE: cache } : {});
+  await run("bun", ["install", "--frozen-lockfile", "--ignore-scripts"], checkout);
   await run(process.execPath, ["scripts/build-node-harness.ts"], checkout);
   return { wasm: resolve(release, "shell-runtime.wasm"), fixtures: release };
 }

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
+import { registryTarball } from "../bun-lock.ts";
 import { checkReleaseMetadata } from "../check-waffle-release.ts";
 import { installedFamilyNames, readMetadata, verifyInstalledWaffle } from "../installed-waffle.ts";
 import { assertPackageHostInterface, parseHostInterface } from "../waffle-host-interface.ts";
@@ -13,6 +14,27 @@ const identity = (bytes: Uint8Array) => ({
   bytes: bytes.byteLength,
   sha256: createHash("sha256").update(bytes).digest("hex"),
 });
+const directFamilies = [
+  "@waffle-os/base",
+  "@waffle-os/git",
+  "@waffle-os/python",
+  "@waffle-os/ripgrep",
+];
+const baseFamilies = installedFamilyNames.filter(
+  (name) => name !== "@waffle-os/base" && name !== "@waffle-os/git" && name !== "@waffle-os/python",
+);
+// An isolated install: families that only @waffle-os/base declares are invisible from the root.
+const familyPath = (name: string) =>
+  directFamilies.includes(name)
+    ? `node_modules/${name}`
+    : `node_modules/@waffle-os/base/node_modules/${name}`;
+const lockEntry = (name: string, version: string) => [
+  `${name}@${version}`,
+  "",
+  {},
+  "sha512-fixture",
+];
+const pins = (names: readonly string[]) => Object.fromEntries(names.map((name) => [name, "15"]));
 
 function fixture(context: TestContext) {
   const parent = resolve(import.meta.dirname, "../../../.build");
@@ -28,7 +50,7 @@ function fixture(context: TestContext) {
     update(value);
     put(path, value);
   };
-  const runtimeUrl = "https://registry.example.test/@waffle-os/runtime/-/runtime-107.tgz";
+  const runtimeUrl = registryTarball("@waffle-os/runtime", "107");
   const runtimeSpecifier = "107";
   const runtimeIdentity = { url: runtimeUrl, ...identity(Buffer.from("runtime")) };
   const gitDependency =
@@ -36,9 +58,9 @@ function fixture(context: TestContext) {
   const packages = installedFamilyNames.map((name) => ({
     name,
     version: "15",
-    url: `https://example.test/${name}.tgz`,
+    url: registryTarball(name, "15"),
     waffleHostInterface: 1,
-    closureDependencies: {},
+    closureDependencies: name === "@waffle-os/base" ? pins(baseFamilies) : {},
     registryDependencies: name === "@waffle-os/git" ? { unrelated: gitDependency } : {},
     artifacts: ["guest.wasm", "guest-program.json"].map((path) => ({
       path,
@@ -46,20 +68,20 @@ function fixture(context: TestContext) {
     })),
   }));
   for (const pkg of packages) {
-    put(`node_modules/${pkg.name}/package.json`, {
+    put(`${familyPath(pkg.name)}/package.json`, {
       name: pkg.name,
       version: pkg.version,
       main: "index.js",
       waffleHostInterface: 1,
       peerDependencies: { "@waffle-os/runtime": "*" },
-      dependencies: pkg.registryDependencies,
+      dependencies: { ...pkg.closureDependencies, ...pkg.registryDependencies },
     });
     put(
-      `node_modules/${pkg.name}/index.js`,
+      `${familyPath(pkg.name)}/index.js`,
       'throw new Error("family imported before validation");',
     );
     for (const artifact of pkg.artifacts)
-      put(`node_modules/${pkg.name}/${artifact.path}`, artifact.path);
+      put(`${familyPath(pkg.name)}/${artifact.path}`, artifact.path);
   }
   const release = {
     schema: "waffle-program-release/3",
@@ -89,6 +111,7 @@ function fixture(context: TestContext) {
   });
   put("package.json", {
     waffleHostInterface: 1,
+    dependencies: pins(directFamilies),
     peerDependencies: { "@waffle-os/runtime": "*" },
     devDependencies: { "@waffle-os/runtime": runtimeSpecifier },
   });
@@ -99,14 +122,13 @@ function fixture(context: TestContext) {
     waffleHostInterface: 1,
   });
   put("node_modules/@waffle-os/runtime/index.js", "");
-  put("package-lock.json", {
+  put("bun.lock", {
     packages: Object.fromEntries(
-      [["node_modules/@waffle-os/runtime", { resolved: runtimeUrl }]].concat(
-        packages.map((pkg) => [`node_modules/${pkg.name}`, { resolved: pkg.url }]),
+      [["@waffle-os/runtime", lockEntry("@waffle-os/runtime", "107")]].concat(
+        packages.map((pkg) => [pkg.name, lockEntry(pkg.name, pkg.version)]),
       ),
     ),
   });
-  put("bun.lock", `"@waffle-os/runtime": ["@waffle-os/runtime@107", "", {}, "sha512-fixture"]`);
   return { root, put, change, bytes, runtimeUrl, gitDependency, release };
 }
 
@@ -133,6 +155,7 @@ for (const value of [
 
 test("wildcard peers share one physical runtime and preserve unrelated Git edges", (context) => {
   const f = fixture(context);
+  assert.equal(existsSync(resolve(f.root, "node_modules/@waffle-os/coreutils")), false);
   const result = verifyInstalledPrograms(f.root, f.bytes);
   assert.equal(result.directories.size, 8);
   assert.equal(result.artifactCount, 16);
@@ -146,7 +169,7 @@ for (const name of [
 ]) {
   test(`${name} missing or mismatched metadata fails without importing family code`, (context) => {
     const f = fixture(context);
-    const path = `node_modules/${name}/package.json`;
+    const path = `${name === "@waffle-os/runtime" ? `node_modules/${name}` : familyPath(name)}/package.json`;
     f.change(path, (pkg) => {
       delete pkg.waffleHostInterface;
     });
@@ -169,28 +192,49 @@ test("a nested runtime fails even with matching metadata and one claimed lock en
   assert.throws(() => verifyInstalledWaffle(f.root), /duplicate physical runtime/);
 });
 
-test("both package locks reject extra runtime entries", (context) => {
+test("bun.lock rejects a second runtime entry", (context) => {
   const f = fixture(context);
-  f.change("package-lock.json", (lock) => {
+  f.change("bun.lock", (lock) => {
     Object.assign(Object(lock.packages), {
-      "node_modules/@waffle-os/base/node_modules/@waffle-os/runtime": { resolved: f.runtimeUrl },
+      "@waffle-os/base/@waffle-os/runtime": lockEntry("@waffle-os/runtime", "107"),
     });
   });
-  assert.throws(() => verifyInstalledWaffle(f.root), /one npm runtime/);
-  f.change("package-lock.json", (lock) => {
-    delete Object(lock.packages)["node_modules/@waffle-os/base/node_modules/@waffle-os/runtime"];
-  });
-  f.put(
-    "bun.lock",
-    `"@waffle-os/runtime": ["@waffle-os/runtime@107"]\n"@waffle-os/base/@waffle-os/runtime": ["@waffle-os/runtime@107"]`,
-  );
-  assert.throws(() => verifyInstalledWaffle(f.root), /one Bun runtime/);
+  assert.throws(() => verifyInstalledWaffle(f.root), /exactly one bun\.lock entry/);
 });
+
+test("bun.lock must select the released family version", (context) => {
+  const f = fixture(context);
+  f.change("bun.lock", (lock) => {
+    Object.assign(Object(lock.packages), {
+      "@waffle-os/coreutils": lockEntry("@waffle-os/coreutils", "14"),
+    });
+  });
+  assert.throws(() => verifyInstalledPrograms(f.root, f.bytes), /unselected lock entry/);
+});
+
+for (const [name, check] of [
+  ["@waffle-os/runtime", (f: ReturnType<typeof fixture>) => verifyInstalledWaffle(f.root)],
+  [
+    "@waffle-os/coreutils",
+    (f: ReturnType<typeof fixture>) => verifyInstalledPrograms(f.root, f.bytes),
+  ],
+] as const) {
+  test(`bun.lock must fetch ${name} from the default registry`, (context) => {
+    const f = fixture(context);
+    f.change("bun.lock", (lock) => {
+      const packages = Object(lock.packages);
+      packages[name] = [packages[name][0], "https://mirror.invalid/archive.tgz"].concat(
+        packages[name].slice(2),
+      );
+    });
+    assert.throws(() => check(f), /must fetch from the default registry/);
+  });
+}
 
 for (const path of ["guest.wasm", "guest-program.json"]) {
   test(`changed ${path} is rejected independently of host compatibility`, (context) => {
     const f = fixture(context);
-    f.put(`node_modules/@waffle-os/coreutils/${path}`, "changed bytes");
+    f.put(`${familyPath("@waffle-os/coreutils")}/${path}`, "changed bytes");
     assert.throws(() => verifyInstalledPrograms(f.root, f.bytes), /mismatch/);
   });
 }
@@ -233,7 +277,7 @@ test("a same-interface runtime update does not require a family rebind", (contex
     Object.assign(Object(sources.waffle), {
       version: "108",
       specifier: "108",
-      tarball: "https://registry.example.test/@waffle-os/runtime/-/runtime-108.tgz",
+      tarball: registryTarball("@waffle-os/runtime", "108"),
       archiveBytes: 8,
       archiveSha256: "c".repeat(64),
     });
@@ -244,14 +288,11 @@ test("a same-interface runtime update does not require a family rebind", (contex
   f.change("package.json", (pkg) => {
     pkg.devDependencies = { "@waffle-os/runtime": "108" };
   });
-  f.change("package-lock.json", (lock) => {
+  f.change("bun.lock", (lock) => {
     Object.assign(Object(lock.packages), {
-      "node_modules/@waffle-os/runtime": {
-        resolved: "https://registry.example.test/@waffle-os/runtime/-/runtime-108.tgz",
-      },
+      "@waffle-os/runtime": lockEntry("@waffle-os/runtime", "108"),
     });
   });
-  f.put("bun.lock", '"@waffle-os/runtime": ["@waffle-os/runtime@108"]');
   assert.equal(verifyInstalledPrograms(f.root, f.bytes).artifactCount, 16);
   assert.equal(
     readFileSync(resolve(f.root, "node_modules/@waffle-os/base/package.json"), "utf8").includes(

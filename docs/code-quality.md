@@ -3,7 +3,7 @@
 Use Node 26.12.1, the checked-in Rust 1.98.1 toolchain, and locked dependencies:
 
 ```sh
-npm ci --ignore-scripts
+bun install --frozen-lockfile --ignore-scripts
 export CARGO_TARGET_DIR="$PWD/.build/quality"
 cargo install cargo-machete --version 0.9.2 --locked --root .build/quality-tools
 npm run quality

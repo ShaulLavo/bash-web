@@ -363,7 +363,7 @@ exports are already published.
 
 Install the [build prerequisites](development.md#prerequisites), including
 wasi-sdk 34.0, CMake and Ninja for the shared patched-libc sysroot. From a checkout
-with `npm ci` completed, run:
+with `bun install --frozen-lockfile` completed, run:
 
 ```sh
 npm run test:browser:package

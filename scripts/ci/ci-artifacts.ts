@@ -19,6 +19,7 @@ import {
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ciInputs } from "./ci-inputs.ts";
+import { baseFamilyDirectory } from "../build/package-directory.ts";
 import { wasiTestFiles } from "../build/prepare-wasi-tests.ts";
 import { stripNames } from "../build/wasm-name-sections.ts";
 
@@ -264,7 +265,7 @@ export function packCiArtifacts(root: string, directory: string) {
     const staged = resolve(release, `wasm32-wasip1/release/${name}.wasm`);
     const source =
       name === "env" && !existsSync(staged)
-        ? resolve(root, "node_modules/@waffle-os/coreutils/dist/env.wasm")
+        ? resolve(baseFamilyDirectory(root, "@waffle-os/coreutils"), "dist/env.wasm")
         : staged;
     copy(source, resolve(directory, `${name}.wasm`));
   }
