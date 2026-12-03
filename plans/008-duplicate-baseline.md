@@ -283,7 +283,7 @@ Starting evidence contains 15 exact and 0 structural occurrences.
 
 Extract redirection target consumption and descriptor-duplication construction used by both simple commands and compound-command suffixes. Keep fd-variable and append distinctions explicit.
 
-This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.
+Completed on December 3, 2026: a `RedirectOperator` table maps each redirection token to its descriptor, kind, target form and whether a `{name}` word may name the descriptor, and `parse_simple_redirect` is the one constructor for simple commands and compound-command suffixes. `&>>` goes through `parse_append_both` in both. A compound suffix keeps the previous parser's statuses through `TargetErrors`: most operators drop a target that fails to parse (`{ :; } >` still parses, unlike Bash), while `<>`, `N<>`, `N<<<`, `{name}` forms and here-documents fail. A suffix target that runs out of parser fuel now fails instead of losing its redirection. Every redirection-target error keeps the previous parser's kind and status; only text changes, to Bash's: a missing word reports the token found instead of `expected word`, and an unterminated quote, backtick, `${` or substitution reports `unexpected EOF while looking for matching` with the innermost open delimiter, which the lexer records while reading. A differential gate (a redirect operator by context by malformed target matrix, generated nested prefixes and the parser corpus prefixes, checked with `bash -n` from GNU Bash 5.3) found no input where the previous parser matched Bash and this one differs. Aligning statuses for compound-suffix targets, unterminated targets, the end of input inside `((`/`for ((` and a `<<>(` delimiter with Bash broke such inputs and was dropped; see `010-compound-redirect-targets.md`. Other known differences, unchanged: here-document operators and `&>>` have their own handlers (`echo <<` still reports `expected delimiter after <<`), `echo > 2>&1` names the combined token `2>&1` where Bash names `2`, a target missing after an escaped newline still differs, and `x=(a "b` still parses. Removed the 15 exact `parser-redirects` fingerprints with a `shellParser` provenance entry.
 
 Affected paths:
 
@@ -299,7 +299,7 @@ Starting evidence contains 4 exact and 1 structural occurrences.
 
 Share while/until body parsing, for/select setup, and function-body finishing with explicit syntax kind and diagnostic inputs.
 
-Parser provenance lives in protected sources.lock.json. These branches deliberately differ in error text and grammar entry points; characterize invalid syntax before extraction in a dedicated parser change.
+Completed on December 2, 2026: `while` and `until` share `parse_condition_loop`, which takes the keyword for its empty-condition and empty-body errors; `for` and `select` share `expect_loop_variable` (with each loop's own error), `parse_list_loop_body` and `parse_in_list`, where only `for` admits process substitutions; both function forms end in `finish_function`. Error text and depth bookkeeping are unchanged. Removed exact `17c1a89875ab49e6`, `73e799a8fa60c6c8`, `9059a1921c09f596`, `f7329072f3d906f0`, structural `348c850d1b702d73`, and the shared in-list clone `fa7e901225ee500f` from the parameter group.
 
 Affected paths:
 

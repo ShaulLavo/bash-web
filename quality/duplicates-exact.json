@@ -1,25 +1,18 @@
 {
   "version": 1,
   "fingerprints": {
-    "004c0440ddd7464a": 1,
     "0076d082fe35dba7": 1,
     "0424aabc5636df65": 1,
-    "04c191c88d7c9fa1": 1,
-    "08dd17ed2851bbe8": 1,
     "0ab088af8fa38b45": 1,
     "0f197f1f9e6675b8": 1,
     "11371444ed1e6b1a": 1,
     "11da20f3a1435317": 1,
-    "17c1a89875ab49e6": 1,
-    "1b5ea281280c3900": 1,
     "1bd45fb44ff62661": 1,
     "1cf095d9eff44084": 1,
     "20320fefbe33f3ae": 1,
     "29a29b9125718f4b": 1,
     "3713eb4518c4258e": 1,
-    "438437735b69b793": 1,
     "4442240b509ff601": 1,
-    "461d999d6e3029aa": 1,
     "4633028ff88de7e3": 1,
     "471ef5d266a491dc": 1,
     "48234c260f73d9f4": 1,
@@ -33,8 +26,6 @@
     "681d649bb28fb64f": 1,
     "687292491864bb94": 1,
     "6ba5806f97fcd3b4": 1,
-    "718660df9c447f5a": 1,
-    "73e799a8fa60c6c8": 1,
     "754f2c1b267b8c1e": 1,
     "79b30820468265aa": 1,
     "7aedceb89b528788": 1,
@@ -45,23 +36,17 @@
     "8b7663f4a941e83a": 1,
     "8cefc1df885ff6e8": 1,
     "9037e482551f2b44": 1,
-    "9059a1921c09f596": 1,
-    "93432e35574440e8": 1,
     "93df1a7e12361b9d": 1,
     "95786c2b39617a6e": 1,
     "9d02043b3ab8bf85": 1,
-    "9f47b28b2f8e30fa": 1,
     "a36ee5716fe6c12c": 1,
     "a3b2e3baecd08cba": 1,
-    "a407c51f4df00341": 1,
     "a8be62a7b2a0c948": 1,
     "a99ba257e8c66ce8": 1,
     "ac1181c32a6e2530": 1,
     "ac96c720d253cbb9": 1,
-    "ace27d1e6572fb8c": 1,
     "af33925050e07326": 1,
     "b009d47745c1d36e": 1,
-    "b91fdb4cfae73a2f": 1,
     "bda32bf2052f6381": 1,
     "c15edc4d1368f1f4": 1,
     "c2727c3cf7858e2c": 1,
@@ -69,10 +54,8 @@
     "c6cc10c6c94597de": 1,
     "c97efaddd6825445": 1,
     "cdcb3e67bf49fe9e": 1,
-    "d0c3d0bc1d952f04": 1,
     "d123d154741e033a": 1,
     "d2988392171b9f77": 1,
-    "d364cfad2f9bcfbd": 1,
     "da110f4daf875852": 1,
     "de43bf7a3fe108d6": 1,
     "df23970e71f69987": 1,
@@ -81,19 +64,11 @@
     "ec19bc18f66e1829": 1,
     "f633f30a6b37d90d": 1,
     "f6e4744859f335e2": 1,
-    "f7329072f3d906f0": 1,
     "f851dd81af618b14": 1,
     "f8578049c417a310": 1,
-    "fa163c85b5e7ca34": 1,
-    "fa7e901225ee500f": 1,
-    "fc8650956a280a20": 1
+    "fa163c85b5e7ca34": 1
   },
   "reasons": {
-    "004c0440ddd7464a": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:1435-1443 (parse_trailing_redirects); shell/parser/src/parser/mod.rs:1487-1495 (parse_trailing_redirects); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
-    },
     "0076d082fe35dba7": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:1794-1807 (background_eval_parser_routes_consuming_interrupt_to_the_current_foreground); shell/engine/src/runtime/tests.rs:1844-1853 (nested_capture_eval_parser_interrupts_foreground_without_stopping_background); preserve scenario-specific failure evidence."
@@ -102,16 +77,6 @@
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:4927-4937 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5072-5082 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
       "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "04c191c88d7c9fa1": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:1329-1336 (parse_trailing_redirects); shell/parser/src/parser/mod.rs:4231-4238 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
-    },
-    "08dd17ed2851bbe8": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:1407-1415 (parse_trailing_redirects); shell/parser/src/parser/mod.rs:1512-1520 (parse_trailing_redirects); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
     },
     "0ab088af8fa38b45": {
       "kind": "deferred",
@@ -130,16 +95,6 @@
     "11da20f3a1435317": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/arithmetic.rs:748-754 (future_frame_and_scalar_snapshot_storage_are_admitted_before_growth); shell/engine/src/arithmetic.rs:816-822 (recursive_cycles_are_domain_errors_but_parser_depth_is_resource_failure); preserve scenario-specific failure evidence."
-    },
-    "17c1a89875ab49e6": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:2237-2250 (parse_while); shell/parser/src/parser/mod.rs:2275-2288 (parse_until); Parser provenance lives in protected sources.lock.json. These branches deliberately differ in error text and grammar entry points; characterize invalid syntax before extraction in a dedicated parser change.",
-      "plan": "plans/008-duplicate-baseline.md#parser-loops"
-    },
-    "1b5ea281280c3900": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4316-4324 (parse_simple_redirect); shell/parser/src/parser/mod.rs:4329-4337 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
     },
     "1bd45fb44ff62661": {
       "kind": "deferred",
@@ -164,20 +119,10 @@
       "reason": "Remove shell/parser/src/parser/mod.rs:756-763 (tick); shell/parser/src/parser/mod.rs:780-787 (tick_units); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
       "plan": "plans/008-duplicate-baseline.md#parser-parameters"
     },
-    "438437735b69b793": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4303-4309 (parse_simple_redirect); shell/parser/src/parser/mod.rs:4380-4386 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
-    },
     "4442240b509ff601": {
       "kind": "deferred",
       "reason": "Remove scripts/fuzz-shell-control-flow.ts:946-958 (run); scripts/fuzz-shell-path.ts:642-654 (run); The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.",
       "plan": "plans/008-duplicate-baseline.md#fuzz-execution"
-    },
-    "461d999d6e3029aa": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4251-4259 (parse_simple_redirect); shell/parser/src/parser/mod.rs:4431-4439 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
     },
     "4633028ff88de7e3": {
       "kind": "fixture",
@@ -235,16 +180,6 @@
       "reason": "Remove shell/parser/src/parser/mod.rs:4818-4827 (parse_braced_parameter); shell/parser/src/parser/mod.rs:4876-4885 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
       "plan": "plans/008-duplicate-baseline.md#parser-parameters"
     },
-    "718660df9c447f5a": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:1486-1514 (parse_trailing_redirects); shell/parser/src/parser/mod.rs:4392-4420 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
-    },
-    "73e799a8fa60c6c8": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:1865-1873 (parse_for); shell/parser/src/parser/mod.rs:1987-1995 (parse_select); Parser provenance lives in protected sources.lock.json. These branches deliberately differ in error text and grammar entry points; characterize invalid syntax before extraction in a dedicated parser change.",
-      "plan": "plans/008-duplicate-baseline.md#parser-loops"
-    },
     "754f2c1b267b8c1e": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/interpreter/command_builtin/tests.rs:249-258 (lookup_live_storage_has_exact_peak_boundaries_and_recovers_after_rejection); shell/engine/src/interpreter/command_builtin/tests.rs:266-275 (lookup_keeps_a_nonexecutable_fallback_charged_while_searching); preserve scenario-specific failure evidence."
@@ -291,16 +226,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:2468-2476 (failed_spawn_and_redirect_never_leave_a_buffered_input_writer); shell/engine/src/runtime/tests.rs:2749-2757 (interrupt_and_shutdown_drain_live_capture_and_blocked_input_writers); preserve scenario-specific failure evidence."
     },
-    "9059a1921c09f596": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:3110-3120 (name); shell/parser/src/parser/mod.rs:3141-3151 (definition); Parser provenance lives in protected sources.lock.json. These branches deliberately differ in error text and grammar entry points; characterize invalid syntax before extraction in a dedicated parser change.",
-      "plan": "plans/008-duplicate-baseline.md#parser-loops"
-    },
-    "93432e35574440e8": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:1407-1415 (parse_trailing_redirects); shell/parser/src/parser/mod.rs:1460-1468 (parse_trailing_redirects); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
-    },
     "93df1a7e12361b9d": {
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:2897-2903 (collect_conditional_regex_pattern); shell/parser/src/parser/mod.rs:2977-2983 (parse_arithmetic_command); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
@@ -314,11 +239,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:1904-1910 (wait_group_observes_descendants_and_abandoned_group_confirms_cleanup); shell/engine/src/runtime/tests.rs:1960-1966 (dropping_detached_wait_observer_preserves_runtime_reaper); preserve scenario-specific failure evidence."
     },
-    "9f47b28b2f8e30fa": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:1434-1462 (parse_trailing_redirects); shell/parser/src/parser/mod.rs:4341-4369 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
-    },
     "a36ee5716fe6c12c": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:3655-3667 (subshell_pipeline_interrupt_preserves_foreground_group_and_stops_all_stages); shell/engine/src/runtime/tests.rs:3678-3690 (successful_subshell_substitution_keeps_invocation_interrupt_owner); preserve scenario-specific failure evidence."
@@ -327,11 +247,6 @@
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:5071-5086 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5120-5135 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
       "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "a407c51f4df00341": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4251-4259 (parse_simple_redirect); shell/parser/src/parser/mod.rs:4264-4272 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
     },
     "a8be62a7b2a0c948": {
       "kind": "deferred",
@@ -352,11 +267,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/state.rs:3081-3091 (star_separator_is_fixed_size_snapshot_state_and_does_not_replace_live_ifs); shell/engine/src/state.rs:3235-3245 (star_separator_restores_locals_and_refreshes_at_function_return); preserve scenario-specific failure evidence."
     },
-    "ace27d1e6572fb8c": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4316-4324 (parse_simple_redirect); shell/parser/src/parser/mod.rs:4367-4375 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
-    },
     "af33925050e07326": {
       "kind": "deferred",
       "reason": "Remove shell/engine/src/expand/pattern.rs:119-124 (normalize); shell/engine/src/expand/pattern.rs:148-153 (normalize_glob); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
@@ -365,11 +275,6 @@
     "b009d47745c1d36e": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/interpreter.rs:5674-5685 (function_memory_background_calls_share_pool_with_next_session_start_and_refund); shell/engine/src/interpreter.rs:5950-5961 (review_resource_pipeline_publishes_stage_codes_before_unwinding_and_recovers); preserve scenario-specific failure evidence."
-    },
-    "b91fdb4cfae73a2f": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4251-4259 (parse_simple_redirect); shell/parser/src/parser/mod.rs:4290-4298 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
     },
     "bda32bf2052f6381": {
       "kind": "deferred",
@@ -404,11 +309,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/process.rs:981-987 (dropped_pending_finish_preserves_abandon_cleanup); shell/engine/src/process.rs:1148-1154 (pid_kill_leaves_orphan_after_intermediate_reaping_until_group_cleanup); preserve scenario-specific failure evidence."
     },
-    "d0c3d0bc1d952f04": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4251-4259 (parse_simple_redirect); shell/parser/src/parser/mod.rs:4277-4285 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
-    },
     "d123d154741e033a": {
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:4927-4941 (parse_braced_parameter); shell/parser/src/parser/mod.rs:4956-4969 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
@@ -418,11 +318,6 @@
       "kind": "deferred",
       "reason": "Remove shell/engine/src/runtime/tests.rs:1732-1738 (background_persists_and_foreground_interrupt_is_checked_in_budget); shell/engine/src/runtime_main.rs:109-115 (main); The parent track exclusively owns executor.rs, io.rs, runtime.rs, runtime/wasi.rs and their adjacent process support. Editing these clones concurrently would overlap that migration.",
       "plan": "plans/008-duplicate-baseline.md#neutral-support"
-    },
-    "d364cfad2f9bcfbd": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:1407-1415 (parse_trailing_redirects); shell/parser/src/parser/mod.rs:1421-1429 (parse_trailing_redirects); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
     },
     "da110f4daf875852": {
       "kind": "fixture",
@@ -457,11 +352,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/state.rs:3081-3091 (star_separator_is_fixed_size_snapshot_state_and_does_not_replace_live_ifs); shell/engine/src/state.rs:3264-3274 (star_separator_access_still_admits_reference_work_and_cancellation); preserve scenario-specific failure evidence."
     },
-    "f7329072f3d906f0": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:1942-1953 (parse_for); shell/parser/src/parser/mod.rs:2019-2030 (parse_select); Parser provenance lives in protected sources.lock.json. These branches deliberately differ in error text and grammar entry points; characterize invalid syntax before extraction in a dedicated parser change.",
-      "plan": "plans/008-duplicate-baseline.md#parser-loops"
-    },
     "f851dd81af618b14": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/state.rs:3690-3695 (function_memory_assignment_only_prefix_commit_charges_owner_not_temporary_scope); shell/engine/src/state.rs:3711-3716 (function_memory_multi_assignment_commit_failure_restores_all_bindings_atomically); preserve scenario-specific failure evidence."
@@ -473,16 +363,6 @@
     "fa163c85b5e7ca34": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:1177-1189 (typed_start_failure_keeps_redirected_stderr_until_diagnostic); shell/engine/src/runtime/tests.rs:3602-3610 (review_followup_closed_stderr_does_not_use_core_fallback); preserve scenario-specific failure evidence."
-    },
-    "fa7e901225ee500f": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:1894-1922 (parse_for); shell/parser/src/parser/mod.rs:2045-2072 (parse_select_words); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "fc8650956a280a20": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4316-4324 (parse_simple_redirect); shell/parser/src/parser/mod.rs:4418-4426 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
-      "plan": "plans/008-duplicate-baseline.md#parser-redirects"
     }
   }
 }

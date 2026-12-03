@@ -1560,3 +1560,190 @@ fn empty_quotes_next_to_unquoted_tilde_keep_quote_provenance() {
     assert!(word.quoted, "{word:?}");
     assert!(matches!(&word.parts[..], [WordPart::Literal(text)] if text == "~"));
 }
+
+#[test]
+fn redirections_without_a_target_name_the_token_found() {
+    // GNU Bash 5.3 `bash -n -c SOURCE` names the token found instead of a
+    // target.
+    for (source, token) in [
+        ("{ :; } {fd}>", "newline"),
+        ("echo >", "newline"),
+        ("echo > |", "|"),
+        ("case ;", ";"),
+    ] {
+        let expected = format!("syntax error near unexpected token `{token}'");
+        assert_eq!(parse_error_message(source), expected, "{source:?}");
+    }
+    // A compound command's suffix keeps the previous parser's tolerance and
+    // drops a missing target, unlike bash; plans/010-compound-redirect-targets.md.
+    for source in [
+        "{ :; } >",
+        "{ :; } > ;",
+        "( : ) >>",
+        "f() { :; } 2>",
+        "while :; do :; done <",
+        "{ :; } >&",
+        "{ :; } &>>",
+        // An unclosed process substitution is dropped whole, not read again
+        // as the next command.
+        "{ :; } < <(printf \"",
+        "{ :; } > <(`a",
+    ] {
+        assert!(Parser::new(source).parse().is_ok(), "{source:?}");
+    }
+    // Inside an open `$(`, that end of input is the plain EOF error (status
+    // 2), as in Bash, not a command-substitution syntax error.
+    for source in ["x=$({ :; } < <(`", "echo $({ :; } > <(`a"] {
+        let result = Parser::new(source)
+            .with_strict_substitution_bodies()
+            .parse();
+        assert!(
+            matches!(result, Err(Error::Parse { .. })),
+            "{source:?}: {result:?}"
+        );
+    }
+    let script = Parser::new("{ :; } >out 2>&1 <in {fd}>log 3>&- &>>all")
+        .parse()
+        .unwrap();
+    let Command::Compound(_, redirects) = &script.commands[0] else {
+        panic!("expected a compound command");
+    };
+    let shapes: Vec<_> = redirects
+        .iter()
+        .map(|r| (r.fd, r.fd_var.as_deref(), r.kind, r.target.to_string()))
+        .collect();
+    use shell_parser::parser::RedirectKind::*;
+    assert_eq!(
+        shapes,
+        [
+            (None, None, Output, "out".to_string()),
+            (Some(2), None, DupOutput, "1".to_string()),
+            (None, None, Input, "in".to_string()),
+            (None, Some("fd"), Output, "log".to_string()),
+            (Some(3), None, DupOutput, "-".to_string()),
+            (None, None, Append, "all".to_string()),
+            (Some(2), None, DupOutput, "1".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn unterminated_targets_name_the_innermost_open_delimiter() {
+    // GNU Bash 5.3 `bash -n -c SOURCE` reports `unexpected EOF while looking
+    // for matching` with the innermost delimiter still open at the end.
+    for (source, close) in [
+        ("echo 1> \"$T", '"'),
+        ("{ :; } > \"$T", '"'),
+        ("case \"$", '"'),
+        // A quote inside a process-substitution target.
+        ("cat < <(printf \"", '"'),
+        ("cat < <(echo $(printf \"", '"'),
+        ("echo $(echo \"$(printf '", '\''),
+        // An unclosed `${`.
+        ("echo >&${name", '}'),
+        ("{ :; } >&${name", '}'),
+        ("{ :; } > ${x", '}'),
+        ("echo \"${x", '}'),
+        ("echo $(echo ${x", '}'),
+        ("echo ${x:-\"", '"'),
+        ("echo ${a[", '}'),
+        // An unclosed backtick: bash reads its body raw, so it names the
+        // backtick whatever is open inside.
+        ("echo > `foo", '`'),
+        ("{ :; } > `foo", '`'),
+        ("echo > \"`foo", '`'),
+        ("echo `echo ${x", '`'),
+        ("echo $(echo `foo", '`'),
+        ("echo ${x:-`a", '`'),
+    ] {
+        let expected = format!("unexpected EOF while looking for matching `{close}'");
+        assert_eq!(parse_error_message(source), expected, "{source:?}");
+    }
+}
+
+/// The message of the plain syntax error (status 2) `source` fails with.
+fn parse_error_message(source: &str) -> String {
+    match Parser::new(source).parse() {
+        Err(Error::Parse { message, .. }) => message,
+        other => panic!("{source:?}: {other:?}"),
+    }
+}
+
+#[test]
+fn open_substitution_targets_keep_body_syntax_errors() {
+    // GNU Bash 5.3 reports these as `syntax error near unexpected token ...
+    // while looking for matching `)'` with status 127: a command body stops
+    // at a token before the input ends.
+    for source in [
+        "echo $(echo ;;",
+        "echo $( (( $(echo ;;",
+        "echo $(for (( i=$(echo ;;",
+    ] {
+        let result = Parser::new(source).parse();
+        assert!(
+            matches!(result, Err(Error::ShellWord { .. })),
+            "{source:?}: {result:?}"
+        );
+    }
+}
+
+#[test]
+fn unclosed_arithmetic_commands_end_in_a_plain_syntax_error() {
+    // GNU Bash 5.3 exits 2 on these. Bash exits 127 on `(( $(echo ;;` and
+    // `for (( i=$(echo ;;`, which parse the open body first; the parser keeps
+    // the plain error there too (plans/010-compound-redirect-targets.md).
+    for source in [
+        "((",
+        "(( $(echo ;;",
+        "for (( i=$(echo ;;",
+        "(( $(cat <<EOF\n$(echo ;;\nEOF\n",
+        "for (( i=$(cat <<EOF\n$(echo ;;\nEOF\n",
+        "{ :; } > <( for (( `a\n)",
+    ] {
+        let result = Parser::new(source).parse();
+        assert!(
+            matches!(result, Err(Error::Parse { .. })),
+            "{source:?}: {result:?}"
+        );
+    }
+}
+
+#[test]
+fn malformed_redirection_targets_stay_plain_syntax_errors() {
+    // GNU Bash 5.3 exits 2 on these, as the previous parser did: a target
+    // that fails to parse is not classified as a command substitution's
+    // syntax error (127), whichever redirection reads it.
+    for source in [
+        "echo > $(cat <<EOF\n$(echo ;;\nEOF\n",
+        "{ :; } {fd}&>> $(echo ;;",
+        "{ :; } {fd}&>> ${x",
+        "{ :; } {fd}&>> $((1",
+    ] {
+        for strict in [false, true] {
+            let parser = Parser::new(source);
+            let parser = if strict {
+                parser.with_strict_substitution_bodies()
+            } else {
+                parser
+            };
+            let result = parser.parse();
+            assert!(
+                matches!(result, Err(Error::Parse { .. })),
+                "{source:?} strict={strict}: {result:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn compound_redirection_targets_charge_parser_fuel() {
+    // The process-substitution target used to be dropped when it ran out of
+    // fuel, leaving a loop without its input redirection.
+    let source =
+        "while IFS= read -r line; do echo \"$line\"; done < <({ echo \"a\"; echo \"b\"; } | cat)\n";
+    assert!(Parser::new(source).parse().is_ok());
+    assert!(matches!(
+        Parser::with_limits(source, 8, 64).parse(),
+        Err(Error::ResourceLimit(LimitExceeded::ParserFuel { .. }))
+    ));
+}

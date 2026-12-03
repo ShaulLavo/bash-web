@@ -155,6 +155,9 @@ pub struct Lexer<'a> {
     /// Substitution bodies closed so far in the current token. Bash parses
     /// each as it reads it, so they come before a later end-of-input error.
     token_substitutions: Vec<String>,
+    /// The innermost delimiter still open when the current token reached
+    /// the end of input; the first reader to see the end records it.
+    eof_close: Option<char>,
 }
 
 /// What bash parses of a substitution span that reaches end of input.
@@ -199,6 +202,7 @@ impl<'a> Lexer<'a> {
             boundary_scan_work: 0,
             unterminated_substitution: None,
             token_substitutions: Vec::new(),
+            eof_close: None,
             last_substitution_fused: false,
         }
     }
@@ -218,6 +222,18 @@ impl<'a> Lexer<'a> {
 
     pub(crate) fn last_substitution_fused(&self) -> bool {
         self.last_substitution_fused
+    }
+
+    /// The delimiter bash names in `unexpected EOF while looking for
+    /// matching` for the last token, when a reader inside it hit the end.
+    pub(crate) fn eof_close(&self) -> Option<char> {
+        self.eof_close
+    }
+
+    /// Record the innermost open delimiter at the end of input. Inner
+    /// readers see the end first, so the first record wins.
+    fn note_eof(&mut self, close: char) {
+        self.eof_close.get_or_insert(close);
     }
 
     /// Bodies of the substitutions the last token closed, in source order.
@@ -505,6 +521,7 @@ impl<'a> Lexer<'a> {
         self.backtick_offsets.clear();
         self.token_substitutions.clear();
         self.unterminated_substitution = None;
+        self.eof_close = None;
         self.skip_whitespace();
         self.finish_used_aliases();
         let start = self.position;
@@ -936,6 +953,7 @@ impl<'a> Lexer<'a> {
             }
         }
         if !closed {
+            self.note_eof('`');
             return Err("unterminated backtick substitution".to_string());
         }
         defer_backtick_syntax_error(word, body_start);
@@ -1758,6 +1776,7 @@ impl<'a> Lexer<'a> {
                 Step::Delimiter => unreachable!("whole parameters have no slash delimiter"),
             }
         }
+        self.note_eof(scanner.open_delimiter());
         Err("unterminated parameter expansion".to_string())
     }
 
@@ -1910,6 +1929,9 @@ impl<'a> Lexer<'a> {
         // (`$'x\0y'` is `x`).
         if let Some(nul) = out.find('\0') {
             out.truncate(nul);
+        }
+        if !closed {
+            self.note_eof('\'');
         }
         (out, closed)
     }
@@ -2157,9 +2179,11 @@ impl<'a> Lexer<'a> {
             content.push(' ');
         }
         let body_start = content.len();
+        let mut closed = false;
         while let Some(c) = self.peek_char() {
             if c == '`' {
                 self.advance();
+                closed = true;
                 break;
             }
             if c == '\\' {
@@ -2178,6 +2202,9 @@ impl<'a> Lexer<'a> {
                 content.push(c);
                 self.advance();
             }
+        }
+        if !closed {
+            self.note_eof('`');
         }
         defer_backtick_syntax_error(content, body_start);
         content.push(')');
@@ -2252,7 +2279,9 @@ impl<'a> Lexer<'a> {
                 }
             }
         }
-
+        if !closed {
+            self.note_eof('"');
+        }
         Ok(closed)
     }
 
@@ -2386,6 +2415,7 @@ impl<'a> Lexer<'a> {
             Some(out) => &out[start..],
             None => skipped.as_str(),
         };
+        self.note_eof(scanner.open_delimiter());
         self.unterminated_substitution = Some(UnterminatedSubstitution {
             closed: scanner
                 .opaque_commands()

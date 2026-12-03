@@ -1,7 +1,6 @@
 {
   "version": 1,
   "fingerprints": {
-    "348c850d1b702d73": 1,
     "3c12ffe7712742ef": 1,
     "4336ca1065e2457d": 1,
     "4dffc8008c9bc9cb": 1,
@@ -13,11 +12,6 @@
     "ed9843c86ea928cf": 1
   },
   "reasons": {
-    "348c850d1b702d73": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:2227-2262 (parse_while); shell/parser/src/parser/mod.rs:2265-2300 (parse_until); Parser provenance lives in protected sources.lock.json. These branches deliberately differ in error text and grammar entry points; characterize invalid syntax before extraction in a dedicated parser change.",
-      "plan": "plans/008-duplicate-baseline.md#parser-loops"
-    },
     "3c12ffe7712742ef": {
       "kind": "deferred",
       "reason": "Remove shell/engine/src/expand.rs:2315-2323 (case_mode); shell/engine/src/expand.rs:2325-2333 (trim_mode); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
