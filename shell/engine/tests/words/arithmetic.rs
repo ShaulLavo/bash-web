@@ -113,8 +113,7 @@ fn protected_dollars_do_not_become_arithmetic_expansion_openers() {
         ] {
             let rig = Rig::new(Limits::default());
             let source = format!("n=0; args {word}; args after");
-            assert_eq!(rig.run(&source), 1, "{source}");
-            assert!(rig.calls.borrow().is_empty(), "{source}");
+            rig.assert_rejected(&source, 1);
             assert!(rig.output.bytes().is_empty(), "{source}");
             assert!(!rig.errors.bytes().is_empty(), "{source}");
             assert_eq!(rig.shell.state().borrow().bindings()["n"], "0", "{source}");
@@ -292,8 +291,7 @@ fn malformed_lengths_are_fatal_in_selected_operands() {
             format!("args ${{u:-{token}}}; args after"),
         ] {
             let rig = Rig::new(Limits::default());
-            assert_eq!(rig.run(&source), 1, "{source}");
-            assert!(rig.calls.borrow().is_empty(), "{source}");
+            rig.assert_rejected(&source, 1);
         }
     }
 }
@@ -446,10 +444,7 @@ fn cancelling_positional_slice_emission_keeps_writes_and_unwinds_function_argume
     let source = format!("f() {{ args \"${{@:(started=1):2}}\"; }}; f '{value}' '{value}'");
     let job = rig.shell.start(&source).unwrap();
     rig.drive_until_variable("started", "1");
-    assert!(!job.is_finished());
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
+    rig.interrupt_without_calls(job);
     assert_eq!(rig.run("args \"$#\" \"$started\""), 0);
     assert_eq!(*rig.calls.borrow(), [vec!["0", "1"]]);
 }
@@ -517,8 +512,7 @@ fn substring_word_errors_are_eager_but_expansion_errors_remain_lazy() {
         "f() { args \"${v:(1<(~(2))):1}\"; }; args forbidden",
     ] {
         let rig = Rig::new(Limits::default());
-        assert_eq!(rig.run(source), 127, "{source}");
-        assert!(rig.calls.borrow().is_empty(), "{source}");
+        rig.assert_rejected(source, 127);
     }
     let rig = Rig::new(Limits::default());
     assert_eq!(

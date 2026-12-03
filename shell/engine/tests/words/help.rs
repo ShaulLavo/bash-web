@@ -42,7 +42,7 @@ fn help_cancellation_restores_local_and_prefix_bindings() {
         !rig.output.bytes().is_empty(),
         "help must reach output before cancellation"
     );
-    rig.interrupt_after_counting_yields(job);
+    rig.interrupt_after_yield(job);
     assert_eq!(rig.value("value").as_deref(), Some("outer"));
     assert_eq!(rig.run("help -s false"), 0);
     assert!(rig.output.bytes().ends_with(b"false: false\n"));

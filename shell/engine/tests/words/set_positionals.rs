@@ -68,6 +68,13 @@ fn set_options_validate_before_installing_options_or_positionals() {
     assert!(rig.calls.borrow().is_empty());
 }
 
+/// No command ran, and the caller still sees its `set -- outer ''` frame.
+fn assert_outer_positionals_restored(rig: &Rig) {
+    assert!(rig.calls.borrow().is_empty());
+    assert_eq!(rig.run(r#"args "$#" "$@""#), 0);
+    assert_eq!(*rig.calls.borrow(), [vec!["2", "outer", ""]]);
+}
+
 #[test]
 fn set_function_frames_restore_after_return_and_fatal_expansion() {
     check(
@@ -79,9 +86,7 @@ fn set_function_frames_restore_after_return_and_fatal_expansion() {
         rig.run("set -- outer ''; f() { set changed; set -u; args \"$2\"; }; f argument"),
         127
     );
-    assert!(rig.calls.borrow().is_empty());
-    assert_eq!(rig.run(r#"args "$#" "$@""#), 0);
-    assert_eq!(*rig.calls.borrow(), [vec!["2", "outer", ""]]);
+    assert_outer_positionals_restored(&rig);
 }
 
 #[test]
@@ -105,16 +110,6 @@ fn set_reuses_admitted_argv_and_rejected_growth_keeps_the_frame() {
 fn cancellation_after_set_restores_caller_positionals() {
     let rig = Rig::new(Limits::default());
     assert_eq!(rig.run("set -- outer ''"), 0);
-    rig.variable("large", &"x".repeat(300_000));
-    let job = rig
-        .shell
-        .start("f() { set -- changed ''; ready=yes; args \"$large\"; }; f argument")
-        .unwrap();
-    rig.drive_until_variable("ready", "yes");
-    assert!(!job.is_finished());
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
-    assert_eq!(rig.run(r#"args "$#" "$@""#), 0);
-    assert_eq!(*rig.calls.borrow(), [vec!["2", "outer", ""]]);
+    rig.interrupt_once_ready("f() { set -- changed ''; ready=yes; args \"$large\"; }; f argument");
+    assert_outer_positionals_restored(&rig);
 }

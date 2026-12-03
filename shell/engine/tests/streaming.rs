@@ -12,6 +12,20 @@ fn register_utilities(
 }
 include!("support/streaming.rs");
 impl Rig {
+    /// Starts `source` beside one held background job, then interrupts it
+    /// once it has started its own child.
+    fn interrupt_with_two_children(&self, source: &str) {
+        let job = self.start(source);
+        for _ in 0..1000 {
+            self.ex.drive(64);
+            if self.host.active_count() == 2 {
+                break;
+            }
+        }
+        assert_eq!(self.host.active_count(), 2);
+        self.shell.interrupt();
+        assert_eq!(self.finish(job), 130);
+    }
     fn until(&self, text: &str) {
         for _ in 0..10000 {
             if self.text().contains(text) {
@@ -187,16 +201,7 @@ fn foreground_interrupt_leaves_background_alive_and_controllable() {
     let r = Rig::new();
     assert_eq!(r.run("hold & echo BACKGROUND"), 0);
     r.until("HOLDING");
-    let job = r.start("hold");
-    for _ in 0..100 {
-        r.ex.drive(32);
-        if r.host.active_count() == 2 {
-            break;
-        }
-    }
-    assert_eq!(r.host.active_count(), 2);
-    r.shell.interrupt();
-    assert_eq!(r.finish(job), 130);
+    r.interrupt_with_two_children("hold");
     assert_eq!(r.host.active_count(), 1);
     assert_eq!(r.run("kill %1; wait %1"), 143);
     assert_eq!(r.host.active_count(), 0);
@@ -475,16 +480,7 @@ fn isolated_foreground_interrupt_reaps_its_background_but_not_roots() {
     let r = Rig::new();
     assert_eq!(r.run("hold & echo ROOT_READY"), 0);
     r.until("HOLDING");
-    let job = r.start("(hold & while :; do :; done)");
-    for _ in 0..1000 {
-        r.ex.drive(64);
-        if r.host.active_count() == 2 {
-            break;
-        }
-    }
-    assert_eq!(r.host.active_count(), 2);
-    r.shell.interrupt();
-    assert_eq!(r.finish(job), 130);
+    r.interrupt_with_two_children("(hold & while :; do :; done)");
     assert_eq!(r.host.active_count(), 1);
     assert_eq!(r.host.retained_count(), 1);
     assert_eq!(r.shell.background_jobs(), 1);

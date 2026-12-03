@@ -92,7 +92,7 @@ fn declaration_inspection_yields_and_cancels_without_mutation() {
     let rig = Rig::new(Limits::default());
     rig.variable("v", &"$".repeat(12000));
     let job = rig.shell.start("declare -p v").unwrap();
-    rig.interrupt_after_counting_yields(job);
+    rig.interrupt_after_yield(job);
     assert!(rig.output.bytes().is_empty());
     assert_eq!(
         rig.shell.state().borrow().bindings()["v"],
@@ -151,7 +151,7 @@ fn declaration_append_scanning_yields_and_cancels_before_mutation() {
     let rig = Rig::new(Limits::default());
     rig.variable("v", &"a".repeat(12000));
     let job = rig.shell.start("export v+=x").unwrap();
-    rig.interrupt_after_counting_yields(job);
+    rig.interrupt_after_yield(job);
     assert_eq!(rig.value("v"), Some("a".repeat(12000)));
     assert!(rig.output.bytes().is_empty());
 }
@@ -189,7 +189,7 @@ fn local_declaration_append_cancellation_restores_array_and_reference() {
         "ready",
         "yes",
     );
-    rig.interrupt_after_counting_yields(job);
+    rig.interrupt_after_yield(job);
     assert!(rig.output.bytes().is_empty());
     assert_eq!(rig.run("declare -p r; printf '<%s>\\n' \"${a[@]}\""), 0);
     assert_eq!(rig.output.bytes(), b"declare -n r=\"a\"\n<outer>\n<keep>\n");
@@ -203,7 +203,7 @@ fn interrupted_case_declaration_preserves_previous_attributes() {
         .shell
         .start(&format!("declare -u v={}", "A".repeat(12000)))
         .unwrap();
-    rig.interrupt_after_counting_yields(job);
+    rig.interrupt_after_yield(job);
     assert_eq!(rig.run("v=MIXED; printf '%s' \"$v\""), 0);
     assert_eq!(rig.output.bytes(), b"mixed");
 }

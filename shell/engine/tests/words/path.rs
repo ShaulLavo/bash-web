@@ -164,8 +164,7 @@ fn path_admission_is_bounded_and_explicit_queries_do_not_consult_oversized_path(
     assert_eq!(rig.run("command -v /home/guest/args"), 0);
     assert_eq!(rig.output.bytes(), b"/home/guest/args\n");
     rig.variable("PATH", "");
-    assert_eq!(rig.run("args recovered"), 0);
-    assert_eq!(*rig.calls.borrow(), [vec!["recovered"]]);
+    rig.assert_recovers();
 }
 
 #[test]

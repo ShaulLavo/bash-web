@@ -49,11 +49,9 @@ impl Rig {
             .unwrap();
         let (out, output) = capture(64 * 1024);
         let (err, errors) = capture(64 * 1024);
-        let mut fds = FdTable::default();
-        fds.insert(0, Endpoint::null());
-        fds.insert(1, out);
-        fds.insert(2, err);
-        shell.set_descriptors(fds).unwrap();
+        shell
+            .set_descriptors(standard_fds(Endpoint::null(), out, err))
+            .unwrap();
         support::register_utilities(&host, &fs, false);
         Self {
             ex,
@@ -93,11 +91,112 @@ impl Rig {
         self.drive_until_value(turns, name, expected);
         job
     }
+    /// Interrupts a parked job, which must stop with 130 before dispatching.
     fn interrupt_without_calls(&self, job: JoinHandle<i32>) {
         assert!(!job.is_finished());
         self.shell.interrupt();
         assert_eq!(self.finish(job), 130);
         assert!(self.calls.borrow().is_empty());
+    }
+    /// Asserts that an unfinished `job` yields so a peer task can run.
+    fn assert_yields_to_peer(&self, job: &JoinHandle<i32>) {
+        let peer = self.ex.spawn(async { 42 });
+        self.ex.drive(4);
+        assert!(peer.is_finished(), "the job must yield to a peer");
+        assert!(!job.is_finished());
+    }
+    /// Asserts that no task, child process or retained child record remains.
+    fn assert_drained(&self) {
+        assert_eq!(self.ex.drive(64).pending, 0);
+        assert_eq!(self.host.active_count(), 0);
+        assert_eq!(self.host.retained_count(), 0);
+    }
+    /// Asserts that `source` fails with `status` before any command runs.
+    fn assert_rejected(&self, source: &str, status: i32) {
+        assert_eq!(self.run(source), status, "{source}");
+        assert!(self.calls.borrow().is_empty(), "{source}");
+    }
+    /// Runs `source`, which must end with `status` and exactly these streams
+    /// without dispatching any external command.
+    /// `case` names the row in failure messages; it may be empty.
+    fn assert_outcome(&self, case: &str, source: &str, status: i32, stdout: &str, stderr: &str) {
+        let row = if case.is_empty() {
+            source.to_owned()
+        } else {
+            format!("{case}: {source}")
+        };
+        assert_eq!(self.run(source), status, "{row}");
+        assert!(self.calls.borrow().is_empty(), "{row}");
+        assert_eq!(self.output.bytes(), stdout.as_bytes(), "{row}");
+        assert_eq!(self.errors.bytes(), stderr.as_bytes(), "{row}");
+    }
+    /// Runs `source`, whose `args started` marker precedes a long operation,
+    /// and interrupts that operation; nothing after the marker may run.
+    fn check_interrupted_after_marker(&self, source: &str) {
+        let job = self.shell.start(source).unwrap();
+        for _ in 0..2000 {
+            self.ex.drive(1);
+            if !self.calls.borrow().is_empty() {
+                break;
+            }
+        }
+        assert_eq!(*self.calls.borrow(), [vec!["started"]]);
+        for _ in 0..10 {
+            self.ex.drive(1);
+        }
+        assert!(!job.is_finished(), "the long operation must yield");
+        self.shell.interrupt();
+        assert_eq!(self.finish(job), 130);
+        assert_eq!(*self.calls.borrow(), [vec!["started"]]);
+        // Completion itself must leave no child or retained record, before any
+        // further executor turn could reap one.
+        assert_eq!(self.host.active_count(), 0);
+        assert_eq!(self.host.retained_count(), 0);
+        assert_eq!(self.ex.drive(64).pending, 0);
+        assert_eq!(self.run("args recovered"), 0);
+    }
+    /// Starts `source`, a function that sets `ready=yes` before expanding a
+    /// 300000-byte `$large`, and interrupts it during that expansion.
+    fn interrupt_once_ready(&self, source: &str) {
+        self.variable("large", &"x".repeat(300_000));
+        let job = self.shell.start(source).unwrap();
+        self.drive_until_variable("ready", "yes");
+        assert!(!job.is_finished());
+        self.shell.interrupt();
+        assert_eq!(self.finish(job), 130);
+    }
+    /// Runs `command` in `f() { local scope=inside; ...; }; f argument`, lets
+    /// it run `polls` more turns once `ready` holds, and interrupts it. A later
+    /// shell command must see the caller's `scope` and positionals restored and
+    /// each `kept` global still expanding to its value.
+    fn interrupt_in_function(
+        &self,
+        command: &str,
+        ready: (&str, &str),
+        polls: usize,
+        kept: &[(&str, &str)],
+    ) {
+        self.variable("scope", "outside");
+        let source = format!("f() {{ local scope=inside; {command}; }}; f argument");
+        let job = self.shell.start(&source).unwrap();
+        self.drive_until_variable(ready.0, ready.1);
+        self.ex.drive(polls);
+        self.interrupt_after_yield(job);
+        let probe = kept.iter().fold(
+            r#"args "$scope" "$#" "$1""#.to_owned(),
+            |probe, (name, _)| format!(r#"{probe} "${name}""#),
+        );
+        assert_eq!(self.run(&probe), 0);
+        let expected = ["outside", "0", ""]
+            .into_iter()
+            .chain(kept.iter().map(|(_, value)| *value))
+            .collect::<Vec<_>>();
+        assert_eq!(*self.calls.borrow(), [expected], "{command}");
+    }
+    /// Asserts that a later command still runs after an earlier rejection.
+    fn assert_recovers(&self) {
+        assert_eq!(self.run("args recovered"), 0);
+        assert_eq!(*self.calls.borrow(), [vec!["recovered"]]);
     }
     fn finish(&self, job: JoinHandle<i32>) -> i32 {
         for _ in 0..100_000 {
@@ -132,15 +231,11 @@ impl Rig {
         assert!(self.calls.borrow().is_empty());
         self.variable("v", &"a".repeat(12_000));
     }
-    fn interrupt_after_counting_yields(&self, job: JoinHandle<i32>) {
-        let peer = self.ex.spawn(async { 42 });
-        self.ex.drive(4);
-        assert!(peer.is_finished(), "counting must yield");
-        assert!(!job.is_finished());
+    /// Lets a peer run and change state while `job` is parked, then interrupts it.
+    fn interrupt_after_yield(&self, job: JoinHandle<i32>) {
+        self.assert_yields_to_peer(&job);
         self.variable("peer", "ran");
-        self.shell.interrupt();
-        assert_eq!(self.finish(job), 130);
-        assert!(self.calls.borrow().is_empty());
+        self.interrupt_without_calls(job);
     }
     fn drive_until_variable(&self, name: &str, value: &str) {
         for _ in 0..200 {
@@ -187,6 +282,87 @@ fn check_output(source: &str, expected: &str) {
     let rig = Rig::new(Limits::default());
     assert_eq!(rig.run(source), 0, "{source}");
     assert_eq!(rig.output.bytes(), expected.as_bytes(), "{source}");
+}
+
+/// Interrupts `TEMP=value result=<operand> args` while the operand expands a
+/// large `v`; the prefix assignment and the earlier `result` must be restored.
+fn check_prefix_frames_restored(value: &str, operands: &[&str]) {
+    for operand in operands {
+        let rig = Rig::new(Limits::default());
+        rig.variable("v", value);
+        rig.variable("result", "outside");
+        let job = rig
+            .shell
+            .start(&format!("TEMP=value result={operand} args"))
+            .unwrap();
+        rig.drive_until_variable("TEMP", "value");
+        rig.interrupt_after_yield(job);
+        assert_eq!(rig.run(r#"args "${TEMP-unset}" "$result" "$#""#), 0);
+        assert_eq!(
+            *rig.calls.borrow(),
+            &[vec!["unset", "outside", "0"]],
+            "{operand}"
+        );
+    }
+}
+
+/// Interrupts a function call while `source` matches a large `v` after
+/// setting `started=marker`; the local and positional frames must be restored
+/// while the global `started` assignment stays.
+fn check_function_frames_restored(rig: &Rig, source: &str, marker: &str) {
+    rig.interrupt_in_function(source, ("started", marker), 0, &[("started", marker)]);
+}
+
+/// Interrupts `operator` while it scans a 100000-byte pattern or admits a
+/// 3000-byte nested name; the function frames must be restored.
+fn check_pattern_scanning_yields(operator: &str) {
+    for (pattern, polls) in [
+        ("$pattern".to_owned(), 4),
+        (format!("${{{}}}", "x".repeat(3000)), 80),
+    ] {
+        let rig = Rig::new(Limits::default());
+        rig.variable("v", "abc");
+        rig.variable("pattern", &"[a-z]".repeat(20_000));
+        let command = format!("args ${{v{operator}{pattern}}}");
+        rig.interrupt_in_function(&command, ("scope", "inside"), polls, &[]);
+    }
+}
+
+/// Limits that admit 1000-byte scalars but only a few repeated matches.
+fn matching_work_limits() -> Limits {
+    Limits {
+        source_bytes: 256,
+        expansion_bytes: 8192,
+        arguments: 16,
+        ..Limits::default()
+    }
+}
+
+fn expansion_limit(bytes: usize) -> Limits {
+    Limits {
+        expansion_bytes: bytes,
+        ..Limits::default()
+    }
+}
+
+/// A rig whose `${bad:?...}` diagnostics trim `inner` with escaped patterns.
+fn diagnostic_trim_rig(detail: &str) -> Rig {
+    let rig = Rig::new(Limits::default());
+    rig.variable("v", "target");
+    rig.variable("detail", detail);
+    rig.variable("inner", " abc ");
+    rig.variable("p", "\\");
+    rig.variable("s", " ");
+    rig
+}
+
+/// A descriptor table holding only stdin, stdout and stderr.
+fn standard_fds(stdin: Endpoint, stdout: Endpoint, stderr: Endpoint) -> FdTable {
+    let mut fds = FdTable::default();
+    fds.insert(0, stdin);
+    fds.insert(1, stdout);
+    fds.insert(2, stderr);
+    fds
 }
 
 fn recorded_bash_fixture(source: &str) -> serde_json::Value {
@@ -407,11 +583,9 @@ fn scalar_replace_unsupported_selected_syntax_fails_without_dispatch() {
     ] {
         let rig = Rig::new(Limits::default());
         rig.variable("v", "abc");
-        assert_eq!(rig.run(source), 2, "{source}");
-        assert!(rig.calls.borrow().is_empty(), "{source}");
+        rig.assert_rejected(source, 2);
         assert!(!rig.shell.state().borrow().bindings().contains_key("side"));
-        assert_eq!(rig.run("args recovered"), 0);
-        assert_eq!(*rig.calls.borrow(), &[vec!["recovered"]]);
+        rig.assert_recovers();
     }
 }
 
@@ -432,10 +606,7 @@ fn scalar_replace_selected_substitutions_execute_and_skipped_operands_stay_lazy(
 
 #[test]
 fn scalar_replace_snapshots_storage_raw_fields_and_work_are_shared() {
-    let rig = Rig::new(Limits {
-        expansion_bytes: 256,
-        ..Limits::default()
-    });
+    let rig = Rig::new(expansion_limit(256));
     rig.variable("v", &"a".repeat(257));
     assert_eq!(rig.run("args ${v//*/}"), 2);
     rig.variable("v", "aaaa");
@@ -452,12 +623,7 @@ fn scalar_replace_snapshots_storage_raw_fields_and_work_are_shared() {
     rig.variable("v", "a a a");
     assert_eq!(rig.run("args ${v//a/x}"), 2);
     assert!(rig.calls.borrow().is_empty());
-    let rig = Rig::new(Limits {
-        source_bytes: 256,
-        expansion_bytes: 8192,
-        arguments: 16,
-        ..Limits::default()
-    });
+    let rig = Rig::new(matching_work_limits());
     rig.variable("v", &"a".repeat(1000));
     assert_eq!(rig.run("args ${v/*z/}"), 2, "bounded unsuccessful search");
     assert!(rig.calls.borrow().is_empty());
@@ -513,25 +679,7 @@ fn scalar_replace_repeated_results_and_redirects_share_snapshot_storage() {
 
 #[test]
 fn scalar_replace_rhs_cancellation_restores_prefix_frames() {
-    for operand in ["${v//a/X}", "${u:-${v/a/X}}"] {
-        let rig = Rig::new(Limits::default());
-        rig.variable("v", &"a".repeat(150_000));
-        rig.variable("result", "outside");
-        let job = rig
-            .shell
-            .start(&format!("TEMP=value result={operand} args"))
-            .unwrap();
-        rig.drive_until_variable("TEMP", "value");
-        let peer = rig.ex.spawn(async { 42 });
-        rig.ex.drive(4);
-        assert!(peer.is_finished());
-        assert!(!job.is_finished());
-        rig.shell.interrupt();
-        assert_eq!(rig.finish(job), 130);
-        assert!(rig.calls.borrow().is_empty());
-        assert_eq!(rig.run(r#"args "${TEMP-unset}" "$result" "$#""#), 0);
-        assert_eq!(*rig.calls.borrow(), &[vec!["unset", "outside", "0"]]);
-    }
+    check_prefix_frames_restored(&"a".repeat(150_000), &["${v//a/X}", "${u:-${v/a/X}}"]);
 }
 
 #[test]
@@ -548,23 +696,7 @@ fn scalar_replace_search_and_emission_yield_cancel_and_restore_frames() {
         let rig = Rig::new(Limits::default());
         rig.variable("v", &value);
         rig.variable("r", &"x".repeat(100_000));
-        rig.variable("scope", "outside");
-        let job = rig
-            .shell
-            .start(&format!(
-                "f() {{ local scope=inside; {source}; }}; f argument"
-            ))
-            .unwrap();
-        rig.drive_until_variable("started", marker);
-        let peer = rig.ex.spawn(async { 42 });
-        rig.ex.drive(4);
-        assert!(peer.is_finished());
-        assert!(!job.is_finished());
-        rig.shell.interrupt();
-        assert_eq!(rig.finish(job), 130);
-        assert!(rig.calls.borrow().is_empty());
-        assert_eq!(rig.run(r#"args "$scope" "$#" "$1" "$started""#), 0);
-        assert_eq!(*rig.calls.borrow(), &[vec!["outside", "0", "", marker]]);
+        check_function_frames_restored(&rig, source, marker);
     }
 }
 
@@ -735,8 +867,7 @@ fn unsupported_case_targets_transformations_and_selected_patterns_fail_closed() 
         for source in [format!("args {form}"), format!("args ${{u:-{form}}}")] {
             let rig = Rig::new(Limits::default());
             rig.variable("v", "abc");
-            assert_eq!(rig.run(&source), 2, "{source}");
-            assert!(rig.calls.borrow().is_empty(), "{source}");
+            rig.assert_rejected(&source, 2);
         }
     }
     for source in ["args ${v^^[[:alpha:]]}", "args ${v^^[[.a.]]}"] {
@@ -792,10 +923,7 @@ fn case_selected_substitution_patterns_execute_even_for_an_empty_target() {
 
 #[test]
 fn case_snapshots_patterns_output_and_fields_share_limits() {
-    let rig = Rig::new(Limits {
-        expansion_bytes: 128,
-        ..Limits::default()
-    });
+    let rig = Rig::new(expansion_limit(128));
     rig.variable("v", &"a".repeat(129));
     assert_eq!(rig.run("args ${v^^}"), 2);
     rig.variable("v", "abc");
@@ -804,10 +932,7 @@ fn case_snapshots_patterns_output_and_fields_share_limits() {
     rig.variable("p", "aaaaaaaa");
     assert_eq!(rig.run("args ${v^^$p}"), 2, "compiled pattern storage");
     assert!(rig.calls.borrow().is_empty());
-    let rig = Rig::new(Limits {
-        expansion_bytes: 256,
-        ..Limits::default()
-    });
+    let rig = Rig::new(expansion_limit(256));
     rig.variable("v", &"a".repeat(80));
     rig.variable("p", &"x".repeat(256));
     assert_eq!(rig.run("args ${v^^${#p}}"), 2, "nested length snapshot");
@@ -830,12 +955,7 @@ fn case_snapshots_patterns_output_and_fields_share_limits() {
 
 #[test]
 fn case_matching_reparsing_and_redirects_share_work_without_a_candidate_cap() {
-    let rig = Rig::new(Limits {
-        source_bytes: 256,
-        expansion_bytes: 8192,
-        arguments: 16,
-        ..Limits::default()
-    });
+    let rig = Rig::new(matching_work_limits());
     rig.variable("v", &"a".repeat(1000));
     assert_eq!(rig.run("args ${v^^}"), 0);
     assert_eq!(rig.run("args ${v^^} ${v^^} ${v^^}"), 2);
@@ -864,77 +984,17 @@ fn case_matching_reparsing_and_redirects_share_work_without_a_candidate_cap() {
 fn case_matching_yields_cancels_and_restores_local_and_positional_frames() {
     let rig = Rig::new(Limits::default());
     rig.variable("v", &"a".repeat(6000));
-    rig.variable("scope", "outside");
-    let job = rig
-        .shell
-        .start("f() { local scope=inside; args ${v^^${started:=a}*?*?*?*?*?*?*?}; }; f argument")
-        .unwrap();
-    rig.drive_until_variable("started", "a");
-    let peer = rig.ex.spawn(async { 42 });
-    rig.ex.drive(4);
-    assert!(peer.is_finished());
-    assert!(!job.is_finished());
-    rig.variable("peer", "ran");
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
-    assert_eq!(rig.run(r#"args "$scope" "$#" "$1" "$started""#), 0);
-    assert_eq!(*rig.calls.borrow(), &[vec!["outside", "0", "", "a"]]);
+    check_function_frames_restored(&rig, "args ${v^^${started:=a}*?*?*?*?*?*?*?}", "a");
 }
 
 #[test]
 fn case_pattern_scanning_and_nested_token_admission_yield_and_cancel() {
-    for (pattern, polls) in [
-        ("$pattern".to_owned(), 4),
-        (format!("${{{}}}", "x".repeat(3000)), 80),
-    ] {
-        let rig = Rig::new(Limits::default());
-        rig.variable("v", "abc");
-        rig.variable("scope", "outside");
-        rig.variable("pattern", &"[a-z]".repeat(20_000));
-        let job = rig
-            .shell
-            .start(&format!(
-                "f() {{ local scope=inside; args ${{v^^{pattern}}}; }}; f argument"
-            ))
-            .unwrap();
-        rig.drive_until_variable("scope", "inside");
-        rig.ex.drive(polls);
-        let peer = rig.ex.spawn(async { 42 });
-        rig.ex.drive(4);
-        assert!(peer.is_finished());
-        assert!(!job.is_finished());
-        rig.variable("peer", "ran");
-        rig.shell.interrupt();
-        assert_eq!(rig.finish(job), 130);
-        assert!(rig.calls.borrow().is_empty());
-        assert_eq!(rig.run(r#"args "$scope" "$#" "$1""#), 0);
-        assert_eq!(*rig.calls.borrow(), &[vec!["outside", "0", ""]]);
-    }
+    check_pattern_scanning_yields("^^");
 }
 
 #[test]
 fn case_rhs_cancellation_restores_external_prefix_frames() {
-    for operand in ["${v^^}", "${u:-${v,,}}"] {
-        let rig = Rig::new(Limits::default());
-        rig.variable("v", &"a".repeat(150_000));
-        rig.variable("result", "outside");
-        let job = rig
-            .shell
-            .start(&format!("TEMP=value result={operand} args"))
-            .unwrap();
-        rig.drive_until_variable("TEMP", "value");
-        let peer = rig.ex.spawn(async { 42 });
-        rig.ex.drive(4);
-        assert!(peer.is_finished());
-        assert!(!job.is_finished());
-        rig.variable("peer", "ran");
-        rig.shell.interrupt();
-        assert_eq!(rig.finish(job), 130);
-        assert!(rig.calls.borrow().is_empty());
-        assert_eq!(rig.run(r#"args "${TEMP-unset}" "$result" "$#""#), 0);
-        assert_eq!(*rig.calls.borrow(), &[vec!["unset", "outside", "0"]]);
-    }
+    check_prefix_frames_restored(&"a".repeat(150_000), &["${v^^}", "${u:-${v,,}}"]);
 }
 
 // Scalar cases adapted from Bashkit 491c3281's remove-pattern-glob,
@@ -1199,8 +1259,7 @@ fn unsupported_trim_targets_and_selected_patterns_fail_without_dispatch() {
         ] {
             let rig = Rig::new(Limits::default());
             rig.variable("v", "abc");
-            assert_eq!(rig.run(&source), 2, "{source}");
-            assert!(rig.calls.borrow().is_empty(), "{source}");
+            rig.assert_rejected(&source, 2);
             assert!(!rig.shell.state().borrow().bindings().contains_key("u"));
         }
     }
@@ -1250,10 +1309,7 @@ fn trim_selected_substitution_patterns_reach_default_assignment_and_error_operan
 
 #[test]
 fn trim_snapshots_patterns_results_and_fields_share_bounds() {
-    let rig = Rig::new(Limits {
-        expansion_bytes: 128,
-        ..Limits::default()
-    });
+    let rig = Rig::new(expansion_limit(128));
     rig.variable("v", &"a".repeat(129));
     assert_eq!(rig.run("args ${v##*}"), 2);
     rig.variable("v", "abc");
@@ -1262,10 +1318,7 @@ fn trim_snapshots_patterns_results_and_fields_share_bounds() {
     rig.variable("p", "aaaaaaaa");
     assert_eq!(rig.run("args ${v#$p}"), 2, "compiled pattern storage");
     assert!(rig.calls.borrow().is_empty());
-    let rig = Rig::new(Limits {
-        expansion_bytes: 256,
-        ..Limits::default()
-    });
+    let rig = Rig::new(expansion_limit(256));
     rig.variable("v", &"a".repeat(80));
     rig.variable("n", &"x".repeat(200));
     assert_eq!(
@@ -1302,12 +1355,7 @@ fn trim_matching_and_operand_reparsing_share_command_work() {
     rig.variable("v", "ab");
     assert_eq!(rig.run(&format!("args {}", "${u:-${v#a}} ".repeat(11))), 2);
     assert!(rig.calls.borrow().is_empty(), "cumulative token admission");
-    let rig = Rig::new(Limits {
-        source_bytes: 256,
-        expansion_bytes: 8192,
-        arguments: 16,
-        ..Limits::default()
-    });
+    let rig = Rig::new(matching_work_limits());
     rig.variable("v", &"a".repeat(1000));
     assert_eq!(rig.run("args ${v##*} ${v##*}"), 0);
     assert_eq!(rig.run("args ${v##*} ${v##*} ${v##*}"), 2);
@@ -1329,81 +1377,19 @@ fn trim_matching_and_operand_reparsing_share_command_work() {
 
 #[test]
 fn trim_pattern_scanning_and_token_admission_yield_and_cancel() {
-    for (pattern, polls) in [
-        ("$pattern".to_owned(), 4),
-        (format!("${{{}}}", "x".repeat(3000)), 80),
-    ] {
-        let rig = Rig::new(Limits::default());
-        rig.variable("v", "abc");
-        rig.variable("scope", "outside");
-        rig.variable("pattern", &"[a-z]".repeat(20_000));
-        let job = rig
-            .shell
-            .start(&format!(
-                "f() {{ local scope=inside; args ${{v#{pattern}}}; }}; f argument"
-            ))
-            .unwrap();
-        rig.drive_until_variable("scope", "inside");
-        rig.ex.drive(polls);
-        let peer = rig.ex.spawn(async { 42 });
-        rig.ex.drive(4);
-        assert!(peer.is_finished());
-        assert!(!job.is_finished());
-        rig.variable("peer", "ran");
-        rig.shell.interrupt();
-        assert_eq!(rig.finish(job), 130);
-        assert!(rig.calls.borrow().is_empty());
-        assert_eq!(rig.run(r#"args "$scope" "$#" "$1""#), 0);
-        assert_eq!(*rig.calls.borrow(), &[vec!["outside", "0", ""]]);
-    }
+    check_pattern_scanning_yields("#");
 }
 
 #[test]
 fn trim_matching_yields_cancels_and_restores_local_and_positional_frames() {
     let rig = Rig::new(Limits::default());
     rig.variable("v", &"a".repeat(6000));
-    rig.variable("scope", "outside");
-    let job = rig
-        .shell
-        .start(
-            "f() { local scope=inside; args ${v%%${started:=a}*?*?*?*?*?*?*?*?*?*?}; }; f argument",
-        )
-        .unwrap();
-    rig.drive_until_variable("started", "a");
-    let peer = rig.ex.spawn(async { 42 });
-    rig.ex.drive(4);
-    assert!(peer.is_finished());
-    assert!(!job.is_finished(), "matching remains cooperative");
-    rig.variable("peer", "ran");
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
-    assert_eq!(rig.run(r#"args "$scope" "$#" "$1" "$started""#), 0);
-    assert_eq!(*rig.calls.borrow(), &[vec!["outside", "0", "", "a"]]);
+    check_function_frames_restored(&rig, "args ${v%%${started:=a}*?*?*?*?*?*?*?*?*?*?}", "a");
 }
 
 #[test]
 fn trim_rhs_cancellation_restores_valid_external_prefix_frames() {
-    for operand in ["${v##*?}", "${u:-${v%%?*}}"] {
-        let rig = Rig::new(Limits::default());
-        rig.variable("v", &"é".repeat(150_000));
-        rig.variable("result", "outside");
-        let job = rig
-            .shell
-            .start(&format!("TEMP=value result={operand} args"))
-            .unwrap();
-        rig.drive_until_variable("TEMP", "value");
-        let peer = rig.ex.spawn(async { 42 });
-        rig.ex.drive(4);
-        assert!(peer.is_finished());
-        assert!(!job.is_finished());
-        rig.variable("peer", "ran");
-        rig.shell.interrupt();
-        assert_eq!(rig.finish(job), 130);
-        assert!(rig.calls.borrow().is_empty());
-        assert_eq!(rig.run(r#"args "${TEMP-unset}" "$result" "$#""#), 0);
-        assert_eq!(*rig.calls.borrow(), &[vec!["unset", "outside", "0"]]);
-    }
+    check_prefix_frames_restored(&"é".repeat(150_000), &["${v##*?}", "${u:-${v%%?*}}"]);
 }
 
 // Scalar length cases adapted from Bashkit 491c3281's variables, string-ops,
@@ -1545,8 +1531,7 @@ fn unsupported_length_targets_fail_closed_even_in_selected_operands() {
     for token in ["${#0}", "${#@}", "${#*}"] {
         for source in [format!("args {token}"), format!("args ${{u:-{token}}}")] {
             let rig = Rig::new(Limits::default());
-            assert_eq!(rig.run(&source), 2, "{source}");
-            assert!(rig.calls.borrow().is_empty(), "{source}");
+            rig.assert_rejected(&source, 2);
         }
     }
 }
@@ -1613,16 +1598,24 @@ fn length_tokens_retain_lazy_operand_token_and_depth_limits() {
     assert!(rig.calls.borrow().is_empty());
 }
 
+/// Length operands and the locale they count under while `s` is long.
+const LONG_LENGTH_CASES: [(&str, &str); 3] = [
+    ("${#s}", "C"),
+    ("${#s}", "C.UTF-8"),
+    ("${u:-${#s}}", "C.UTF-8"),
+];
+
+fn long_length_rig() -> Rig {
+    let rig = Rig::new(Limits::default());
+    rig.variable("s", &"é".repeat(150_000));
+    rig.variable("LC_ALL", "POSIX");
+    rig
+}
+
 #[test]
 fn length_counting_yields_and_cancellation_restores_function_frames() {
-    for (operand, locale) in [
-        ("${#s}", "C"),
-        ("${#s}", "C.UTF-8"),
-        ("${u:-${#s}}", "C.UTF-8"),
-    ] {
-        let rig = Rig::new(Limits::default());
-        rig.variable("s", &"é".repeat(150_000));
-        rig.variable("LC_ALL", "POSIX");
+    for (operand, locale) in LONG_LENGTH_CASES {
+        let rig = long_length_rig();
         let job = rig
             .shell
             .start(&format!(
@@ -1634,7 +1627,7 @@ fn length_counting_yields_and_cancellation_restores_function_frames() {
             rig.shell.state().borrow().bindings().get("LC_ALL").unwrap(),
             locale
         );
-        rig.interrupt_after_counting_yields(job);
+        rig.interrupt_after_yield(job);
         assert_eq!(rig.run(r#"args "$LC_ALL" "$#" "$1" "${TEMP-unset}""#), 0);
         assert_eq!(*rig.calls.borrow(), &[vec!["POSIX", "0", "", "unset"]]);
     }
@@ -1642,14 +1635,8 @@ fn length_counting_yields_and_cancellation_restores_function_frames() {
 
 #[test]
 fn length_rhs_yields_and_cancellation_restores_prefix_frames() {
-    for (operand, locale) in [
-        ("${#s}", "C"),
-        ("${#s}", "C.UTF-8"),
-        ("${u:-${#s}}", "C.UTF-8"),
-    ] {
-        let rig = Rig::new(Limits::default());
-        rig.variable("s", &"é".repeat(150_000));
-        rig.variable("LC_ALL", "POSIX");
+    for (operand, locale) in LONG_LENGTH_CASES {
+        let rig = long_length_rig();
         rig.variable("length", "outer");
         let job = rig
             .shell
@@ -1660,7 +1647,7 @@ fn length_rhs_yields_and_cancellation_restores_prefix_frames() {
             rig.shell.state().borrow().bindings().get("TEMP").unwrap(),
             "value"
         );
-        rig.interrupt_after_counting_yields(job);
+        rig.interrupt_after_yield(job);
         assert_eq!(rig.run(r#"args "$LC_ALL" "${TEMP-unset}" "$length""#), 0);
         assert_eq!(*rig.calls.borrow(), &[vec!["POSIX", "unset", "outer"]]);
     }
@@ -1896,10 +1883,7 @@ fn declaration_raw_capture_yields_and_can_be_cancelled_before_dispatch() {
     let source = format!("export {}", "v= ".repeat(4000));
     let job = rig.shell.start(&source).unwrap();
     rig.ex.drive(2);
-    let peer = rig.ex.spawn(async { 42 });
-    rig.ex.drive(4);
-    assert!(peer.is_finished());
-    assert!(!job.is_finished());
+    rig.assert_yields_to_peer(&job);
     rig.shell.interrupt();
     assert_eq!(rig.finish(job), 130);
     assert!(!rig.shell.state().borrow().bindings().contains_key("v"));
@@ -2014,9 +1998,7 @@ fn long_splitting_yields_and_cancellation_restores_frames() {
         "splitting must yield to another ready task"
     );
     assert!(!job.is_finished(), "long split must remain interruptible");
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
+    rig.interrupt_without_calls(job);
     assert_eq!(
         rig.run(r#"args "$#" "$IFS"; f() { args "$@"; }; f restored"#),
         0
@@ -2192,8 +2174,7 @@ fn selected_unsupported_operands_and_operator_targets_fail_without_dispatch() {
         "args ${u:-*}",
     ] {
         let rig = Rig::new(Limits::default());
-        assert_eq!(rig.run(source), 2, "{source}");
-        assert!(rig.calls.borrow().is_empty(), "{source}");
+        rig.assert_rejected(source, 2);
         assert!(!rig.shell.state().borrow().bindings().contains_key("u"));
     }
     check(
@@ -2281,13 +2262,8 @@ fn selected_operand_scanning_yields_and_cancellation_restores_local_frames() {
         rig.shell.state().borrow().bindings().get("v").unwrap(),
         "inner"
     );
-    let peer = rig.ex.spawn(async { 42 });
-    rig.ex.drive(4);
-    assert!(peer.is_finished());
-    assert!(!job.is_finished());
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
+    rig.assert_yields_to_peer(&job);
+    rig.interrupt_without_calls(job);
     assert_eq!(rig.run(r#"args "${v:-bad}" "$#" "${u:-recovered}""#), 0);
     assert_eq!(*rig.calls.borrow(), &[vec!["outer", "0", "recovered"]]);
 }
@@ -2342,9 +2318,7 @@ fn cancellation_during_nested_token_admission_never_dispatches() {
     let peer = rig.ex.spawn(async { 42 });
     rig.ex.drive(4);
     assert!(peer.is_finished());
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
+    rig.interrupt_without_calls(job);
     assert_eq!(
         rig.shell.state().borrow().bindings().get("v").unwrap(),
         "outer"
@@ -2860,9 +2834,7 @@ fn deferred_list_separator_replay_yields_and_cancels_after_the_ifs_write() {
         !job.is_finished(),
         "separator replay must yield before dispatch"
     );
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
+    rig.interrupt_without_calls(job);
     assert_eq!(
         rig.shell.state().borrow().bindings().get("IFS").unwrap(),
         "|"
@@ -2925,9 +2897,7 @@ fn deferred_ifs_splitting_yields_and_cancels_after_the_parameter_write() {
         !job.is_finished(),
         "the deferred split must remain interruptible"
     );
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
+    rig.interrupt_without_calls(job);
     assert_eq!(
         rig.shell.state().borrow().bindings().get("IFS").unwrap(),
         ":"
@@ -3107,10 +3077,7 @@ fn split_parameter_diagnostics_keep_exact_status_and_descriptor_routing() {
     ] {
         let rig = Rig::new(Limits::default());
         rig.variable("v", " abc ");
-        assert_eq!(rig.run(source), status, "{source}");
-        assert!(rig.calls.borrow().is_empty(), "{source}");
-        assert_eq!(rig.output.bytes(), stdout.as_bytes(), "{source}");
-        assert_eq!(rig.errors.bytes(), stderr.as_bytes(), "{source}");
+        rig.assert_outcome("", source, status, stdout, stderr);
         assert_eq!(
             rig.fs.read_file("/home/guest/errors").ok(),
             file.map(|value| value.as_bytes().to_vec()),
@@ -3164,20 +3131,9 @@ fn errors_selected_inside_trim_leave_pattern_context() {
             } else {
                 1
             };
-            let rig = Rig::new(Limits::default());
-            rig.variable("v", "target");
-            rig.variable("detail", " abc ");
-            rig.variable("inner", " abc ");
-            rig.variable("p", "\\");
-            rig.variable("s", " ");
-            assert_eq!(rig.run(&source), 127, "{source}");
-            assert!(rig.calls.borrow().is_empty(), "{source}");
-            assert!(rig.output.bytes().is_empty(), "{source}");
-            assert_eq!(
-                rig.errors.bytes(),
-                format!("/usr/bin/bash: line {line}: bad: {expected}\n").as_bytes(),
-                "{source}"
-            );
+            let rig = diagnostic_trim_rig(" abc ");
+            let stderr = format!("/usr/bin/bash: line {line}: bad: {expected}\n");
+            rig.assert_outcome("", &source, 127, "", &stderr);
         }
     }
 }
@@ -3194,31 +3150,17 @@ fn diagnostic_trim_results_split_independently_of_outer_and_pattern_quotes() {
     ] {
         for context in ["args EXP", "args \"EXP\"", "x=EXP"] {
             let source = format!("{}; args forbidden", context.replace("EXP", operand));
-            let rig = Rig::new(Limits::default());
+            let rig = diagnostic_trim_rig(":abc::def:");
             rig.variable("IFS", ifs);
-            rig.variable("v", "target");
-            rig.variable("detail", ":abc::def:");
-            rig.variable("inner", " abc ");
-            rig.variable("p", "\\");
-            rig.variable("s", " ");
-            assert_eq!(rig.run(&source), 127, "{source}");
-            assert!(rig.calls.borrow().is_empty(), "{source}");
-            assert!(rig.output.bytes().is_empty(), "{source}");
-            assert_eq!(
-                rig.errors.bytes(),
-                format!("/usr/bin/bash: line 1: bad: {expected}\n").as_bytes(),
-                "{source}"
-            );
+            let stderr = format!("/usr/bin/bash: line 1: bad: {expected}\n");
+            rig.assert_outcome("", &source, 127, "", &stderr);
         }
     }
 }
 
 #[test]
 fn errors_inside_trim_keep_cumulative_pattern_snapshot_admission() {
-    let rig = Rig::new(Limits {
-        expansion_bytes: 256,
-        ..Limits::default()
-    });
+    let rig = Rig::new(expansion_limit(256));
     rig.variable("v", "x");
     rig.variable("a", &"x".repeat(80));
     rig.variable("b", &"x".repeat(80));
@@ -3299,8 +3241,7 @@ fn diagnostic_fields_share_the_remaining_command_ceiling_without_partial_dispatc
             String::new()
         };
         assert_eq!(rig.errors.bytes(), expected.as_bytes(), "{source}");
-        assert_eq!(rig.run("args recovered"), 0);
-        assert_eq!(*rig.calls.borrow(), &[vec!["recovered"]]);
+        rig.assert_recovers();
         assert!(!rig.shell.state().borrow().bindings().contains_key("a"));
         assert!(!rig.shell.state().borrow().bindings().contains_key("x"));
     }
@@ -3360,8 +3301,7 @@ fn fatal_parameter_errors_stop_sequences_functions_and_conditions() {
     ] {
         let rig = Rig::new(Limits::default());
         rig.variable("v", "outside");
-        assert_eq!(rig.run(source), 127, "{source}");
-        assert!(rig.calls.borrow().is_empty(), "{source}");
+        rig.assert_rejected(source, 127);
         assert_eq!(
             rig.errors.bytes(),
             format!("/usr/bin/bash: line {line}: {message}\n").as_bytes(),
@@ -3762,10 +3702,7 @@ fn multiline_parameter_errors_use_bash_parse_time_diagnostic_lines() {
         ),
     ] {
         let rig = Rig::new(Limits::default());
-        assert_eq!(rig.run(source), status, "{case}: {source}");
-        assert_eq!(rig.output.bytes(), stdout.as_bytes(), "{case}: {source}");
-        assert_eq!(rig.errors.bytes(), stderr.as_bytes(), "{case}: {source}");
-        assert!(rig.calls.borrow().is_empty(), "{case}: {source}");
+        rig.assert_outcome(case, source, status, stdout, stderr);
     }
 }
 
@@ -3952,10 +3889,7 @@ fn redirect_errors_preserve_applied_stderr_and_child_phase_status() {
         ),
     ] {
         let rig = Rig::new(Limits::default());
-        assert_eq!(rig.run(source), status, "{case}: {source}");
-        assert_eq!(rig.output.bytes(), stdout.as_bytes(), "{case}: {source}");
-        assert_eq!(rig.errors.bytes(), stderr.as_bytes(), "{case}: {source}");
-        assert!(rig.calls.borrow().is_empty(), "{case}: {source}");
+        rig.assert_outcome(case, source, status, stdout, stderr);
         if let Some(file) = file {
             assert_eq!(
                 rig.fs.read_file("/home/guest/errors").unwrap(),

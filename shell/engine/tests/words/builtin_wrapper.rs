@@ -171,9 +171,7 @@ fn builtin_wrapper_provenance_capture_cancellation_refunds_copies_and_frames() {
     rig.shell.interrupt();
     assert_eq!(rig.finish(job), 130);
     assert_eq!(rig.run("builtin true"), 0);
-    assert_eq!(rig.ex.drive(64).pending, 0);
-    assert_eq!(rig.host.active_count(), 0);
-    assert_eq!(rig.host.retained_count(), 0);
+    rig.assert_drained();
 }
 
 fn assert_wrapper_dispatch_output(source: &str, expected: &str) {

@@ -113,6 +113,14 @@ fn rejected_attribute_values_keep_target_state_and_later_declarations() {
     assert!(errors.contains("readonly: target: readonly variable"));
 }
 
+/// The global `target` must lose the attributes its local frame received.
+fn assert_target_attributes_restored(rig: &Rig) {
+    let state = rig.shell.state();
+    let state = state.borrow();
+    assert!(!state.readonly_bindings().contains("target"));
+    assert!(!state.exported_bindings().contains("target"));
+}
+
 #[test]
 fn resolved_attributes_restore_with_the_target_local_frame() {
     let rig = Rig::new(Limits::default());
@@ -127,53 +135,19 @@ fn resolved_attributes_restore_with_the_target_local_frame() {
         ]
     );
     assert_eq!(*rig.calls.borrow(), [vec!["1", "local"], vec!["after"]]);
-    assert!(
-        !rig.shell
-            .state()
-            .borrow()
-            .readonly_bindings()
-            .contains("target")
-    );
-    assert!(
-        !rig.shell
-            .state()
-            .borrow()
-            .exported_bindings()
-            .contains("target")
-    );
+    assert_target_attributes_restored(&rig);
 }
 
 #[test]
 fn cancelling_after_resolved_attributes_restores_the_local_target() {
     let rig = Rig::new(Limits::default());
     assert_eq!(rig.run("target=global; declare -n ref=target"), 0);
-    rig.variable("large", &"x".repeat(300_000));
-    let job = rig
-        .shell
-        .start(
-            "f() { local target=local; export ref; readonly ref; ready=yes; args \"$large\"; }; f",
-        )
-        .unwrap();
-    rig.drive_until_variable("ready", "yes");
-    assert!(!job.is_finished());
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
+    rig.interrupt_once_ready(
+        "f() { local target=local; export ref; readonly ref; ready=yes; args \"$large\"; }; f",
+    );
     assert_eq!(rig.run(r#"ref=after; args "$ref" "$target""#), 0);
     assert_eq!(*rig.calls.borrow(), [vec!["after", "after"]]);
-    assert!(
-        !rig.shell
-            .state()
-            .borrow()
-            .readonly_bindings()
-            .contains("target")
-    );
-    assert!(
-        !rig.shell
-            .state()
-            .borrow()
-            .exported_bindings()
-            .contains("target")
-    );
+    assert_target_attributes_restored(&rig);
 }
 
 #[test]
@@ -328,15 +302,7 @@ fn effective_ifs_restores_after_fatal_reads_and_cancellation() {
     );
     assert_eq!(rig.run("value=a:b; args $value"), 0);
     assert_eq!(*rig.calls.borrow(), [vec!["a", "b"]]);
-    rig.variable("large", &"x".repeat(300_000));
-    let job = rig
-        .shell
-        .start("f() { local sep=' '; ready=yes; args \"$large\"; }; f")
-        .unwrap();
-    rig.drive_until_variable("ready", "yes");
-    assert!(!job.is_finished());
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
+    rig.interrupt_once_ready("f() { local sep=' '; ready=yes; args \"$large\"; }; f");
     assert_eq!(rig.run("args $value"), 0);
     assert_eq!(*rig.calls.borrow(), [vec!["a", "b"], vec!["a", "b"]]);
 }
