@@ -317,9 +317,11 @@ test("ready, running and exited follow the guest while the runtime stays borrowe
   assert.equal(session.lastExit, 1);
   assert.equal(session.lastPrompt?.generation, 2n);
   assert.equal(session.exitStatus, undefined);
-  // A late prompt receipt shares the status cell; the host's result still decides.
-  f.bridge.publishPrompt(7);
   phase(f.bridge, 3);
+  // A prompt the guest was still publishing when the host ended it cannot revive the shell.
+  f.bridge.publishPrompt(7);
+  assert.equal(Atomics.load(f.bridge.state, api.control.phase), 3);
+  assert.equal(f.bridge.readPrompt()?.generation, 2n);
   f.finish({ code: 130 });
   await turn();
   assert.deepEqual(f.states, ["starting", "ready", "running", "ready", "exited"]);

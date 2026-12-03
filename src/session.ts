@@ -289,8 +289,8 @@ export class BrowserSession {
   }
   /**
    * The shell's own exit status once the session reported `exited`: its code, or 128 + the
-   * signal that ended it. Undefined before then, after a failure, and after the caller disposed
-   * or cancelled the session.
+   * signal that ended it. Undefined before then, and stays undefined after a failure or when the
+   * caller disposed or cancelled the session before the exit was reported.
    */
   get exitStatus(): number | undefined {
     return this.finalStatus;
