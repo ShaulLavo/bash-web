@@ -5,6 +5,7 @@ import {
   assertSeededGrammar,
   assertStrictMatches,
   grammarSeeds,
+  seededIdentityMutations,
   syntheticFixture,
 } from "./fuzz-test-observation.ts";
 import assert from "node:assert/strict";
@@ -21,20 +22,17 @@ import {
   generateCases,
   generatedModes,
   generatedSuffixes,
-  healthy,
-  matches,
   matrixCases,
   maxGeneratedCount,
   modes,
   optionsFor,
   originalEscapes,
   originalSequences,
-  outputLimit,
   render,
-  run,
   sequenceBodies,
   validateFixture,
 } from "../../fuzz-shell-printf.ts";
+import { healthy, matches, outputLimit, run } from "../../fuzz-shell-results.ts";
 
 import type { FuzzFixture } from "../../fuzz-shell-results.ts";
 type Case = ReturnType<typeof generateCases>[number];
@@ -167,25 +165,7 @@ test("comparison is byte-exact, healthy and strict without stderr normalization"
 
 test("fixture validation rejects identity, grammar, encoding and process mutations", () => {
   assert.deepEqual(validateFixture(path, fixtureFor(), options), matrixCases());
-  const mutations = [
-    (f: Fixture) => {
-      f.schema = 2;
-    },
-    (f: Fixture) => {
-      f.sourceHash = "changed";
-    },
-    (f: Fixture) => {
-      f.sourceHashes["fuzz-shell-control-flow.ts"] = "changed";
-    },
-    (f: Fixture) => {
-      f.sourceHashes["shell-process-group.ts"] = "changed";
-    },
-    (f: Fixture) => {
-      f.bash = "GNU bash, version 5.2.0";
-    },
-    (f: Fixture) => {
-      f.oraclePath = "/bin/sh";
-    },
+  const mutations = seededIdentityMutations<Fixture>(fuzzer.sourceFiles).concat([
     (f: Fixture) => {
       f.environment = { ...environment, locale: "C.UTF-8" };
     },
@@ -244,7 +224,7 @@ test("fixture validation rejects identity, grammar, encoding and process mutatio
       f.cases[0].bash.stdoutBase64 = Buffer.alloc(outputLimit).toString("base64");
       f.cases[0].bash.stderrBase64 = "AA==";
     },
-  ];
+  ]);
   assertFixtureRejections(validateFixture, { path, options, fixtureFor, mutations });
   assert.throws(() => validateFixture("shell-printf-seed-42.json", fixtureFor(), options), /seed/);
   const raw = fixtureFor();
@@ -331,8 +311,8 @@ for (const seed of [1, 42])
     assert.equal(
       hash(bytes),
       seed === 1
-        ? "c9fdeed8a4fce0197aa6aaa24e0f968ee090107b12c8cc988e73cdb58670df4f"
-        : "3518e90017930aaca63ff2d739fff0fd68656ce3aad8a6008c485ea8ff81ca55",
+        ? "31dd2c3ec042e47a1e0727ea89f590c64486ae5ae70310f52cd800e1f2591f9f"
+        : "71ecbc2118969b080b5fe13b347e3867d51fa07d301ebe8b92cc86ca851a439d",
     );
     const fixture: Fixture = JSON.parse(bytes.toString("utf8"));
     const cases = validateFixture(url.pathname, fixture, {

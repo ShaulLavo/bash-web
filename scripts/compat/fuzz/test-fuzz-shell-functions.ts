@@ -7,6 +7,7 @@ import {
   assertStrictMatches,
   grammarSeeds,
   observation,
+  seededIdentityMutations,
   syntheticFixture,
 } from "./fuzz-test-observation.ts";
 import assert from "node:assert/strict";
@@ -24,20 +25,16 @@ import {
   generateCases,
   generatedValues,
   generatedVariants,
-  healthy,
-  matches,
   matrixCases,
   maxGeneratedCount,
   optionsFor,
-  outputLimit,
   render,
-  run,
-  sourceFiles,
   validateFixture,
   values,
   valueVariants,
   variants,
 } from "../../fuzz-shell-functions.ts";
+import { healthy, matches, outputLimit, run } from "../../fuzz-shell-results.ts";
 
 import type { FuzzFixture, RecordedCase } from "../../fuzz-shell-results.ts";
 type Case = ReturnType<typeof generateCases>[number];
@@ -46,8 +43,8 @@ type Fixture = FuzzFixture<Case>;
 const options = { seed: 1, count: 0, timeoutMs: defaultTimeoutMs };
 const path = "shell-functions-seed-1.json";
 const fixtureHashes: Record<string, string> = {
-  1: "99868122df87bd81393604e86756aca10de4ec9bb8cad7ecf80a2ace856ae513",
-  42: "daad5040fdc79585f9997e40d8a3464bc7cf7c40fe14065320646305aa3f133b",
+  1: "15f718f2b654da237d573a4509c7f0237ead6c23c3a70872b84296e6bb6e3107",
+  42: "0f7c56956b6eae9ef60ce8fcd394fe798905907970d96ccaf6485ba1bb2ea08f",
 };
 
 const fixtureFor = () => syntheticFixture(fuzzer);
@@ -164,14 +161,7 @@ test("strict status/stdout health rejects unsupported, timeout and partial-outpu
 
 test("fixture validation rejects every identity and unhealthy-observation mutation", () => {
   assert.deepEqual(validateFixture(path, fixtureFor(), options), matrixCases());
-  const mutations: ((fixture: Fixture) => unknown)[] = [
-    (f) => f.schema++,
-    (f) => (f.sourceHash = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-functions.ts"] = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-control-flow.ts"] = "stale"),
-    (f) => (f.sourceHashes[sourceFiles[3]] = "stale"),
-    (f) => (f.bash = "GNU bash, version 5.2.0"),
-    (f) => (f.oraclePath = "/bin/bash"),
+  const mutations = seededIdentityMutations<Fixture>(fuzzer.sourceFiles).concat([
     (f) => (f.environment = { ...environment, locale: "C.UTF-8" }),
     (f) => (f.environment = { ...environment, shellArgs: ["--posix", "-c", "SCRIPT"] }),
     (f) => (f.provenance = "inferred"),
@@ -192,7 +182,7 @@ test("fixture validation rejects every identity and unhealthy-observation mutati
     (f) => (f.cases[0].bash.error = "ENOBUFS"),
     (f) => (f.cases[0].bash.stdoutBase64 = "not base64"),
     (f) => (f.cases[0].bash.stderrBase64 = Buffer.alloc(outputLimit + 1).toString("base64")),
-  ];
+  ]);
   assertFixtureRejections(validateFixture, { path, options, fixtureFor, mutations });
   assert.throws(() => validateFixture("other.json", fixtureFor(), options), /filename/);
   assert.throws(

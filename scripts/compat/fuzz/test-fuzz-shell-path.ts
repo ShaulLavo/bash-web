@@ -6,6 +6,7 @@ import {
   assertStrictMatches,
   grammarSeeds,
   observation,
+  seededIdentityMutations,
   syntheticFixture,
 } from "./fuzz-test-observation.ts";
 import assert from "node:assert/strict";
@@ -38,15 +39,12 @@ import {
   generateCases,
   generatedPaths,
   generatedValues,
-  healthy,
-  matches,
   matrixCases,
   manifestLimits,
   parseManifest,
   validateManifest,
   maxGeneratedCount,
   optionsFor,
-  outputLimit,
   probe,
   provision,
   removeSandbox,
@@ -58,6 +56,7 @@ import {
   validateFixture,
   variants,
 } from "../../fuzz-shell-path.ts";
+import { healthy, matches, outputLimit } from "../../fuzz-shell-results.ts";
 
 const parent = scratchParent();
 import type { FuzzFixture } from "../../fuzz-shell-results.ts";
@@ -67,8 +66,8 @@ type Fixture = FuzzFixture<Case>;
 const options = { seed: 1, count: 0, timeoutMs: defaultTimeoutMs };
 const fixturePath = "shell-path-seed-1.json";
 const fixtureHashes: Record<string, string> = {
-  "shell-path-seed-1.json": "2bda03e4886d8952ad5ce875fd1d7bd765f761e65cf57a4064e9933948c90d14",
-  "shell-path-seed-42.json": "b7c8cae2d78ec1dfbadc74eb85338d907fd2dd5232f10cc6d77d238256df127e",
+  "shell-path-seed-1.json": "a5597470260fec08f17b6980282f72190ba3b08efcd284eff823db2ab75406e7",
+  "shell-path-seed-42.json": "d01153ae77cd8b3f75c5c188ff02733101f9a65981517eae179582338b2586cb",
 };
 // Frozen before the manifest validator changed any harness source identity.
 // These independently pin every case and Bash observation, excluding metadata.
@@ -398,14 +397,7 @@ test("all transitive harness sources are pinned and raw bytes/status stay strict
 
 test("fixture identity rejects schema, grammar, oracle, environment, subset and raw-byte mutations", () => {
   assert.deepEqual(validateFixture(fixturePath, fixtureFor(), options), matrixCases());
-  const mutations: ((fixture: Fixture) => unknown)[] = [
-    (f) => f.schema++,
-    (f) => (f.sourceHash = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-path.ts"] = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-control-flow.ts"] = "stale"),
-    (f) => (f.sourceHashes["shell-process-group.ts"] = "stale"),
-    (f) => (f.bash = "GNU bash, version 5.2.0"),
-    (f) => (f.oraclePath = "/bin/bash"),
+  const mutations = seededIdentityMutations<Fixture>(fuzzer.sourceFiles).concat([
     (f) => (f.environment = { ...environment, filesystem: { schema: 1, nodes: [] } }),
     (f) => (f.provenance = "inferred"),
     (f) => (f.seed = -1),
@@ -422,7 +414,7 @@ test("fixture identity rejects schema, grammar, oracle, environment, subset and 
     (f) => (f.cases[0].bash.stdoutBase64 = "not-base64"),
     (f) => (f.cases[0].bash.stderrBase64 = "YQ"),
     (f) => (f.cases[0].bash.stdoutBase64 = Buffer.alloc(outputLimit + 1).toString("base64")),
-  ];
+  ]);
   assertFixtureRejections(validateFixture, { path: fixturePath, options, fixtureFor, mutations });
   assert.throws(
     () => validateFixture("shell-path-seed-42.json", fixtureFor(), options),

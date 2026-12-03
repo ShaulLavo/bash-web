@@ -324,3 +324,17 @@ Affected paths:
 - `shell/engine/src/parse.rs`.
 
 Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
+
+<a id="fuzz-harness-progress"></a>
+
+## Fuzz harness progress
+
+The first fuzz slice moved the shared harness for control flow, functions, job lifetime, path, printf, echo, braces and substitution boundaries into `scripts/fuzz-shell-results.ts`: options parsing for the seeded grammars, process execution and report driving, recording, and one frozen-fixture validator that takes each schema's oracle, provenance, filename and output rules as explicit inputs.
+Functions, job lifetime, path and printf now hash their own source, `fuzz-shell-results.ts` and `shell-process-group.ts`; they no longer depend on `fuzz-shell-control-flow.ts`. Echo hashes itself, printf, results and the process group.
+That slice refreshed only `sourceHash` and `sourceHashes` in the affected fixtures.
+
+The second slice shared option parsing and seeds: one flag reader behind the seeded and the brace/substitution CLIs, the `lcg` and `xorshift32` generators, the sampled-tuple case generator, and the coverage summaries. Each grammar keeps its own defaults, zero-seed state and usage text.
+
+The third slice moved the arithmetic and readonly drivers (options, fixture parsing, replay, execution, recording and reports) into `fuzz-shell-process.ts`. Each fuzzer passes its own case parser, fixture identity checks and report summary. Their fixtures now hash the entry script, `fuzz-shell-process.ts` and `fuzz-shell-results.ts`, because the runner takes its random generator from the results module.
+
+Still open: the words option parser (words hashes only its own source), the PATH fuzzer's private process runner, the P-family result codec, which has no `error` field and so cannot share the seeded codec without a fixture format change, and the brace/substitution `shrink` loops.
