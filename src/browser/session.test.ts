@@ -3,12 +3,12 @@ import { test, type TestContext } from "node:test";
 import type { Runtime } from "@waffle-os/runtime";
 import type { RuntimeConsumer } from "@waffle-os/runtime/adapter/host";
 import { ProcessIdentityAllocator } from "@waffle-os/runtime/adapter/host";
-import {
-  connectFilesystemIdentity,
-  createFilesystemIdentity,
-  reapFilesystem,
-} from "@waffle-os/runtime/adapter/host";
+import { revokeFilesystem } from "@waffle-os/runtime/adapter/host";
 import { BrowserSession } from "bash-web/session";
+import {
+  connectTestFilesystemIdentity,
+  createTestFilesystemIdentity,
+} from "../../tests/helpers/filesystem-identity";
 import { acquireBrowserRuntime } from "./runtime";
 
 function pendingRuntime(context: TestContext) {
@@ -24,7 +24,7 @@ function pendingRuntime(context: TestContext) {
     finishInitialization = resolve;
   });
   const consumers = new Set<RuntimeConsumer>();
-  const connections: ReturnType<typeof connectFilesystemIdentity>[] = [];
+  const connections: ReturnType<typeof connectTestFilesystemIdentity>[] = [];
   let processAdmissions = 0;
   let ownerDisposals = 0;
   const runtime = {
@@ -46,11 +46,11 @@ function pendingRuntime(context: TestContext) {
       },
       async drain() {},
       fork() {
-        const connection = connectFilesystemIdentity(createFilesystemIdentity());
+        const connection = connectTestFilesystemIdentity(createTestFilesystemIdentity());
         connections.push(connection);
         return connection.client;
       },
-      reap: reapFilesystem,
+      reap: revokeFilesystem,
     },
     async processes() {
       return {
@@ -133,7 +133,7 @@ test("borrowed runtime ignores storage selection and lease disposal leaves its o
   const fixture = pendingRuntime(context);
   const lease = acquireBrowserRuntime(
     { runtime: fixture.runtime },
-    { workerURL: "unused", search: "?mode=safe" },
+    { workerURL: "unused", search: "?storage=safe" },
   );
   assert.equal(lease.runtime, fixture.runtime);
   await lease.ready;

@@ -101,63 +101,53 @@ Memory metrics update on activity, not on a separate sampling timer.
 This policy belongs to the demo's `BrowserSession`, not to `createShell` or the
 borrowed Waffle runtime. There is no polling fallback for older browsers.
 
-## Storage ownership, waiting and disposal
+## Storage ownership and disposal
 
 The application owns storage selection and the runtime lifetime; Waffle owns
-storage locks, recovery and filesystem workers. The demo's `mountBrowser` borrows
+storage locks and the filesystem worker. The demo's `mountBrowser` borrows
 `{ runtime }` without disposing it, or accepts an `acquireRuntime()` factory
 returning `{ runtime, ready, dispose }`. A factory lease owns its preparation
 and must provide idempotent, awaited disposal even if preparation is still
-pending. Without either option, the host creates and owns one runtime. Its `mode`
-option accepts `"fast"` or `"memory"`. If omitted, `?mode=` selects that owned
-runtime's mode, defaulting to FAST when the query parameter is absent. SAFE and
-unknown values reject with `UNSUPPORTED_VFS` before runtime creation. An explicit
+pending. Without either option, the host creates and owns one runtime. Its `storage`
+option accepts `"indexeddb"` or `"memory"`. If omitted, `?storage=` selects that owned
+runtime's storage, defaulting to IndexedDB when the query parameter is absent. Other
+values reject with `INVALID_VFS_SETTINGS` before runtime creation. An explicit
 option takes precedence over the query. Borrowed runtimes and factory leases never
-read the mode selector. Their owner selects storage.
+read the selector. Their owner selects storage.
 
-FAST uses IndexedDB checkpoints. Memory mode is nonpersistent and loses all changes
-when its owner stops. This selection does not certify SAFE, bounded FAST pressure,
-or the failed-close native storage matrix.
+IndexedDB keeps the `waffle-workspace` workspace across reloads. Memory storage does
+not persist and loses all changes when its owner stops.
 
 `src/runtime/storage.ts` observes `runtime.filesystem.state` before shell
-admission. `opening` and `waiting` are not shell failures: the host shows
-“Waiting for another tab to release storage…” and keeps input disabled until
-storage is ready. The observer preserves an existing `onStateChange` callback
-and detaches its own listener after readiness, cancellation or failure. The
-shell's 60-second startup timeout begins **after** storage is ready. Initial
-`opening` has its own separate total 60-second guard; expiry reports “Browser storage
-did not become ready within 60 seconds.” A lock grant without ownership waiting does
-not extend this initial budget. Entering `waiting` disarms that guard.
-Waiting may last indefinitely while another tab owns the workspace, and the typed
-state remains `waiting` through recovery. After ownership waiting, the passive
-`filesystem-lock-acquired` milestone starts a fresh 60-second active-recovery guard,
-separate from both opening and shell startup. Repeated waiting states or milestones
-cannot erase or extend it.
-Expiry reports “Browser storage recovery did not finish within 60 seconds.”
-Ownership release normally lets the same runtime recover and continue without a
-reload. Readiness, failure, disposal and cancellation clear both guards and detach
-the milestone listener. Storage `failed`/`disposed` states are terminal, not a fallback
-to empty storage.
+admission. `opening` is not a shell failure: the host shows “Starting shell…” and
+keeps input disabled until storage is ready. The observer preserves an existing
+`onStateChange` callback and detaches its own listener after readiness, cancellation
+or failure. The shell's 60-second startup timeout begins **after** storage is ready.
+`opening` has its own separate 60-second guard; expiry reports “Browser storage
+did not become ready within 60 seconds.” Storage `failed`/`disposed` states are
+terminal, not a fallback to empty storage.
 
-The demo installs `createStorageStartup()` before creating its owned runtime or
-calling its runtime factory, so even a grant before the consumer subscribes retains
-its recovery budget. A borrowed runtime that is still opening needs its owner to
-create that signal before runtime construction, forward `onStartupStage` to its
-`observe` callback, and pass the same signal as `mountBrowser({ runtime, storageStartup })`.
-A borrowed ready runtime needs no startup signal. The guard measures elapsed time
-from local receipt of acquisition; worker timestamps are forwarded unchanged to
-diagnostics, not compared against another realm's clock.
+Waffle gives one owner a workspace at a time. The demo's runtimes use Waffle's default
+`onBusy: "error"`, so a second tab on the same workspace fails with `WORKSPACE_BUSY`;
+Restart opens it once the other tab closes. A `reloadGraceMs` of 3 seconds lets a
+reloaded page wait for the previous document to release the workspace. A runtime
+created with `onBusy: "wait"` stays `opening` while another tab owns the workspace,
+so the 60-second guard bounds that wait too. See Waffle's
+[persistence guide](https://github.com/ShaulLavo/waffle/blob/main/docs/guides/persist-the-filesystem.md).
+
+A workspace saved by the filesystem Waffle used before diskfs fails with
+`UNSUPPORTED_FORMAT`. Waffle neither reads nor migrates it. For the IndexedDB workspace
+it opened, the demo offers Start fresh: it disposes the failed runtime, deletes the old
+database (named after the workspace, with `metadata`, `journal` and `data` stores) and
+reloads. A database without those stores is never deleted. If another connection holds
+the old database open, Start fresh reports the workspace as open in another tab, and the
+browser finishes the delete once that connection closes.
 
 `storage-wait-requested` and `storage-wait-resolved` describe only this consumer's
 storage-readiness await. They remain distinct from `runtime-lease` preparation,
-which also joins caller registration, and from all existing runtime milestones.
+which also joins caller registration, and from Waffle's `filesystem-*` stages.
 They are fixed, passive diagnostics: observers cannot delay startup or reject it,
 and callbacks from a stopped generation cannot contaminate the next start.
-
-Backend contention policy belongs to the runtime owner, not the shell. At the
-pinned Waffle revision, OPFS waits and rejects takeover; IndexedDB defaults to
-takeover with optional `whenBusy: "wait"`. See Waffle's
-[storage ownership contract](https://github.com/ShaulLavo/waffle/blob/c1cb67c300439af24335d0b2ec481bfb52f79a01/docs/storage.md).
 
 Restart/stop cancels admission, joins pending session creation and awaits
 `BrowserSession.dispose()` before releasing an owned lease or creating its

@@ -77,7 +77,7 @@ test("only one typed name site changes, retaining dynamic original naming", () =
   const owned = promptHookCostsBody({ kind: "owned", name });
   assert.equal(original.split('"prompt-costs-" + Date.now()').length, 2);
   assert.equal(owned, original.replace('"prompt-costs-" + Date.now()', JSON.stringify(name)));
-  assert.equal(owned.includes('mode:"fast"'), true);
+  assert.equal(owned.includes('storage:"indexeddb"'), true);
 });
 
 function adapter(path = join(tmpdir(), "prompt-hook-unit-result.json")) {
@@ -145,7 +145,7 @@ test("hosted inventory is exactly H01/H02 and requires the flag before resources
 
 const costs = {
   lookupMemory: { median: 1, p95: 2, samples: 200 },
-  lookupFast: { median: 3, p95: 4, samples: 200 },
+  lookupIndexedDb: { median: 3, p95: 4, samples: 200 },
   enterToPromptWithout: { median: 5, p95: 6, samples: 50 },
   enterToPromptWith: { median: 7, p95: 8, samples: 50 },
   addedByHook: 2,

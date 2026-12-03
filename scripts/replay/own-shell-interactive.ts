@@ -2,6 +2,8 @@
 // Each time the guest would block for input, `next` decides what to feed it.
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import type { FilesystemClient } from "@waffle-os/runtime/adapter/node";
+import { installNodeWorkers, stopNodeWorkers } from "../build/node-worker-host.ts";
 export const api: typeof import("../build/waffle-node-api.ts") = await import(
   new URL("../../.build/node/api.mjs", import.meta.url).href
 );
@@ -32,7 +34,27 @@ export interface InteractiveRun {
   onWait?(milliseconds: number): void;
 }
 
-export function runInteractive({ args, terminal, next, onWait }: InteractiveRun) {
+/** Runs the guest on a fresh memory filesystem owned by a Node test runtime. */
+export async function runInteractive(run: InteractiveRun) {
+  installNodeWorkers();
+  const runtime = api.createRuntime({
+    filesystem: { storage: "memory" },
+    workers: { fs: new URL("../../.build/node/fs.mjs", import.meta.url) },
+  });
+  let fs: FilesystemClient | undefined;
+  try {
+    await runtime.filesystem.ready();
+    fs = new api.FilesystemClient(runtime.filesystem.fork());
+    return runGuest(run, fs);
+  } finally {
+    fs?.dispose();
+    fs?.connection.port.close();
+    await runtime.dispose();
+    await stopNodeWorkers();
+  }
+}
+
+function runGuest({ args, terminal, next, onWait }: InteractiveRun, fs: FilesystemClient) {
   const input = new api.PipeController({ relay: "manual" });
   const output: Uint8Array[] = [];
   const errors: Uint8Array[] = [];
@@ -42,7 +64,6 @@ export function runInteractive({ args, terminal, next, onWait }: InteractiveRun)
     written += bytes.length;
   };
   const namespaces: WebAssembly.Imports = {};
-  const fs = new api.MemFS();
   const wasi = new api.Wasi({
     namespaces,
     args: Array.from(args),

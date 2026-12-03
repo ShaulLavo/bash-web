@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
-import { Wasi, type Stream } from "@waffle-os/runtime/adapter/worker";
-import { MemFS } from "@waffle-os/runtime/adapter/worker";
+import { Wasi, type FileSystem, type Stream } from "@waffle-os/runtime/adapter/worker";
 
 import { leb, name, section } from "./wasm-binary";
+
+// The guest has no preopens and imports no path call, so any filesystem use is a test bug.
+const noFilesystem = new Proxy({} as FileSystem, {
+  get(_target, property) {
+    if (property === "locks") return undefined;
+    return () => {
+      throw new Error(`terminal guest touched the filesystem (${String(property)})`);
+    };
+  },
+});
 
 // Tiny original guest. Each exported four-i32 function calls its actual WASI import.
 // No SDK, utility artifact, runtime instance, or guest fixture rebuild is needed.
@@ -28,11 +37,10 @@ export function terminalGuest(stdio?: Partial<Record<0 | 1 | 2, Stream>>) {
       ),
     ),
   );
-  const fs = new MemFS();
   const wasi = new Wasi({
     args: [],
     env: {},
-    fs,
+    fs: noFilesystem,
     preopens: {},
     stdio,
     sleep() {},
@@ -68,5 +76,5 @@ export function terminalGuest(stdio?: Partial<Record<0 | 1 | 2, Stream>>) {
       flags: view.getUint16(120, true),
     };
   };
-  return { wasi, fs, view, bytes, io, poll };
+  return { wasi, view, bytes, io, poll };
 }

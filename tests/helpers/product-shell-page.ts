@@ -22,7 +22,7 @@ function element(id: string) {
 function mount() {
   const status = element("status");
   const runtime = createRuntime({
-    filesystem: { mode: "memory" },
+    filesystem: { storage: "memory" },
     workers: { fs: "/fs-worker.js" },
   });
   const editor = new Editor(element("editor"), {

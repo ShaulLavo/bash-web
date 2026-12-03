@@ -52,9 +52,13 @@ Either the utility is already installed on this runtime, or another file or dire
 
 The shell writes to a 256 KiB output ring, and the page has to drain it. When the ring is full, the shell waits. If your page stopped calling `shell.terminal.drain()`, the script blocks until you call it again. Drain on a timer, as in [Embed a shell in a page](guides/embed-in-a-page.md#run-a-script).
 
-## The page shows "Waiting for another tab to release storage"
+## The page shows `WORKSPACE_BUSY`
 
-Another tab owns the same browser storage. The runtime waits instead of failing, and recovery continues without a reload once the other tab releases. In the demo, the initial open gives up after 60 seconds, and recovery after a grant gets a fresh 60 seconds. A different storage mode avoids the wait: the demo accepts `?mode=memory` for storage that does not persist. See [Storage ownership](browser-runtime.md#storage-ownership-waiting-and-disposal).
+Another tab owns the same saved workspace. Waffle gives one tab a workspace at a time, so the second tab fails instead of sharing it. Close the other tab and press Restart. The demo accepts `?storage=memory` for storage that does not persist and is never busy. See [Storage ownership](browser-runtime.md#storage-ownership-and-disposal).
+
+## The page shows `UNSUPPORTED_FORMAT`
+
+The browser holds a workspace saved by the filesystem Waffle used before diskfs. Waffle no longer reads it. The demo offers Start fresh, which deletes that old database and reloads into a new workspace. Its files are lost.
 
 ## `Runtime is disposed`
 

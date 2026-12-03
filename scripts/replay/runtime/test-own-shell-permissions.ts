@@ -43,7 +43,7 @@ async function withRuntime(body: (runtime: Runtime, fs: FilesystemClient) => Pro
   installNodeWorkers();
   const runtime = waffle.createRuntime({
     filesystem: {
-      mode: "memory",
+      storage: "memory",
     },
     workers: {
       fs: new URL("../../../.build/node/fs.mjs", import.meta.url),
@@ -52,7 +52,7 @@ async function withRuntime(body: (runtime: Runtime, fs: FilesystemClient) => Pro
   let client: FilesystemClient | undefined;
   try {
     await runtime.filesystem.mkdirp("/permissions");
-    assert.equal(runtime.filesystem.vfs.implementation, "memory");
+    assert.equal(runtime.filesystem.vfs.storage, "memory");
     assert.equal(runtime.filesystem.vfs.persistent, false);
     client = new testApi.FilesystemClient(runtime.filesystem.fork());
     await body(runtime, client);

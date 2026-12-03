@@ -2,10 +2,11 @@
 import { installBase } from "@waffle-os/base";
 import { createRuntime, type Runtime } from "@waffle-os/runtime";
 import { type SharedFilesystemOptions } from "@waffle-os/runtime/adapter/host";
-import { withVfsImplementation } from "@waffle-os/runtime/testing/vfs-selector";
 import { mountBrowser, type BrowserRuntimeLease } from "../src/browser/main";
+import { RELOAD_GRACE_MS } from "../src/browser/runtime";
 import { DEFAULT_WORKSPACE } from "../src/browser/start-fresh";
 import { genericProgramLauncher } from "../src/runtime/program-launcher";
+import { runtimeStartupObserver } from "../src/runtime/startup-diagnostics";
 import { installShellCommands } from "../src/shell-commands";
 import { registerTestPrograms } from "./helpers/test-programs";
 import filesystemWorkerUrl from "../.build/browser/fs-worker.js?url";
@@ -51,25 +52,15 @@ async function prepareRg(runtime: ReturnType<typeof createRuntime>): Promise<voi
   };
 }
 
-function filesystemOptions(): Omit<SharedFilesystemOptions, "worker" | "mode"> & {
-  readonly mode?: "fast" | "memory";
-} {
+function filesystemOptions(): Omit<SharedFilesystemOptions, "worker"> {
   const query = new URLSearchParams(location.search);
-  const defaults = {
-    mode: "fast",
-  } as const;
-  if (query.get("test") !== "1") return defaults;
-  const name = query.get("workspace") ?? undefined;
-  if (query.get("storage") === "safe") return { ...defaults, name, mode: "safe" as never };
-  const whenBusy = query.get("whenBusy");
-  if (query.get("storage") === "opfs") {
-    if (whenBusy === "takeover") throw new TypeError('OPFS storage only supports whenBusy: "wait"');
-    return withVfsImplementation("opfs-memory", { ...defaults, name, mode: "fast" });
-  }
+  const reload = { reloadGraceMs: RELOAD_GRACE_MS };
+  if (query.get("test") !== "1")
+    return { storage: "indexeddb", name: DEFAULT_WORKSPACE, workspaceOwnership: reload };
   return {
-    ...defaults,
-    name,
-    whenBusy: whenBusy === "wait" ? "wait" : undefined,
+    storage: query.get("storage") === "opfs" ? "opfs" : "indexeddb",
+    name: query.get("workspace") ?? DEFAULT_WORKSPACE,
+    workspaceOwnership: { ...reload, onBusy: query.get("onBusy") === "wait" ? "wait" : "error" },
   };
 }
 
@@ -79,16 +70,16 @@ mountBrowser({
     const runtime = createRuntime({
       filesystem,
       workers: { fs: filesystemWorkerUrl },
-      onStartupStage,
+      onStartupStage: runtimeStartupObserver(onStartupStage),
     });
     const query = new URLSearchParams(location.search);
     if (query.get("test") === "1") window.readSortUniqOutput = () => readSortUniqOutput(runtime);
     if (
       query.get("test") === "1" &&
       query.get("storage") === "opfs" &&
-      runtime.filesystem.vfs.implementation !== "opfs-memory"
+      runtime.filesystem.vfs.storage !== "opfs"
     )
-      throw new Error("OPFS conformance selector did not reach the runtime");
+      throw new Error("OPFS storage selector did not reach the runtime");
     const registration = new AbortController();
     // Base registers every everyday family lazily on the caller's one runtime.
     const ready = Promise.all([
@@ -106,12 +97,9 @@ mountBrowser({
     return {
       runtime,
       ready,
-      // Start fresh checks and deletes IndexedDB only, so it is offered only when the runtime
-      // really uses IndexedDB (the URL's storage selector is ignored outside test mode).
-      workspace:
-        filesystem.mode === "fast" && runtime.filesystem.vfs.implementation === "indexeddb"
-          ? (filesystem.name ?? DEFAULT_WORKSPACE)
-          : undefined,
+      // Start fresh deletes IndexedDB only, so it is offered only when the runtime really uses
+      // IndexedDB (the URL's storage selector is ignored outside test mode).
+      workspace: runtime.filesystem.vfs.storage === "indexeddb" ? filesystem.name : undefined,
       dispose() {
         registration.abort(new Error("Test program registration was cancelled."));
         // The owner fences admitted filesystem work itself. Do not wait for a fetch

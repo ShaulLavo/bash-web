@@ -1,6 +1,6 @@
 export { createRuntime, pages } from "@waffle-os/runtime";
 export { Wasi } from "@waffle-os/runtime/adapter/node";
-export { MemFS } from "@waffle-os/runtime/adapter/node";
+export { FilesystemClient } from "@waffle-os/runtime/adapter/node";
 export { ProcessABI } from "@waffle-os/runtime/adapter/node";
 export { PipeController } from "@waffle-os/runtime/adapter/node";
 export { ExecutableRegistry } from "@waffle-os/runtime/adapter/node";

@@ -1,43 +1,46 @@
 import type { TestContext } from "node:test";
 import { createRuntime, type RuntimeOptions } from "@waffle-os/runtime";
-import { MemoryBackend } from "@waffle-os/runtime/adapter/host";
-import type { FilesystemConnection } from "@waffle-os/runtime/adapter/host";
-import { FilesystemService } from "@waffle-os/runtime/adapter/host";
+import { installFilesystemWorker } from "@waffle-os/runtime/adapter/worker";
 import {
   BrowserProcessBroker,
   type BrowserProcessBrokerOptions,
 } from "@waffle-os/runtime/adapter/host";
 
-// Only the browser Worker boundary is local. The runtime, reservation ledger,
-// filesystem protocol and process broker keep their public ownership paths.
-class FilesystemWorker extends EventTarget implements Worker {
+// Only the browser Worker boundary is local: Waffle's real kernel worker runs on this thread
+// behind a MessageChannel. The runtime, reservation ledger, filesystem protocol and process
+// broker keep their public ownership paths.
+export class FilesystemWorker extends EventTarget implements Worker {
   onerror: Worker["onerror"] = null;
-  onmessage: Worker["onmessage"] = null;
-  onmessageerror: Worker["onmessageerror"] = null;
-  private readonly service = new FilesystemService(new MemoryBackend());
-  private connection?: FilesystemConnection;
+  private readonly channel = new MessageChannel();
 
-  postMessage(message: { connect?: FilesystemConnection; dispose?: boolean }) {
-    if (message.connect) this.connect(message.connect);
-    if (message.dispose) {
-      this.terminate();
-      queueMicrotask(() => this.reply({ type: "filesystem-disposed" }));
-    }
+  constructor() {
+    super();
+    installFilesystemWorker(this.channel.port1);
   }
 
-  private connect(connection: FilesystemConnection) {
-    this.connection = connection;
-    this.service.connect(connection);
-    queueMicrotask(() => this.reply({ type: "filesystem-state", status: "ready" }));
+  get onmessage(): Worker["onmessage"] {
+    return this.channel.port2.onmessage as Worker["onmessage"];
   }
 
-  private reply(data: unknown) {
-    this.dispatchEvent(new MessageEvent("message", { data }));
+  set onmessage(listener: Worker["onmessage"]) {
+    this.channel.port2.onmessage = listener as MessagePort["onmessage"];
+  }
+
+  get onmessageerror(): Worker["onmessageerror"] {
+    return this.channel.port2.onmessageerror as Worker["onmessageerror"];
+  }
+
+  set onmessageerror(listener: Worker["onmessageerror"]) {
+    this.channel.port2.onmessageerror = listener as MessagePort["onmessageerror"];
+  }
+
+  postMessage(message: unknown, transfer?: Transferable[] | StructuredSerializeOptions) {
+    this.channel.port2.postMessage(message, transfer as Transferable[]);
   }
 
   terminate() {
-    this.service.dispose();
-    this.connection?.port.close();
+    this.channel.port1.close();
+    this.channel.port2.close();
   }
 }
 

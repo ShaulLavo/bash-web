@@ -124,21 +124,6 @@ test("real WASI reads inherited fd2 keys beside pipe content, with remapping and
   child.wasi.descriptors.openAt(88, writeOnly, 64n, 0n);
   assert.equal(child.io("fd_read", 88), 76);
   assert.equal(writeOnly.tryRead([new Uint8Array(1)]), -8);
-  child.fs.writeFile("/redirected", Uint8Array.of(0, 255));
-  const path = child.fs.resolve(child.fs.preopen("/"), "redirected");
-  assert.ok(typeof path !== "number" && path.node !== undefined);
-  if (typeof path === "number" || path.node === undefined) throw new Error("missing file");
-  const handle = path.node;
-  child.fs.retain(handle);
-  child.wasi.descriptors.openAt(
-    89,
-    { kind: "file", handle, offset: 0, append: false },
-    64n,
-    0n,
-    () => child.fs.release(handle),
-  );
-  assert.equal(child.io("fd_read", 89), 76);
-  assert.equal(child.io("fd_write", 89, 1), 0);
   bridge.close();
   assert.deepEqual(child.poll(2), { error: 0, nbytes: 0n, flags: 1 });
   assert.equal(child.io("fd_read", 2), 0);

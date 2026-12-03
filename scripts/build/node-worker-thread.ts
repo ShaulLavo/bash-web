@@ -25,6 +25,24 @@ interface DetachControl {
 
 type ControlMessage = AttachControl | DetachControl;
 
+/** Kernel request id a lease uses to dispose a session its page left open; page ids are positive. */
+const LEASE_DISPOSE_ID = -1;
+
+function disposeRequestId(payload: unknown): number | undefined {
+  if (!payload || typeof payload !== "object") return undefined;
+  const record = payload as { type?: unknown; id?: unknown };
+  if (record.type !== "dispose" || typeof record.id !== "number") return undefined;
+  return record.id;
+}
+
+/** Whether a kernel response answers one of `ids`' dispose requests, and if it succeeded. */
+function disposalResponse(message: unknown, ids: ReadonlySet<number>): boolean | undefined {
+  if (!message || typeof message !== "object") return undefined;
+  const record = message as { id?: unknown; ok?: unknown };
+  if (typeof record.id !== "number" || !ids.has(record.id)) return undefined;
+  return record.ok === true;
+}
+
 interface NormalizedOptions {
   readonly capture: boolean;
   readonly once: boolean;
@@ -312,19 +330,21 @@ if (!data.pooled) {
     let fsFailed = false;
     let disposedClean: boolean | null = null;
     let disposeWaiter: ((clean: boolean) => void) | null = null;
+    // The page's own dispose requests, plus the one this lease sends if the page never did.
+    const disposeIds = new Set<number>([LEASE_DISPOSE_ID]);
+    const settleDisposal = (ok: boolean) => {
+      const clean = ok && !fsFailed;
+      disposedClean = clean;
+      const notify = disposeWaiter;
+      disposeWaiter = null;
+      notify?.(clean);
+    };
     const scope = {
       onmessage: null as ((event: MessageEvent) => void) | null,
       postMessage(message: unknown, transfer: readonly unknown[] = []) {
         if (isDirtyCompletionMessage(message)) fsFailed = true;
-        const record = message as { type?: unknown; error?: unknown } | null;
-        if (record?.type === "filesystem-disposed") {
-          const clean = !fsFailed && typeof record.error !== "string";
-          disposedClean = clean;
-          const notify = disposeWaiter;
-          disposeWaiter = null;
-          notify?.(clean);
-          if (detached) return;
-        }
+        const disposal = disposalResponse(message, disposeIds);
+        if (disposal !== undefined) settleDisposal(disposal);
         if (detached || activeSeq !== seq) return;
         port.postMessage(message, filterTransfers(transfer));
       },
@@ -332,7 +352,8 @@ if (!data.pooled) {
     const triggerDispose = (resolve: (clean: boolean) => void) => {
       disposeWaiter = resolve;
       try {
-        scope.onmessage?.(new MessageEvent("message", { data: { dispose: true } }));
+        const data = { type: "dispose", id: LEASE_DISPOSE_ID };
+        scope.onmessage?.(new MessageEvent("message", { data }));
       } catch (error) {
         fsFailed = true;
         disposeWaiter = null;
@@ -349,6 +370,8 @@ if (!data.pooled) {
     };
     port.on("message", (payload) => {
       if (detached || activeSeq !== seq) return;
+      const disposeId = disposeRequestId(payload);
+      if (disposeId !== undefined) disposeIds.add(disposeId);
       try {
         scope.onmessage?.(new MessageEvent("message", { data: payload }));
       } catch (error) {
@@ -395,7 +418,7 @@ if (!data.pooled) {
     activeTrackInvoke = runTracked;
     activeOnPost = (message: unknown) => {
       if (isDirtyCompletionMessage(message)) dirtyCompletion = true;
-      else if (isCleanCompletionMessage(message, "standard")) cleanExits += 1;
+      else if (isCleanCompletionMessage(message)) cleanExits += 1;
     };
     activeDetach = async () => {
       detaching = true;

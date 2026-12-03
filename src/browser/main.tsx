@@ -17,7 +17,7 @@ import {
   type StartupSnapshot,
 } from "../runtime/startup-diagnostics";
 import { VfsError, type Runtime, type SharedFilesystemState } from "@waffle-os/runtime";
-import { createStorageStartup, waitForStorage } from "../runtime/storage";
+import { waitForStorage } from "../runtime/storage";
 import { acquireBrowserRuntime, type BrowserHostOptions } from "./runtime";
 import { START_FRESH_MESSAGES, startFresh, unreadableWorkspace } from "./start-fresh";
 export type { BrowserHostOptions, BrowserRuntimeLease } from "./runtime";
@@ -69,20 +69,6 @@ const cursorControls = [
 function preserveInputFocus(event: Event) {
   // Cancel the compatibility mousedown, not pointerdown, so iOS still delivers click.
   event.preventDefault();
-}
-
-function awaitStartupReady(
-  storageAndLease: Promise<void>,
-  terminalReady: Promise<Terminal | undefined>,
-  onStorageWaiting: (listener: () => void) => void,
-  onStorageSettled: () => void,
-): Promise<Terminal | undefined> {
-  const terminalFailedWhileWaiting = new Promise<never>((_, reject) => {
-    void terminalReady.catch((terminalError) => onStorageWaiting(() => reject(terminalError)));
-  });
-  return Promise.race([storageAndLease, terminalFailedWhileWaiting])
-    .finally(onStorageSettled)
-    .then(() => terminalReady);
 }
 
 function followViewport(node: Element, signal: AbortSignal) {
@@ -289,9 +275,7 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
         render();
         return;
       }
-      if (
-        !["starting", "waiting", "ready", "running", "interrupting", "exited"].includes(nextState)
-      ) {
+      if (!["starting", "ready", "running", "interrupting", "exited"].includes(nextState)) {
         const message = nextState.replace(/^(?:error|failed):\s*/, "");
         fail(message, expectedGeneration);
         return;
@@ -301,7 +285,7 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
         performance.mark("bash:ready");
       }
       state = nextState;
-      busy = nextState === "starting" || nextState === "waiting";
+      busy = nextState === "starting";
       if (terminal?.textarea) terminal.textarea.disabled = busy || nextState === "exited";
       render();
     }
@@ -372,11 +356,7 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
       const stopped = stop();
       const expectedGeneration = generation;
       const currentDiagnostics = (diagnostics = createStartupDiagnostics(expectedGeneration));
-      const storageStartup = options.storageStartup ?? createStorageStartup();
-      const onStartupStage: StartupObserver = (stage, timestamp) => {
-        storageStartup.observe(stage, timestamp);
-        currentDiagnostics.observe(stage, timestamp);
-      };
+      const onStartupStage: StartupObserver = currentDiagnostics.observe;
       state = "starting";
       storage = undefined;
       error = undefined;
@@ -419,33 +399,13 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
         leasedRuntime = lease.runtime;
         const controller = new AbortController();
         startup = controller;
-        let lockAcquired = false;
-        let storageIsWaiting = false;
-        let notifyStorageWaiting: (() => void) | undefined;
-        const unobserveLock = storageStartup.onLockAcquired(() => {
-          lockAcquired = true;
-          storageIsWaiting = false;
-        });
-        const onStorageWaiting = (listener: () => void) => {
-          if (storageIsWaiting && !lockAcquired) listener();
-          else notifyStorageWaiting = listener;
-        };
         const storageAndLease = Promise.all([
           lease.ready,
           waitForStorage(lease.runtime, controller.signal, {
-            startup: storageStartup,
             onStartupStage,
             onState(nextStorage) {
               if (generation !== expectedGeneration || handle.signal.aborted) return;
               storage = nextStorage;
-              storageIsWaiting = nextStorage.status === "waiting" && !lockAcquired;
-              if (storageIsWaiting) notifyStorageWaiting?.();
-              if (nextStorage.status === "opening" || nextStorage.status === "waiting")
-                receiveState(
-                  nextStorage.status === "waiting" ? "waiting" : "starting",
-                  expectedGeneration,
-                );
-              else if (nextStorage.status === "ready") receiveState("starting", expectedGeneration);
               render();
             },
           }),
@@ -454,16 +414,9 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
         });
         // Pre-warm shell WASM fetch and compilation alongside terminal and storage startup.
         void prewarmShell(lease.runtime, onStartupStage);
-        // Surface INVALID_VFS_FORMAT recovery first, unless waiting for another tab's lock.
-        const current = await awaitStartupReady(
-          storageAndLease,
-          terminalReady,
-          onStorageWaiting,
-          () => {
-            unobserveLock();
-            notifyStorageWaiting = undefined;
-          },
-        );
+        // Surface an unreadable workspace (and its Start fresh) before a terminal failure.
+        await storageAndLease;
+        const current = await terminalReady;
         if (!current || generation !== expectedGeneration || handle.signal.aborted) return;
         markStartup(onStartupStage, "session-create-requested");
         await createSession(current, lease.runtime, expectedGeneration, controller, onStartupStage);
@@ -506,8 +459,6 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
             nextState === "failed" && detail ? `failed: ${detail}` : nextState,
             expectedGeneration,
           ),
-        onStorageState: (nextState) =>
-          receiveState(nextState.status === "waiting" ? "waiting" : "starting", expectedGeneration),
       });
       pendingSession = pending;
       let created: BrowserSession;
@@ -782,9 +733,7 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
             {busy && (
               <div class="loading-overlay" role="status">
                 <span class="loading-dot" />
-                {state === "waiting"
-                  ? "Waiting for another tab to release storage…"
-                  : "Starting shell…"}
+                Starting shell…
               </div>
             )}
           </div>
