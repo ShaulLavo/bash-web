@@ -383,16 +383,16 @@ export async function collectChild(
     timedOut = true;
     stop("ETIMEDOUT");
   }, timeoutMs);
-  for (const name of ["stdout", "stderr"] as const)
-    child[name].on("data", (chunk: Buffer) => {
-      bytes += chunk.length;
-      if (bytes > outputLimit) stop("ENOBUFS");
-      else chunks[name].push(chunk);
-    });
-  child.once("error", (failure: NodeJS.ErrnoException) => {
-    error ??= failure.code ?? "SPAWN_ERROR";
-  });
   try {
+    for (const name of ["stdout", "stderr"] as const)
+      child[name].on("data", (chunk: Buffer) => {
+        bytes += chunk.length;
+        if (bytes > outputLimit) stop("ENOBUFS");
+        else chunks[name].push(chunk);
+      });
+    child.once("error", (failure: NodeJS.ErrnoException) => {
+      error ??= failure.code ?? "SPAWN_ERROR";
+    });
     const result = await childClosed(child);
     return {
       ...result,

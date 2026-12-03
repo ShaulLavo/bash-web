@@ -2057,15 +2057,15 @@ impl<'a> Lexer<'a> {
             if Self::closes_extglob_group(c, &mut depth) {
                 return;
             }
-            match c {
-                '\\' => self.read_extglob_group_escape(word),
-                // Quotes inside a group make their text literal:
-                // `@(a|'b)')` has the alternative `b)`.
-                '\'' | '"' => {
-                    word.pop();
-                    self.read_extglob_group_quote(word, c);
-                }
-                _ => {}
+            if c == '\\' {
+                self.read_extglob_group_escape(word);
+                continue;
+            }
+            // Quotes inside a group make their text literal:
+            // `@(a|'b)')` has the alternative `b)`.
+            if matches!(c, '\'' | '"') {
+                word.pop();
+                self.read_extglob_group_quote(word, c);
             }
         }
     }
