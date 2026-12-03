@@ -311,8 +311,8 @@ for (const seed of [1, 42])
     assert.equal(
       hash(bytes),
       seed === 1
-        ? "31dd2c3ec042e47a1e0727ea89f590c64486ae5ae70310f52cd800e1f2591f9f"
-        : "71ecbc2118969b080b5fe13b347e3867d51fa07d301ebe8b92cc86ca851a439d",
+        ? "bf67cead7cadf96ac5bbee601cca700e56eb56946fb6cc1b32140b9140245145"
+        : "bd4ddbe8bf53ef8bc02105941450ead40431700f431d8d1581667635ddbd7d2a",
     );
     const fixture: Fixture = JSON.parse(bytes.toString("utf8"));
     const cases = validateFixture(url.pathname, fixture, {

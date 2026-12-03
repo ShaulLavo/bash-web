@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { isRecord, xorshift32, type Random } from "./fuzz-shell-results.ts";
+import { isRecord, readPathFlag, xorshift32, type Random } from "./fuzz-shell-results.ts";
 
 type ProcessResult = {
   status: number | null;
@@ -162,11 +162,7 @@ function optionsFor(args: string[], spec: ProcessFuzzerSpec<ProcessCase>): Proce
     if (name === "--count") options.count = Number(value);
     else if (name === "--seed") options.seed = Number(value) >>> 0;
     else if (name === "--timeout-ms") options.timeout = Number(value);
-    else if (name === "--shell") options.shell = resolve(value);
-    else if (name === "--output") options.output = resolve(value);
-    else if (name === "--record") options.record = resolve(value);
-    else if (name === "--replay") options.replays.push(resolve(value));
-    else throw new Error(`unknown option ${name}`);
+    else if (!readPathFlag(options, name, value)) throw new Error(`unknown option ${name}`);
   }
   if (!Number.isSafeInteger(options.count) || options.count < 0) throw new Error("invalid count");
   if (!Number.isSafeInteger(options.timeout) || options.timeout < 1)

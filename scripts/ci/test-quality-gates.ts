@@ -502,6 +502,14 @@ test("every baseline fingerprint needs its own reason, including new entries", (
   );
 });
 
+test("duplicate baselines accept independent look-alikes with a reason", () => {
+  const baseline = explainedBaseline();
+  const reasons = {
+    [cloneId]: { kind: "independent", reason: "One-field struct updates on two unrelated types." },
+  };
+  assert.deepEqual(parseDuplicateBaseline({ ...baseline, reasons }).reasons, reasons);
+});
+
 test("record only removes fingerprints and lowers multiplicities without inventing reasons", () => {
   const baseline = parseDuplicateBaseline(explainedBaseline());
   assert.deepEqual(shrinkDuplicateBaseline(baseline, {}), {

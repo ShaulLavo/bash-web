@@ -3,7 +3,6 @@
   "fingerprints": {
     "0076d082fe35dba7": 1,
     "0424aabc5636df65": 1,
-    "0ab088af8fa38b45": 1,
     "0f197f1f9e6675b8": 1,
     "11371444ed1e6b1a": 1,
     "11da20f3a1435317": 1,
@@ -12,7 +11,6 @@
     "20320fefbe33f3ae": 1,
     "29a29b9125718f4b": 1,
     "3713eb4518c4258e": 1,
-    "4442240b509ff601": 1,
     "4633028ff88de7e3": 1,
     "471ef5d266a491dc": 1,
     "48234c260f73d9f4": 1,
@@ -30,11 +28,8 @@
     "79b30820468265aa": 1,
     "7aedceb89b528788": 1,
     "7e201cd92502e643": 1,
-    "7e3fd5390a29cbf4": 1,
     "8349bddfabd5cc9f": 1,
     "88f9872096175bb2": 1,
-    "8b7663f4a941e83a": 1,
-    "8cefc1df885ff6e8": 1,
     "9037e482551f2b44": 1,
     "93df1a7e12361b9d": 1,
     "95786c2b39617a6e": 1,
@@ -62,7 +57,6 @@
     "e62d1512947fb93a": 1,
     "e8fab7ef708b5932": 1,
     "ec19bc18f66e1829": 1,
-    "f633f30a6b37d90d": 1,
     "f6e4744859f335e2": 1,
     "f851dd81af618b14": 1,
     "f8578049c417a310": 1,
@@ -77,11 +71,6 @@
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:4927-4937 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5072-5082 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
       "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "0ab088af8fa38b45": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/interpreter.rs:2716-2729 (start); shell/engine/src/interpreter.rs:2838-2851 (process_body); interpreter.rs is under the prompt/session integration and the neutral-support migration. Concurrent edits to context, process group, and cancellation paths are not safe in this lane.",
-      "plan": "plans/008-duplicate-baseline.md#engine-interpreter"
     },
     "0f197f1f9e6675b8": {
       "kind": "fixture",
@@ -118,11 +107,6 @@
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:756-763 (tick); shell/parser/src/parser/mod.rs:780-787 (tick_units); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
       "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "4442240b509ff601": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-control-flow.ts:946-958 (run); scripts/fuzz-shell-path.ts:642-654 (run); The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-execution"
     },
     "4633028ff88de7e3": {
       "kind": "fixture",
@@ -198,29 +182,14 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/process.rs:981-986 (dropped_pending_finish_preserves_abandon_cleanup); shell/engine/src/process.rs:1191-1196 (dropped_group_transfers_confirmed_cleanup_to_executor); preserve scenario-specific failure evidence."
     },
-    "7e3fd5390a29cbf4": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-braces.ts:770-777 (shrink); scripts/fuzz-shell-substitution-boundaries.ts:657-664 (shrink); The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-execution"
-    },
     "8349bddfabd5cc9f": {
       "kind": "fixture",
-      "reason": "Cancellable park stand-in in an engine unit test (shell/engine/src/interpreter.rs) and in the words integration test crate; integration tests cannot import cfg(test) helpers, and exporting this fixture would add test-only surface to the public engine API."
+      "reason": "Cancellable park program registered on InProcessHost in an interpreter unit test (shell/engine/src/interpreter.rs) and in the words integration crate; integration tests cannot import cfg(test) helpers, and sharing it would add a test-only registration method to the public InProcessHost API."
     },
     "88f9872096175bb2": {
       "kind": "deferred",
       "reason": "Remove shell/engine/src/expand.rs:2880-2887 (pattern); shell/engine/src/expand.rs:2892-2899 (conditional_pattern); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
       "plan": "plans/008-duplicate-baseline.md#engine-expansion"
-    },
-    "8b7663f4a941e83a": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-arithmetic.ts:114-119 (optionsFor); scripts/fuzz-shell-words.ts:173-178 (parseArgs); Fuzzer source files and shared helpers are hashed into frozen scripts/fixtures records. This lane may not change those records. Extraction needs a separate provenance-reviewed change that proves frozen case and oracle bytes stay identical.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-options"
-    },
-    "8cefc1df885ff6e8": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/lexer.rs:1350-1361 (read_word_from); shell/parser/src/parser/lexer.rs:1678-1689 (read_continuation_into); The lexer is protected parser-provenance code. Command substitution and expansion have different quote contexts; a shared transition helper needs the parser API and substitution-boundary regressions together.",
-      "plan": "plans/008-duplicate-baseline.md#parser-scanner"
     },
     "9037e482551f2b44": {
       "kind": "fixture",
@@ -343,10 +312,6 @@
     "ec19bc18f66e1829": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:1722-1731 (runtime_pipeline_builtins_external_and_fs_share_descriptor_namespace); shell/engine/src/runtime/tests.rs:1993-2003 (external_after_builtin_pipeline_starts_a_fresh_runtime_job); preserve scenario-specific failure evidence."
-    },
-    "f633f30a6b37d90d": {
-      "kind": "fixture",
-      "reason": "Delegating ProcessHost wrapper in an engine unit test (interpreter/command_builtin/tests.rs) and in the words integration test crate; integration tests cannot import cfg(test) helpers, and exporting this fixture would add test-only surface to the public engine API."
     },
     "f6e4744859f335e2": {
       "kind": "fixture",

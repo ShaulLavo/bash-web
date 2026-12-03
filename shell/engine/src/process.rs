@@ -268,6 +268,36 @@ macro_rules! forward_process_waits {
 }
 pub use forward_process_waits;
 
+/// Forward unchanged process-group operations in a host wrapper that customizes other operations.
+#[macro_export]
+macro_rules! forward_process_groups {
+    ($inner:ident) => {
+        fn detach_group(
+            &self,
+            group: $crate::process::GroupId,
+        ) -> $crate::executor::JoinHandle<Result<(), $crate::process::ProcessError>> {
+            self.$inner.detach_group(group)
+        }
+        fn kill_group(
+            &self,
+            group: $crate::process::GroupId,
+            signal: i32,
+        ) -> Result<(), $crate::process::ProcessError> {
+            self.$inner.kill_group(group, signal)
+        }
+        fn wait_group(
+            &self,
+            group: $crate::process::GroupId,
+        ) -> futures::future::LocalBoxFuture<'static, Result<(), $crate::process::ProcessError>> {
+            self.$inner.wait_group(group)
+        }
+        fn abandon_group(&self, group: $crate::process::GroupId, signal: i32) {
+            self.$inner.abandon_group(group, signal)
+        }
+    };
+}
+pub use forward_process_groups;
+
 /// Group drains shared by every observer of a group. The registry keeps only
 /// weak handles: it must never own a drain that captures its host. Detach and
 /// abandon keep their own strong handles.

@@ -1291,14 +1291,10 @@ impl<'a> Lexer<'a> {
                 while let Some(c) = self.peek_char() {
                     word.push(c);
                     self.advance();
+                    if Self::closes_extglob_group(c, &mut depth) {
+                        break;
+                    }
                     match c {
-                        '(' => depth += 1,
-                        ')' => {
-                            depth -= 1;
-                            if depth == 0 {
-                                break;
-                            }
-                        }
                         '\\' => {
                             if let Some(esc) = self.peek_char() {
                                 if matches!(esc, '$' | '`') {
@@ -1598,25 +1594,18 @@ impl<'a> Lexer<'a> {
                 }
                 Some('(') if self.extglob_bang && content.ends_with(['@', '?', '*', '+', '!']) => {
                     // `"$*"*@(.py|cc)`: an extglob group after a quoted start.
-                    let mut depth = 0usize;
+                    let mut depth = 0;
                     while let Some(c) = self.peek_char() {
                         content.push(c);
                         self.advance();
-                        match c {
-                            '(' => depth += 1,
-                            ')' => {
-                                depth -= 1;
-                                if depth == 0 {
-                                    break;
-                                }
-                            }
-                            '\\' => {
-                                if let Some(e) = self.peek_char() {
-                                    content.push(e);
-                                    self.advance();
-                                }
-                            }
-                            _ => {}
+                        if Self::closes_extglob_group(c, &mut depth) {
+                            break;
+                        }
+                        if c == '\\'
+                            && let Some(e) = self.peek_char()
+                        {
+                            content.push(e);
+                            self.advance();
                         }
                     }
                     flags.has_unquoted_glob = true;
@@ -2106,6 +2095,20 @@ impl<'a> Lexer<'a> {
         }
         self.advance();
         true
+    }
+
+    /// Tracks extglob group nesting: `(` opens a level and `)` closes one.
+    /// True when `ch` closes the outermost group.
+    fn closes_extglob_group(ch: char, depth: &mut usize) -> bool {
+        match ch {
+            '(' => *depth += 1,
+            ')' => {
+                *depth -= 1;
+                return *depth == 0;
+            }
+            _ => {}
+        }
+        false
     }
 
     fn push_extglob_literal(word: &mut String, ch: char) {

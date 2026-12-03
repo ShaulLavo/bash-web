@@ -8,7 +8,7 @@ const root = resolve(import.meta.dirname, "../..");
 export const duplicateModes = ["exact", "rust-structural"] as const;
 type DuplicateMode = (typeof duplicateModes)[number];
 type Reason =
-  | { kind: "upstream" | "generated" | "fixture"; reason: string }
+  | { kind: "upstream" | "generated" | "fixture" | "independent"; reason: string }
   | { kind: "deferred"; reason: string; plan: string };
 type Baseline = {
   version: 1;
@@ -91,8 +91,11 @@ function parseReason(value: unknown): Reason {
   const reason = oneLine(entry.reason);
   if (entry.kind === "deferred") return { kind: entry.kind, reason, plan: oneLine(entry.plan) };
   assert.ok(
-    entry.kind === "upstream" || entry.kind === "generated" || entry.kind === "fixture",
-    "Reason kind must be upstream, generated, fixture, or deferred",
+    entry.kind === "upstream" ||
+      entry.kind === "generated" ||
+      entry.kind === "fixture" ||
+      entry.kind === "independent",
+    "Reason kind must be upstream, generated, fixture, independent, or deferred",
   );
   return { kind: entry.kind, reason };
 }
