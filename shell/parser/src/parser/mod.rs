@@ -1935,7 +1935,7 @@ impl<'a> Parser<'a> {
             // Read `((init; cond; step))` as written (see read_dparen_body_checked).
             let body = match self.lexer.read_dparen_body_checked() {
                 Ok(body) => body,
-                Err(false) => return Err(self.lexer_eof()),
+                Err(false) => return Err(self.unterminated_substitution_error()),
                 Err(true) => {
                     return Err(Error::parse("unexpected end of input in for loop".to_string()));
                 }
@@ -2759,7 +2759,7 @@ impl<'a> Parser<'a> {
                     self.current_token = Some(tokens::Token::LeftParen);
                     return self.parse_subshell();
                 }
-                Err(false) => return Err(self.lexer_eof()),
+                Err(false) => return Err(self.unterminated_substitution_error()),
             };
             self.advance();
             return Ok(CompoundCommand::Arithmetic(body));

@@ -2408,25 +2408,31 @@ impl<'a> Lexer<'a> {
                 return true;
             }
         }
-        // Raw text (a fused `$((` span) fails only at the end of input. Bash
-        // has parsed the command bodies closed inside it, then parses from
-        // the outermost open command frame.
         let body = match content {
             Some(out) => &out[start..],
             None => skipped.as_str(),
         };
+        self.note_unterminated(&scanner, body);
+        false
+    }
+
+    /// The end of input inside `text`, read by `scanner`: record the open
+    /// delimiter, and the command bodies bash parses before reporting it.
+    /// Raw text (a fused `$((` span, an arithmetic command) fails only at the
+    /// end of input. Bash has parsed the command bodies closed inside it,
+    /// then parses from the outermost open command frame.
+    fn note_unterminated(&mut self, scanner: &super::subst_scan::SubstScanner, text: &str) {
         self.note_eof(scanner.open_delimiter());
         self.unterminated_substitution = Some(UnterminatedSubstitution {
             closed: scanner
                 .opaque_commands()
                 .iter()
-                .map(|&(from, to)| body[from..to].to_string())
+                .map(|&(from, to)| text[from..to].to_string())
                 .collect(),
             open: scanner
                 .unterminated_command_start()
-                .map(|from| body[from..].to_string()),
+                .map(|from| text[from..].to_string()),
         });
-        false
     }
 
     /// Read parameter expansion content after `${`, handling nested braces and quotes.
@@ -2540,7 +2546,8 @@ impl<'a> Lexer<'a> {
     /// way, so `<<` is a shift and spacing survives for `type`. On failure,
     /// `Err(true)` when a `)` closed the inner `(` alone (`((cmd) )`), which
     /// bash reads as nested subshells; `Err(false)` when input ran out,
-    /// with the innermost open delimiter recorded for [`Self::eof_close`].
+    /// with the innermost open delimiter recorded for [`Self::eof_close`]
+    /// and the command bodies inside for [`Self::unterminated_substitution`].
     pub fn read_dparen_body_checked(&mut self) -> Result<String, bool> {
         let mut body = String::new();
         let mut depth = 0usize;
@@ -2580,13 +2587,14 @@ impl<'a> Lexer<'a> {
             }
             body.push(c);
         }
-        // Name what bash's reader was still inside: rescan the text as the
-        // body of `$((`, which also tracks quotes, backticks and `$(`.
+        // Rescan the text as the body of `$((`, which also tracks quotes,
+        // backticks and the `$(` bodies bash parses inside it.
+        let text = format!("({body}");
         let mut scanner = super::subst_scan::SubstScanner::new();
-        for c in std::iter::once('(').chain(body.chars()) {
+        for c in text.chars() {
             scanner.feed(c);
         }
-        self.note_eof(scanner.open_delimiter());
+        self.note_unterminated(&scanner, &text);
         Err(false)
     }
 

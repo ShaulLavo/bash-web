@@ -1649,6 +1649,8 @@ fn unterminated_targets_name_the_innermost_open_delimiter() {
         ("((", ')'),
         ("(( \"a", '"'),
         ("for (( i=\"", '"'),
+        ("(( $(echo", ')'),
+        ("for (( i=$(echo", ')'),
     ] {
         let expected = format!("unexpected EOF while looking for matching `{close}'");
         assert_eq!(parse_error_message(source), expected, "{source:?}");
@@ -1666,9 +1668,22 @@ fn parse_error_message(source: &str) -> String {
 #[test]
 fn open_substitution_targets_keep_body_syntax_errors() {
     // GNU Bash 5.3 reports these as `syntax error near unexpected token ...
-    // while looking for matching `)'` with status 127: the open body stops
-    // at a token before the input ends.
-    for source in ["{ :; } > <(echo <", "cat <<>(echo <", "echo $(echo ;;"] {
+    // while looking for matching `)'` with status 127: a command body, even
+    // one inside an unclosed `((` or `for ((`, stops at a token before the
+    // input ends.
+    for source in [
+        "{ :; } > <(echo <",
+        "cat <<>(echo <",
+        "echo $(echo ;;",
+        "echo $( (( $(echo ;;",
+        "echo $(for (( i=$(echo ;;",
+        "{ :; } > <( (( $(echo ;;",
+        "(( $(echo ;;",
+        "(( \"$(echo ;;",
+        "(( $(echo ;;) ",
+        "for (( i=$(echo ;;",
+        "for (( $(echo ;;); ",
+    ] {
         let result = Parser::new(source).parse();
         assert!(
             matches!(result, Err(Error::ShellWord { .. })),
