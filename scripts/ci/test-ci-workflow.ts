@@ -504,14 +504,17 @@ test("shell notices have exactly one native producer and a Cargo-free browser co
 test("compatibility reuses the shared node build while standalone commands still build fresh", () => {
   const observation = expanded(commands(jobs()["own-shell-observation"]));
   assert.doesNotMatch(observation, /node scripts\/build-node-harness\.ts/);
-  assert.equal(observation.match(/node scripts\/compat\/bash-compat\.ts/g)?.length, 1);
+  const frozenReplay =
+    "BASH_COMPAT_MODE=frozen BASH_COMPAT_ENGINES=own-shell node --max-old-space-size=128 scripts/compat/bash-compat.ts";
+  assert.equal(observation.match(/scripts\/compat\/bash-compat\.ts/g)?.length, 1);
+  assert.ok(observation.includes(frozenReplay));
   const run = commands(jobs()["own-shell-observation"]);
   assert.ok(
     run.indexOf("npm run fuzz:shell-echo:ci") < run.indexOf("npm run compat:shell:prebuilt"),
   );
   assert.equal(
     expanded("npm run compat:shell"),
-    "node scripts/build-node-harness.ts && BASH_COMPAT_MODE=frozen BASH_COMPAT_ENGINES=own-shell node scripts/compat/bash-compat.ts",
+    `node scripts/build-node-harness.ts && ${frozenReplay}`,
   );
   for (const name of ["test:shell:scoreboard", "compat:shell"])
     assert.equal(
