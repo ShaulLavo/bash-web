@@ -110,9 +110,20 @@ type FakeRequest = {
   onblocked?: () => void;
 };
 
+interface FakeStoredDatabase {
+  readonly name: string;
+  readonly stores: readonly string[];
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
 /** An IndexedDB with one stored database, whose delete succeeds or is blocked by a connection. */
-function databases(stored: { name: string; stores: string[] } | undefined, blocked = false) {
+function databases(
+  stored: FakeStoredDatabase | undefined,
+  options: { readonly blocked?: boolean; readonly stallOpen?: boolean } = {},
+) {
   const calls: string[] = [];
+  let releaseDelete: (() => void) | undefined;
+  let releaseStalledOpen: (() => void) | undefined;
   const request = (body: (request: FakeRequest) => void) => {
     const pending: FakeRequest = {};
     queueMicrotask(() => body(pending));
@@ -124,6 +135,14 @@ function databases(stored: { name: string; stores: string[] } | undefined, block
     },
     open(name: string) {
       calls.push(`open ${name}`);
+      if (options.stallOpen) {
+        const pending: FakeRequest = {};
+        releaseStalledOpen = () => {
+          pending.result = { close: () => calls.push(`late-close ${name}`) };
+          pending.onsuccess?.();
+        };
+        return pending;
+      }
       return request((pending) => {
         if (stored?.name !== name) {
           pending.transaction = { abort: () => calls.push(`abort ${name}`) };
@@ -133,7 +152,29 @@ function databases(stored: { name: string; stores: string[] } | undefined, block
           return;
         }
         pending.result = {
-          objectStoreNames: { contains: (store: string) => stored.stores.includes(store) },
+          objectStoreNames: {
+            length: stored.stores.length,
+            contains: (store: string) => stored.stores.includes(store),
+          },
+          transaction: () => {
+            const tx: { oncomplete?: () => void } = {};
+            let pendingReads = 0;
+            return {
+              set oncomplete(fn: (() => void) | undefined) {
+                tx.oncomplete = fn;
+              },
+              objectStore: () => ({
+                get: (key: string) => {
+                  pendingReads++;
+                  return request((read) => {
+                    read.result = stored.metadata?.[key];
+                    read.onsuccess?.();
+                    if (--pendingReads === 0) queueMicrotask(() => tx.oncomplete?.());
+                  });
+                },
+              }),
+            };
+          },
           close: () => calls.push(`close ${name}`),
         };
         pending.onsuccess?.();
@@ -141,13 +182,29 @@ function databases(stored: { name: string; stores: string[] } | undefined, block
     },
     deleteDatabase(name: string) {
       calls.push(`delete ${name}`);
-      return request((pending) => (blocked ? pending.onblocked?.() : pending.onsuccess?.()));
+      return request((pending) => {
+        if (!options.blocked) {
+          pending.onsuccess?.();
+          return;
+        }
+        releaseDelete = () => pending.onsuccess?.();
+        pending.onblocked?.();
+      });
     },
   };
-  return { calls, factory: factory as unknown as WorkspaceDatabases };
+  return {
+    calls,
+    factory: factory as unknown as WorkspaceDatabases,
+    finishBlockedDelete: () => releaseDelete?.(),
+    finishStalledOpen: () => releaseStalledOpen?.(),
+  };
 }
 
-const legacy = { name: "waffle-workspace", stores: ["metadata", "journal", "data"] };
+const legacy: FakeStoredDatabase = {
+  name: "waffle-workspace",
+  stores: ["metadata", "journal", "data"],
+  metadata: { "waffle:owner": "waffle-fast-workspace", format: "waffle-indexeddb-v0" },
+};
 
 test("Start fresh deletes the old-format workspace database", async () => {
   const { calls, factory } = databases(legacy);
@@ -157,20 +214,70 @@ test("Start fresh deletes the old-format workspace database", async () => {
     "close waffle-workspace",
     "delete waffle-workspace",
   ]);
+  const legacyByFormat = databases({
+    name: "waffle-workspace",
+    stores: ["metadata", "journal", "data"],
+    metadata: { format: "waffle-indexeddb-v1" },
+  });
+  assert.equal(
+    await deleteLegacyWorkspace({ name: "waffle-workspace" }, legacyByFormat.factory),
+    "deleted",
+  );
 });
 
-test("Start fresh reports another connection holding the old database as busy", async () => {
-  const { factory } = databases(legacy, true);
-  assert.equal(await deleteLegacyWorkspace({ name: "waffle-workspace" }, factory), "busy");
+test("Start fresh reports another connection holding the old database as busy and allows retries", async () => {
+  const blocked = databases(legacy, { blocked: true });
+  assert.equal(await deleteLegacyWorkspace({ name: "waffle-workspace" }, blocked.factory), "busy");
+  // Retrying while the queued delete is still blocked returns busy immediately without re-opening.
+  assert.equal(await deleteLegacyWorkspace({ name: "waffle-workspace" }, blocked.factory), "busy");
+  assert.deepEqual(blocked.calls, [
+    "open waffle-workspace",
+    "close waffle-workspace",
+    "delete waffle-workspace",
+  ]);
+  blocked.finishBlockedDelete();
+  // A cross-tab blocked delete that stalls open() also resolves busy and closes any late handle.
+  const stalled = databases(legacy, { stallOpen: true });
+  assert.equal(
+    await deleteLegacyWorkspace({ name: "waffle-workspace" }, stalled.factory, {
+      openTimeoutMs: 10,
+    }),
+    "busy",
+  );
+  stalled.finishStalledOpen();
+  assert.deepEqual(stalled.calls, ["open waffle-workspace", "late-close waffle-workspace"]);
 });
 
-test("Start fresh never deletes a database that is not an old Waffle workspace", async () => {
+test("Start fresh never deletes a database without exact stores and Waffle ownership metadata", async () => {
+  const extraStore = databases({
+    name: "waffle-workspace",
+    stores: ["metadata", "journal", "data", "app-settings"],
+    metadata: { "waffle:owner": "waffle-fast-workspace" },
+  });
+  assert.equal(
+    await deleteLegacyWorkspace({ name: "waffle-workspace" }, extraStore.factory),
+    "missing",
+  );
+  assert.deepEqual(extraStore.calls, ["open waffle-workspace", "close waffle-workspace"]);
+
+  const unmarked = databases({
+    name: "waffle-workspace",
+    stores: ["metadata", "journal", "data"],
+    metadata: { app: "unrelated" },
+  });
+  assert.equal(
+    await deleteLegacyWorkspace({ name: "waffle-workspace" }, unmarked.factory),
+    "missing",
+  );
+  assert.deepEqual(unmarked.calls, ["open waffle-workspace", "close waffle-workspace"]);
+
   const foreign = databases({ name: "waffle-workspace", stores: ["metadata", "notes"] });
   assert.equal(
     await deleteLegacyWorkspace({ name: "waffle-workspace" }, foreign.factory),
     "missing",
   );
   assert.deepEqual(foreign.calls, ["open waffle-workspace", "close waffle-workspace"]);
+
   const absent = databases(undefined);
   assert.equal(
     await deleteLegacyWorkspace({ name: "waffle-workspace" }, absent.factory),

@@ -15,7 +15,10 @@ const noFilesystem = new Proxy({} as FileSystem, {
 
 // Tiny original guest. Each exported four-i32 function calls its actual WASI import.
 // No SDK, utility artifact, runtime instance, or guest fixture rebuild is needed.
-export function terminalGuest(stdio?: Partial<Record<0 | 1 | 2, Stream>>) {
+export function terminalGuest(
+  stdio?: Partial<Record<0 | 1 | 2, Stream>>,
+  fs: FileSystem = noFilesystem,
+) {
   const operations = ["fd_read", "fd_write", "poll_oneoff"];
   const imports = operations.flatMap((operation) =>
     name("wasi_snapshot_preview1").concat(name(operation), [0, 0]),
@@ -40,7 +43,7 @@ export function terminalGuest(stdio?: Partial<Record<0 | 1 | 2, Stream>>) {
   const wasi = new Wasi({
     args: [],
     env: {},
-    fs: noFilesystem,
+    fs,
     preopens: {},
     stdio,
     sleep() {},

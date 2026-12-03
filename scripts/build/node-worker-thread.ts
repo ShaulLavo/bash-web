@@ -35,12 +35,15 @@ function disposeRequestId(payload: unknown): number | undefined {
   return record.id;
 }
 
-/** Whether a kernel response answers one of `ids`' dispose requests, and if it succeeded. */
-function disposalResponse(message: unknown, ids: ReadonlySet<number>): boolean | undefined {
+/** Whether a kernel response answers one of `ids`' pending dispose requests, and if it succeeded. */
+function disposalResponse(
+  message: unknown,
+  ids: ReadonlySet<number>,
+): { readonly id: number; readonly ok: boolean } | undefined {
   if (!message || typeof message !== "object") return undefined;
   const record = message as { id?: unknown; ok?: unknown };
   if (typeof record.id !== "number" || !ids.has(record.id)) return undefined;
-  return record.ok === true;
+  return { id: record.id, ok: record.ok === true };
 }
 
 interface NormalizedOptions {
@@ -330,8 +333,8 @@ if (!data.pooled) {
     let fsFailed = false;
     let disposedClean: boolean | null = null;
     let disposeWaiter: ((clean: boolean) => void) | null = null;
-    // The page's own dispose requests, plus the one this lease sends if the page never did.
-    const disposeIds = new Set<number>([LEASE_DISPOSE_ID]);
+    // Pending dispose requests (either the page's own or the lease fallback) whose acks we await.
+    const pendingDisposeIds = new Set<number>();
     const settleDisposal = (ok: boolean) => {
       const clean = ok && !fsFailed;
       disposedClean = clean;
@@ -343,18 +346,25 @@ if (!data.pooled) {
       onmessage: null as ((event: MessageEvent) => void) | null,
       postMessage(message: unknown, transfer: readonly unknown[] = []) {
         if (isDirtyCompletionMessage(message)) fsFailed = true;
-        const disposal = disposalResponse(message, disposeIds);
-        if (disposal !== undefined) settleDisposal(disposal);
+        const disposal = disposalResponse(message, pendingDisposeIds);
+        if (disposal !== undefined) {
+          pendingDisposeIds.delete(disposal.id);
+          if (!disposal.ok) fsFailed = true;
+          if (pendingDisposeIds.size === 0) settleDisposal(!fsFailed);
+        }
         if (detached || activeSeq !== seq) return;
         port.postMessage(message, filterTransfers(transfer));
       },
     };
     const triggerDispose = (resolve: (clean: boolean) => void) => {
       disposeWaiter = resolve;
+      if (pendingDisposeIds.size > 0) return;
+      pendingDisposeIds.add(LEASE_DISPOSE_ID);
       try {
         const data = { type: "dispose", id: LEASE_DISPOSE_ID };
         scope.onmessage?.(new MessageEvent("message", { data }));
       } catch (error) {
+        pendingDisposeIds.delete(LEASE_DISPOSE_ID);
         fsFailed = true;
         disposeWaiter = null;
         control.postMessage(serializeError(seq, error));
@@ -364,6 +374,7 @@ if (!data.pooled) {
     install(scope);
     activeDetach = () => {
       detached = true;
+      if (pendingDisposeIds.size > 0) return new Promise<boolean>(triggerDispose);
       if (fsFailed) return Promise.resolve(false);
       if (disposedClean !== null) return Promise.resolve(disposedClean);
       return new Promise<boolean>(triggerDispose);
@@ -371,12 +382,14 @@ if (!data.pooled) {
     port.on("message", (payload) => {
       if (detached || activeSeq !== seq) return;
       const disposeId = disposeRequestId(payload);
-      if (disposeId !== undefined) disposeIds.add(disposeId);
+      if (disposeId !== undefined) pendingDisposeIds.add(disposeId);
       try {
         scope.onmessage?.(new MessageEvent("message", { data: payload }));
       } catch (error) {
+        if (disposeId !== undefined) pendingDisposeIds.delete(disposeId);
         fsFailed = true;
         control.postMessage(serializeError(seq, error));
+        if (disposeId !== undefined && pendingDisposeIds.size === 0) settleDisposal(false);
       }
     });
   }

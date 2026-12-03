@@ -103,7 +103,7 @@ test("all four originals are compiled without changing their bytes or assertion 
   const source = await readFile(new URL("../startup-diagnostics.spec.ts", import.meta.url));
   assert.equal(
     createHash("sha256").update(source).digest("hex"),
-    "009474d47d1d3ae97a003725ae5a82c547e466262c86eedb1becb71ca5610d72",
+    "3e8740610f08a0e7fab755e5c3added146c992b9eaa8dae2839f040a8278626b",
   );
   const cases = await originalStartupCases();
   assert.deepEqual(

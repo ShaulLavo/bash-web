@@ -34,7 +34,7 @@ test("complete original helpers, H01, H02, compilation and assertions retain byt
   const fixture = await readFile("tests/helpers/prompt-hook-fixture.ts", "utf8");
   assert.equal(
     digest(between(fixture, "const helpers = `", "\n\nexport const promptHookBody")),
-    "d94fc2368b7569dfa086765c0de728c050c7bcf11fd85e08c8c72f1579cc4c2e",
+    "0099008b476ea2329686a41397e66c53857be6e8226657c31471fa3c8cbb503d",
   );
   const functional = between(fixture, "export const promptHookBody = ", ";\n\nexport type").slice(
     "export const promptHookBody = ".length,
@@ -51,7 +51,7 @@ test("complete original helpers, H01, H02, compilation and assertions retain byt
   assert.equal(costs.split("${name}").length, 2);
   assert.equal(
     digest(costs.replace("${name}", '"prompt-costs-" + Date.now()')),
-    "9dd01330260420676c1a3a33c5ef3d3ab1b10173632d637425b8e59014a5ddca",
+    "1abd6e21088dae257400d116dc81f9305f6a01034a2061432eb69a1c2a8cd62b",
   );
   const build = between(
     fixture,

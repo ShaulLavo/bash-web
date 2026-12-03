@@ -221,26 +221,38 @@ async function oldFormatWorkspace(page: Page, name: string) {
 }
 
 /** A database that is not a Waffle workspace, named like one, holding the owner's data. */
-async function foreignDatabase(page: Page, name: string, action: "seed" | "read" = "read") {
+async function foreignDatabase(
+  page: Page,
+  name: string,
+  action: "seed" | "read" = "read",
+  storeNames: readonly string[] = ["foreign"],
+  targetStore = storeNames[0]!,
+) {
   return page.evaluate(
-    async ({ workspace, action }) => {
+    async ({ workspace, action, storeNames, targetStore }) => {
       const request = indexedDB.open(workspace, 1);
       request.onupgradeneeded = () => {
-        if (action === "seed") request.result.createObjectStore("foreign");
-        else request.transaction?.abort();
+        if (action === "seed") {
+          for (const store of storeNames) request.result.createObjectStore(store);
+        } else {
+          request.transaction?.abort();
+        }
       };
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
       try {
-        const stores = Array.from(db.objectStoreNames);
-        const transaction = db.transaction("foreign", action === "seed" ? "readwrite" : "readonly");
+        const stores = Array.from(db.objectStoreNames).sort();
+        const transaction = db.transaction(
+          targetStore,
+          action === "seed" ? "readwrite" : "readonly",
+        );
         const completed = new Promise<void>((resolve, reject) => {
           transaction.oncomplete = () => resolve();
           transaction.onabort = () => reject(transaction.error);
         });
-        const store = transaction.objectStore("foreign");
+        const store = transaction.objectStore(targetStore);
         if (action === "seed") store.put("owner-data", "sentinel");
         const read = store.get("sentinel");
         const value = await new Promise<unknown>((resolve, reject) => {
@@ -253,7 +265,7 @@ async function foreignDatabase(page: Page, name: string, action: "seed" | "read"
         db.close();
       }
     },
-    { workspace: name, action },
+    { workspace: name, action, storeNames, targetStore },
   );
 }
 
@@ -328,6 +340,26 @@ test("a foreign database named like the workspace is left untouched and the shel
   expect(await foreignDatabase(page, name)).toEqual({ stores: ["foreign"], value: "owner-data" });
 });
 
+test("Start fresh refuses to delete a foreign database that shares legacy store names", async ({
+  page,
+}) => {
+  const name = `bash-web-collision-${randomUUID()}`;
+  const collisionStores = ["metadata", "journal", "data", "app-settings"] as const;
+  await seedOrigin(page);
+  await foreignDatabase(page, name, "seed", collisionStores, "app-settings");
+  const query = new URLSearchParams({ test: "1", renderer: "canvas", workspace: name });
+  await navigateTestPage(page, `/?${query}`);
+  await expect(page.getByRole("alert")).toContainText("UNSUPPORTED_FORMAT");
+  await confirmStartFresh(page);
+  await expect(page.getByRole("alert")).toContainText("found no saved workspace to delete");
+  await expect(page.getByRole("button", { name: "Start fresh" })).toBeEnabled();
+  await page.evaluate(() => window.bashWeb?.dispose());
+  expect(await foreignDatabase(page, name, "read", collisionStores, "app-settings")).toEqual({
+    stores: ["app-settings", "data", "journal", "metadata"],
+    value: "owner-data",
+  });
+});
+
 test("Start fresh deletes an old-format workspace and reloads into a working shell", async ({
   page,
 }) => {
@@ -345,14 +377,22 @@ test("Start fresh deletes an old-format workspace and reloads into a working she
   expect(await storedName(page, name)).toBe(false);
 });
 
+async function expectBusyStartFresh(page: Page) {
+  await confirmStartFresh(page);
+  await expect(page.getByRole("alert")).toContainText("open in another tab");
+  await expect(page.getByRole("button", { name: "Start fresh" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Restart", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Restart session" })).toBeEnabled();
+}
+
 test("Start fresh reports a connection that keeps the old workspace open instead of waiting silently", async ({
   page,
 }) => {
   const { name, query } = await failedStartup(page, "blocked");
   await openRawConnection(page, name);
-  await confirmStartFresh(page);
-  await expect(page.getByRole("alert")).toContainText("open in another tab");
-  await expect(page.getByRole("button", { name: "Start fresh" })).toBeEnabled();
+  await expectBusyStartFresh(page);
+  // Retrying while the blocking connection is still open must stay responsive and re-enable buttons.
+  await expectBusyStartFresh(page);
   // The browser finishes the queued delete once the connection closes.
   await page.evaluate(() =>
     (window as unknown as { rawConnection: IDBDatabase }).rawConnection.close(),
