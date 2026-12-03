@@ -598,19 +598,10 @@ impl SubstScanner {
         // raw outer span first, without activating command comments/heredocs.
         // Nonadjacent final closes may execute as a command subshell, but do
         // not change that source boundary or allow fallback at source EOF.
+        if self.open_quote(c) {
+            return Step::Body;
+        }
         match c {
-            '\\' => {
-                self.mode = Mode::Escape {
-                    previous: self.prev,
-                }
-            }
-            '\'' => self.stack.push(if self.prev == Some('$') {
-                Frame::Ansi
-            } else {
-                Frame::Single
-            }),
-            '"' => self.stack.push(Frame::Double),
-            '`' => self.stack.push(Frame::Backtick),
             // Bash's arithmetic matcher (`P_ARITH`) nests `$(` but not `${`:
             // braces are plain text there and parentheses inside them count.
             '(' if self.prev == Some('$') => self.push_code(),
@@ -628,6 +619,24 @@ impl SubstScanner {
     }
 
     fn feed_parameter(&mut self, c: char) -> Step {
+        if self.open_quote(c) {
+            return Step::Body;
+        }
+        match c {
+            '{' if self.prev == Some('$') => self.stack.push(Frame::Parameter),
+            '(' if self.prev == Some('$') => self.push_code(),
+            '}' => {
+                self.stack.pop();
+            }
+            _ => {}
+        }
+        Step::Body
+    }
+
+    /// Enter the escape or quoting context that `c` opens in code, arithmetic
+    /// or parameter text: `\\` escapes one character, `'` (or `$'`) and `"`
+    /// open quotes and `` ` `` opens a command. False for any other `c`.
+    fn open_quote(&mut self, c: char) -> bool {
         match c {
             '\\' => {
                 self.mode = Mode::Escape {
@@ -641,14 +650,9 @@ impl SubstScanner {
             }),
             '"' => self.stack.push(Frame::Double),
             '`' => self.stack.push(Frame::Backtick),
-            '{' if self.prev == Some('$') => self.stack.push(Frame::Parameter),
-            '(' if self.prev == Some('$') => self.push_code(),
-            '}' => {
-                self.stack.pop();
-            }
-            _ => {}
+            _ => return false,
         }
-        Step::Body
+        true
     }
 
     /// Mark the current word as quoted (a quote or escape starts in code).
@@ -815,27 +819,9 @@ impl SubstScanner {
             return Step::Body;
         }
         match c {
-            '\\' => {
+            '\\' | '\'' | '"' | '`' => {
                 self.quote_word();
-                self.mode = Mode::Escape {
-                    previous: self.prev,
-                };
-            }
-            '\'' => {
-                self.quote_word();
-                self.stack.push(if self.prev == Some('$') {
-                    Frame::Ansi
-                } else {
-                    Frame::Single
-                });
-            }
-            '"' => {
-                self.quote_word();
-                self.stack.push(Frame::Double);
-            }
-            '`' => {
-                self.quote_word();
-                self.stack.push(Frame::Backtick);
+                self.open_quote(c);
             }
             '\n' => {
                 self.end_word();

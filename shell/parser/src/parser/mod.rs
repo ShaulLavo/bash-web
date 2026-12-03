@@ -52,6 +52,16 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// A Bash `name`: an ASCII letter or underscore, then ASCII letters, digits
+/// and underscores. Variable and array names in assignments and expansions.
+pub fn is_name(text: &str) -> bool {
+    let mut bytes = text.bytes();
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
 /// Shell state that changes how text parses, taken from the interpreter
 /// when a parse starts (bash reads and parses a line at a time, so an
 /// `alias` or `shopt -s extglob` affects the lines after it).
@@ -1671,10 +1681,7 @@ impl<'a> Parser<'a> {
             return false;
         };
         let lhs = word[..eq].strip_suffix('+').unwrap_or(&word[..eq]);
-        let name = lhs.split('[').next().unwrap_or(lhs);
-        !name.is_empty()
-            && !name.starts_with(|c: char| c.is_ascii_digit())
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        is_name(lhs.split('[').next().unwrap_or(lhs))
     }
 
     /// Parse a single command (simple or compound)
@@ -3369,45 +3376,16 @@ impl<'a> Parser<'a> {
         let value = &word[eq_pos + 1..];
 
         // Check for array subscript: name[index]
-        if let Some(bracket_pos) = lhs.find('[') {
-            let name = &lhs[..bracket_pos];
-            // Validate name
-            if name.is_empty() {
-                return None;
-            }
-            let mut chars = name.chars();
-            let first = chars.next().unwrap();
-            if !first.is_ascii_alphabetic() && first != '_' {
-                return None;
-            }
-            for c in chars {
-                if !c.is_ascii_alphanumeric() && c != '_' {
-                    return None;
-                }
-            }
-            // Extract index (everything between [ and ])
-            if lhs.ends_with(']') {
-                let index = &lhs[bracket_pos + 1..lhs.len() - 1];
-                return Some((name, Some(index), value, is_append));
-            }
-        } else {
-            // Name must be valid identifier: starts with letter or _, followed by alnum or _
-            if lhs.is_empty() {
-                return None;
-            }
-            let mut chars = lhs.chars();
-            let first = chars.next().unwrap();
-            if !first.is_ascii_alphabetic() && first != '_' {
-                return None;
-            }
-            for c in chars {
-                if !c.is_ascii_alphanumeric() && c != '_' {
-                    return None;
-                }
-            }
-            return Some((lhs, None, value, is_append));
+        let Some(bracket_pos) = lhs.find('[') else {
+            return is_name(lhs).then_some((lhs, None, value, is_append));
+        };
+        let name = &lhs[..bracket_pos];
+        if !is_name(name) || !lhs.ends_with(']') {
+            return None;
         }
-        None
+        // Extract index (everything between [ and ])
+        let index = &lhs[bracket_pos + 1..lhs.len() - 1];
+        Some((name, Some(index), value, is_append))
     }
 
     /// Parse a simple command with redirections
@@ -3632,12 +3610,7 @@ impl<'a> Parser<'a> {
             None => (lhs, false),
         };
         let base = name.split('[').next().unwrap_or(name);
-        let valid = base
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            && base.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-        if !valid {
+        if !is_name(base) {
             return None;
         }
         let name = name.to_string();
@@ -7184,6 +7157,16 @@ mod tests {
         match &assignment.value {
             AssignmentValue::Scalar(word) => word,
             AssignmentValue::Array(_) => panic!("expected scalar assignment: {assignment:?}"),
+        }
+    }
+
+    #[test]
+    fn names_are_ascii_identifiers() {
+        for name in ["a", "_", "_a1", "A_B9"] {
+            assert!(is_name(name), "{name:?}");
+        }
+        for text in ["", "1a", "a-b", "a b", "é", "aé", "a[1]", "!", "$a"] {
+            assert!(!is_name(text), "{text:?}");
         }
     }
 

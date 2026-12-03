@@ -47,7 +47,6 @@
     "29a29b9125718f4b": 1,
     "2af72d46f958c349": 1,
     "2b4befc249c018d1": 1,
-    "2cad2d33e140a265": 1,
     "2d4cf2af23ae0569": 1,
     "334d9f201aeefe42": 1,
     "340d74fd9b38a04f": 1,
@@ -78,7 +77,6 @@
     "50aaf68be93377af": 1,
     "516e90a2afca5634": 1,
     "51cc303ac692d778": 1,
-    "5237db2239df0469": 1,
     "5875ad86bdbba02d": 1,
     "5a54752c4c6d8241": 1,
     "5ac0e56a9066f970": 1,
@@ -86,7 +84,6 @@
     "5c2958faeba05f0d": 1,
     "5cdb9b20a1f7a890": 1,
     "5d7fe009a5198f3d": 1,
-    "5f16af179fc35550": 1,
     "5f94218b2725e3b3": 1,
     "64485f0881600adf": 1,
     "669aee7aced54f7f": 1,
@@ -153,7 +150,6 @@
     "9cafed0d0348cd87": 1,
     "9d02043b3ab8bf85": 1,
     "9f47b28b2f8e30fa": 1,
-    "a14e91386e0c2705": 1,
     "a36ee5716fe6c12c": 1,
     "a3b2e3baecd08cba": 1,
     "a3db3e93c1a8f49e": 1,
@@ -177,7 +173,6 @@
     "b333dd07fb719dda": 1,
     "b3a32263c5e4a424": 1,
     "b49b1e9cea3dfac9": 2,
-    "b53ae5e2a487c21c": 1,
     "b633857465faffe6": 1,
     "b66e6c56b62f6e1b": 1,
     "b70fc4dd57610ee8": 1,
@@ -196,7 +191,6 @@
     "c455ee7322492bb9": 1,
     "c6362f06201ff7b5": 1,
     "c6cc10c6c94597de": 1,
-    "c6de007e0fdf07bb": 1,
     "c775d05eb9060e77": 1,
     "c96920543ce64d5d": 1,
     "c97efaddd6825445": 1,
@@ -465,11 +459,6 @@
       "reason": "Remove scripts/fuzz-shell-functions.ts:716-728 (main); scripts/fuzz-shell-job-lifetime.ts:368-380 (main); The affected fuzzer sources are part of frozen source fingerprints. Their process teardown and recording contracts also need the existing failure probes, not a rushed rewrite of all drivers in this short track.",
       "plan": "plans/008-duplicate-baseline.md#fuzz-execution"
     },
-    "2cad2d33e140a265": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/lexer.rs:1058-1074 (read_word_from); shell/parser/src/parser/lexer.rs:1179-1195 (read_word_from); The lexer is protected parser-provenance code. Command substitution and expansion have different quote contexts; a shared transition helper needs the parser API and substitution-boundary regressions together.",
-      "plan": "plans/008-duplicate-baseline.md#parser-scanner"
-    },
     "2d4cf2af23ae0569": {
       "kind": "deferred",
       "reason": "Remove scripts/fuzz-shell-braces.ts:121-142 (optionsFor); scripts/fuzz-shell-substitution-boundaries.ts:232-241 (optionsFor); The clone includes release evidence validation. A mistake could admit a changed Bash observation. The protected fixture hashes and all existing negative probes must be reviewed together outside this lane.",
@@ -612,11 +601,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/tests/words/control.rs:272-278 (closed_descriptor_redirects_diagnose_without_unconditionally_aborting); shell/engine/tests/words/control.rs:281-287 (closed_descriptor_redirects_diagnose_without_unconditionally_aborting); preserve scenario-specific failure evidence."
     },
-    "5237db2239df0469": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:3378-3387 (is_assignment); shell/parser/src/parser/mod.rs:3398-3407 (is_assignment); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
     "5875ad86bdbba02d": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:2671-2676 (capture_eof_can_precede_group_descendant_reaping_but_keeps_a_cleanup_owner); shell/engine/src/runtime/tests.rs:3022-3028 (natural_foreground_completion_does_not_wait_for_inherited_members); preserve scenario-specific failure evidence."
@@ -647,11 +631,6 @@
       "kind": "deferred",
       "reason": "Remove scripts/fuzz-shell-arithmetic.ts:594-608 (execute); scripts/fuzz-shell-readonly.ts:259-273 (execute); Fuzzer source files and shared helpers are hashed into frozen scripts/fixtures records. This lane may not change those records. Extraction needs a separate provenance-reviewed change that proves frozen case and oracle bytes stay identical.",
       "plan": "plans/008-duplicate-baseline.md#fuzz-options"
-    },
-    "5f16af179fc35550": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/subst_scan.rs:601-613 (feed_arithmetic); shell/parser/src/parser/subst_scan.rs:631-643 (feed_parameter); The lexer is protected parser-provenance code. Command substitution and expansion have different quote contexts; a shared transition helper needs the parser API and substitution-boundary regressions together.",
-      "plan": "plans/008-duplicate-baseline.md#parser-scanner"
     },
     "5f94218b2725e3b3": {
       "kind": "deferred",
@@ -959,11 +938,6 @@
       "reason": "Remove shell/parser/src/parser/mod.rs:1434-1462 (parse_trailing_redirects); shell/parser/src/parser/mod.rs:4341-4369 (parse_simple_redirect); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
       "plan": "plans/008-duplicate-baseline.md#parser-redirects"
     },
-    "a14e91386e0c2705": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/lexer.rs:1527-1535 (read_single_quoted_string); shell/parser/src/parser/lexer.rs:2306-2314 (read_double_quoted_string); The lexer is protected parser-provenance code. Command substitution and expansion have different quote contexts; a shared transition helper needs the parser API and substitution-boundary regressions together.",
-      "plan": "plans/008-duplicate-baseline.md#parser-scanner"
-    },
     "a36ee5716fe6c12c": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:3655-3667 (subshell_pipeline_interrupt_preserves_foreground_group_and_stops_all_stages); shell/engine/src/runtime/tests.rs:3678-3690 (successful_subshell_substitution_keeps_invocation_interrupt_owner); preserve scenario-specific failure evidence."
@@ -1070,11 +1044,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions at shell/engine/tests/words.rs:2341-2346; shell/engine/tests/words.rs:2859-2864; shell/engine/tests/words.rs:2924-2929; preserve scenario-specific failure evidence."
     },
-    "b53ae5e2a487c21c": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/lexer.rs:859-874 (read_word_or_fd_redirect); shell/parser/src/parser/lexer.rs:892-907 (read_word_or_fd_redirect); The lexer is protected parser-provenance code. Command substitution and expansion have different quote contexts; a shared transition helper needs the parser API and substitution-boundary regressions together.",
-      "plan": "plans/008-duplicate-baseline.md#parser-scanner"
-    },
     "b633857465faffe6": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/tests/words/nounset.rs:361-369 (cancellation_before_a_later_unbound_read_has_no_partial_dispatch_or_diagnostic); shell/engine/tests/words/readonly.rs:103-111 (cancelled_expansion_restores_local_attributes_and_preserves_global_readonly); preserve scenario-specific failure evidence."
@@ -1158,11 +1127,6 @@
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:4929-4937 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5171-5179 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
       "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "c6de007e0fdf07bb": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/expand/operand.rs:19-24 (scalar_name); shell/parser/src/parser/lexer.rs:421-426 (keeps_assignment_position); The lexer is protected parser-provenance code. Command substitution and expansion have different quote contexts; a shared transition helper needs the parser API and substitution-boundary regressions together.",
-      "plan": "plans/008-duplicate-baseline.md#parser-scanner"
     },
     "c775d05eb9060e77": {
       "kind": "deferred",
