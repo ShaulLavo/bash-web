@@ -963,7 +963,7 @@
     },
     "8cefc1df885ff6e8": {
       "kind": "deferred",
-      "reason": "Kept: lexer.rs read_word_from and read_continuation_into scan extglob groups with different quote rules (the unquoted-word scanner removes quotes and literalizes \\$ inside the group; the quoted-continuation scanner copies the group raw), so merging them is a parse behavior change that needs GNU Bash 5.3.15 observations first.",
+      "reason": "Remove shell/parser/src/parser/lexer.rs:1350-1361 (read_word_from); shell/parser/src/parser/lexer.rs:1678-1689 (read_continuation_into); The lexer is protected parser-provenance code. Command substitution and expansion have different quote contexts; a shared transition helper needs the parser API and substitution-boundary regressions together.",
       "plan": "plans/008-duplicate-baseline.md#parser-scanner"
     },
     "8db4b04b6a224791": {
