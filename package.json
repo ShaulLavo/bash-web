@@ -159,7 +159,7 @@
     "@singapore-editor/textbuffer": "https://github.com/ShaulLavo/singapore/releases/download/singapore-47d5f77a721ef68572f8f729dac7342230f178cb/singapore-editor-textbuffer-0.2.9.tgz",
     "@types/bun": "1.4.4",
     "@types/node": "26.6.3",
-    "@waffle-os/runtime": "0.0.167",
+    "@waffle-os/runtime": "0.0.168",
     "@webgpu/types": "0.1.74",
     "esbuild": "0.28.2",
     "ghostty-public": "https://github.com/ShaulLavo/ghostty-webgpu/releases/download/v0.3.34-feeb78fa9/ghostty-webgpu.tgz",
