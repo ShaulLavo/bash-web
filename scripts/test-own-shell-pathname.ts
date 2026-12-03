@@ -188,4 +188,24 @@ command -v "$x"; echo "command:$?"
       assert.equal(liveNodeWorkers(), 0);
     },
   );
+  // Guards the score floor's oils:builtin-bracket:280 correction: the recorded oracle's
+  // sandboxed /tmp is not sticky, so this runtime check is what keeps the predicate honest.
+  test(
+    "production Waffle mounts a sticky /tmp beside a non-sticky /bin",
+    { timeout: 20000 },
+    async () => {
+      const actual = await run(`[ -d /tmp ]; echo tmp-dir=$?
+[ -d /bin ]; echo bin-dir=$?
+test -k /tmp
+echo status=$?
+test -k /bin
+echo status=$?
+`);
+      assert.equal(actual.crash, undefined);
+      assert.equal(actual.status, 0);
+      assert.equal(actual.stdout.toString(), "tmp-dir=0\nbin-dir=0\nstatus=0\nstatus=1\n");
+      assert.equal(actual.stderr.toString(), "");
+      assert.equal(liveNodeWorkers(), 0);
+    },
+  );
 }

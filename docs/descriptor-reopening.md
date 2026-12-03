@@ -119,8 +119,8 @@ No Waffle runtime source tree is vendored.
 The external ABI contract is Waffle's `docs/host-abi.md`, `docs/vfs.md`, and `docs/permissions.md` at the selected revision.
 
 The standalone browser page borrows one application-created Waffle runtime and does not enable localhost networking, shared workers, local publication, or cross-page guards.
-It selects IndexedDB storage explicitly and rejects any other selector with `INVALID_VFS_SETTINGS` without fallback.
-A workspace in the format Waffle used before diskfs fails with `UNSUPPORTED_FORMAT` through the visible startup error and Restart without deleting data, and OPFS remains an internal test selector.
+Outside test mode it always opens IndexedDB and ignores any `?storage=` selector. In test mode `?storage=opfs` selects OPFS, an internal test option, and any other value opens IndexedDB.
+A workspace in the format Waffle used before diskfs fails with `UNSUPPORTED_FORMAT` through the visible startup error and Restart without deleting data.
 Readiness, Restart, cancellation, and disposal contracts are unchanged, and disposal rejects a save that completes afterward.
 
 Run these checks from the repository root:

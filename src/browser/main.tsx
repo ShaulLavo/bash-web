@@ -645,11 +645,9 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
             <div class="error-banner" role="alert">
               <strong>Session stopped</strong>
               <p>{error}</p>
-              <div class="error-actions">
-                <button type="button" mix={on("click", () => start())}>
-                  Restart session
-                </button>
-              </div>
+              <button type="button" mix={on("click", () => start())}>
+                Restart session
+              </button>
             </div>
           )}
           {warning && (
