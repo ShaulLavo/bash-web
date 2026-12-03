@@ -2,7 +2,7 @@ import { build } from "esbuild";
 
 const fixtureSource = `
 import { BrowserSession } from "bash-web/session";
-import { SharedBridge } from "./src/bridge";
+import { SharedBridge, control } from "./src/bridge";
 const output = [], states = [], consumed = [];
 let turns = 0, disposed = 0, maximumDelivery = 0, acknowledgements = 0, terminalBytes = -1;
 const drain = SharedBridge.prototype.drain;
@@ -14,7 +14,9 @@ const session = await BrowserSession.create({
 });
 const workerURL = URL.createObjectURL(new Blob([PRODUCER], {type:"text/javascript"}));
 const worker = new Worker(workerURL,{type:"module"});
-worker.onmessage = ({data}) => { acknowledgements++; if(data.bytes) consumed.push(...data.bytes); if(data.exited) globalThis.drainExit({code:0}); };
+worker.onmessage = ({data}) => { acknowledgements++; if(data.bytes) consumed.push(...data.bytes); if(data.exited) exit(); };
+// The shell host's order: store phase 3, wake the pump, settle done, all in one host task.
+function exit() { Atomics.store(globalThis.drainBridge.state,control.phase,3); globalThis.drainBridge.signal(); globalThis.drainExit({code:0}); }
 worker.postMessage({kind:"init",buffer:globalThis.drainBridge.buffer});
 window.sessionDrain = {
   output, states, consumed,
@@ -44,7 +46,7 @@ export function runtimeSnapshot() { return {}; }
 export async function createShell({terminal}) {
   globalThis.drainBridge = terminal;
   terminal.publishPrompt(0);
-  // Like the shell host, the shell settles done once it has stored phase 3.
+  // Settled by the fixture's exit(), right after it stores phase 3.
   const done = new Promise((resolve) => { globalThis.drainExit = resolve; });
   return {process:{wasmBytes:0},done,waitForPrompt(options) {return waitForPrompt(terminal, options);},interrupt(){},async dispose(){}};
 }
@@ -65,9 +67,9 @@ onmessage = ({data}) => {
   if(data.kind === "unlock") {Atomics.store(bridge.state,control.inputLock,0);bridge.signal();}
   if(data.kind === "exit" || data.kind === "fail") {
     bridge.write(new Uint8Array(data.bytes));
-    Atomics.store(bridge.state,control.phase,data.kind === "exit" ? 3 : 4);
-    bridge.signal();
     if(data.kind === "exit") {postMessage({exited:true}); return;}
+    Atomics.store(bridge.state,control.phase,4);
+    bridge.signal();
   }
   postMessage({});
 };
