@@ -144,6 +144,17 @@ pub(crate) const HARD_MAX_AST_DEPTH: usize = 100;
 /// Default maximum parser operations (matches ExecutionLimits default)
 const DEFAULT_MAX_PARSER_OPERATIONS: usize = 100_000;
 
+/// Bash's end-of-input diagnostic, before the open delimiter it names.
+const UNEXPECTED_EOF: &str = "unexpected EOF while looking for matching ";
+
+/// The delimiter an [`UNEXPECTED_EOF`] error names.
+fn eof_delimiter(error: &Error) -> Option<char> {
+    let Error::Parse { message, .. } = error else {
+        return None;
+    };
+    message.strip_prefix(UNEXPECTED_EOF)?.strip_prefix('`')?.chars().next()
+}
+
 /// Parser for bash scripts.
 pub struct Parser<'a> {
     input: &'a str,
@@ -908,7 +919,23 @@ impl<'a> Parser<'a> {
 
     /// Bash's end-of-input error for an open `close` delimiter.
     fn unexpected_eof(&self, close: char) -> Error {
-        self.error(format!("unexpected EOF while looking for matching `{close}'"))
+        self.error(format!("{UNEXPECTED_EOF}`{close}'"))
+    }
+
+    /// [`Self::unexpected_eof`] for the delimiter the lexer was still inside.
+    fn lexer_eof(&self) -> Error {
+        self.unexpected_eof(self.lexer.eof_close().unwrap_or(')'))
+    }
+
+    /// An unclosed `<(`/`>(` follows the end-of-input rules of an unclosed
+    /// `$(`: its body's own syntax error first, then the open delimiter.
+    #[inline(never)]
+    fn unterminated_substitution_error(&mut self) -> Error {
+        if let Err(error) = self.classify_unterminated_token(true) {
+            return error;
+        }
+        self.current_token = None;
+        self.lexer_eof()
     }
 
     /// Before an end-of-input error: bash has parsed the substitutions this
@@ -958,6 +985,12 @@ impl<'a> Parser<'a> {
             Err(error @ Error::ResourceLimit(_)) => Err(error),
             // A nested substitution's own syntax error, wherever it surfaced.
             Err(Error::ShellWord { .. }) => Err(Error::ShellWord { line }),
+            // The open body ran out inside a construct (`$( ((`): bash's
+            // reader hits the end of input there too, and names what the
+            // nested reader was still inside.
+            Err(error) if !closed && let Some(close) = eof_delimiter(&error) => {
+                Err(self.unexpected_eof(close))
+            }
             Err(_) if closed || !at_end => Err(Error::ShellWord { line }),
             _ => Ok(()),
         }
@@ -1892,11 +1925,13 @@ impl<'a> Parser<'a> {
         let mut paren_depth = 0;
 
         if self.peeked_token.is_none() {
-            // Read `((init; cond; step))` as written (see read_dparen_body).
-            let Some(body) = self.lexer.read_dparen_body() else {
-                return Err(Error::parse(
-                    "unexpected end of input in for loop".to_string(),
-                ));
+            // Read `((init; cond; step))` as written (see read_dparen_body_checked).
+            let body = match self.lexer.read_dparen_body_checked() {
+                Ok(body) => body,
+                Err(false) => return Err(self.lexer_eof()),
+                Err(true) => {
+                    return Err(Error::parse("unexpected end of input in for loop".to_string()));
+                }
             };
             let raws = split_arith_for_parts(&body);
             if raws.len() != 3 {
@@ -1986,11 +2021,7 @@ impl<'a> Parser<'a> {
                     current_expr.push('&');
                     self.advance();
                 }
-                None => {
-                    return Err(Error::parse(
-                        "unexpected end of input in for loop".to_string(),
-                    ));
-                }
+                None => return Err(self.unexpected_eof(')')),
                 _ => {
                     self.advance();
                 }
@@ -2708,7 +2739,7 @@ impl<'a> Parser<'a> {
 
     fn parse_arithmetic_command(&mut self) -> Result<CompoundCommand> {
         if self.peeked_token.is_none() {
-            // Read `(( expr ))` as written (see read_dparen_body); the
+            // Read `(( expr ))` as written (see read_dparen_body_checked); the
             // command keeps that text, so `type` prints it unchanged.
             let saved = self.lexer.clone();
             let body = match self.lexer.read_dparen_body_checked() {
@@ -2721,11 +2752,7 @@ impl<'a> Parser<'a> {
                     self.current_token = Some(tokens::Token::LeftParen);
                     return self.parse_subshell();
                 }
-                Err(false) => {
-                    return Err(Error::parse(
-                        "unexpected end of input in arithmetic command".to_string(),
-                    ));
-                }
+                Err(false) => return Err(self.lexer_eof()),
             };
             self.advance();
             return Ok(CompoundCommand::Arithmetic(body));
@@ -2865,11 +2892,7 @@ impl<'a> Parser<'a> {
                     expr.push_str(">>");
                     self.advance();
                 }
-                None => {
-                    return Err(Error::parse(
-                        "unexpected end of input in arithmetic command".to_string(),
-                    ));
-                }
+                None => return Err(self.unexpected_eof(')')),
                 _ => {
                     self.advance();
                 }
@@ -3475,6 +3498,16 @@ impl<'a> Parser<'a> {
             Some(tokens::Token::LiteralWord(w)) => (w.clone(), true),
             Some(tokens::Token::QuotedWord(w)) | Some(tokens::Token::QuotedGlobWord(w)) => {
                 (w.clone(), true)
+            }
+            // Bash reads `<(`/`>(` here as part of the delimiter word, so an
+            // unclosed one fails like an unclosed process substitution.
+            Some(tokens::Token::ProcessSubIn | tokens::Token::ProcessSubOut)
+                if self.peeked_token.is_none() =>
+            {
+                if !self.lexer.skip_subst_body() {
+                    return Err(self.unterminated_substitution_error());
+                }
+                return Err(Error::parse("expected delimiter after <<".to_string()));
             }
             _ => return Err(Error::parse("expected delimiter after <<".to_string())),
         };
@@ -4093,11 +4126,7 @@ impl<'a> Parser<'a> {
                 let direct = self.peeked_token.is_none();
                 let scanned = direct && self.lexer.skip_subst_body();
                 if direct && !scanned {
-                    // Same end-of-input rules as an unterminated `$(`.
-                    self.classify_unterminated_token(true)?;
-                    let close = self.lexer.eof_close().unwrap_or(')');
-                    self.current_token = None;
-                    return Err(self.unexpected_eof(close));
+                    return Err(self.unterminated_substitution_error());
                 }
                 // A fused `<((` span is raw text until it expands (bash).
                 let fused = scanned && self.lexer.last_substitution_fused();

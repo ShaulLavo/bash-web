@@ -1606,9 +1606,8 @@ fn compound_redirections_require_a_target_like_simple_commands() {
         ("echo > |", "|"),
         ("case ;", ";"),
     ] {
-        let error = Parser::new(source).parse().unwrap_err().to_string();
         let expected = format!("syntax error near unexpected token `{token}'");
-        assert!(error.contains(&expected), "{source:?}: {error}");
+        assert_eq!(parse_error_message(source), expected, "{source:?}");
     }
     let script = Parser::new("{ :; } >out 2>&1 <in {fd}>log 3>&- &>>all")
         .parse()
@@ -1665,10 +1664,44 @@ fn unterminated_targets_name_the_innermost_open_delimiter() {
         ("echo `echo ${x", '`'),
         ("echo $(echo `foo", '`'),
         ("echo ${x:-`a", '`'),
+        // Input ending inside `((`, `for ((` or a `<<` delimiter, whether at
+        // top level or inside an open substitution target.
+        ("{ :; } > <( ((", ')'),
+        ("{ :; } > <(cat <<>(", ')'),
+        ("{ :; } < <(for (( i=0", ')'),
+        ("echo $( ((", ')'),
+        ("echo $( (( ${a", ')'),
+        ("echo $( (( `a", '`'),
+        ("cat <<>(", ')'),
+        ("cat <<>(echo \"", '"'),
+        ("((", ')'),
+        ("(( \"a", '"'),
+        ("for (( i=\"", '"'),
     ] {
-        let error = Parser::new(source).parse().unwrap_err().to_string();
         let expected = format!("unexpected EOF while looking for matching `{close}'");
-        assert!(error.contains(&expected), "{source:?}: {error}");
+        assert_eq!(parse_error_message(source), expected, "{source:?}");
+    }
+}
+
+/// The message of the plain syntax error (status 2) `source` fails with.
+fn parse_error_message(source: &str) -> String {
+    match Parser::new(source).parse() {
+        Err(Error::Parse { message, .. }) => message,
+        other => panic!("{source:?}: {other:?}"),
+    }
+}
+
+#[test]
+fn open_substitution_targets_keep_body_syntax_errors() {
+    // GNU Bash 5.3 reports these as `syntax error near unexpected token ...
+    // while looking for matching `)'` with status 127: the open body stops
+    // at a token before the input ends.
+    for source in ["{ :; } > <(echo <", "cat <<>(echo <", "echo $(echo ;;"] {
+        let result = Parser::new(source).parse();
+        assert!(
+            matches!(result, Err(Error::ShellWord { .. })),
+            "{source:?}: {result:?}"
+        );
     }
 }
 

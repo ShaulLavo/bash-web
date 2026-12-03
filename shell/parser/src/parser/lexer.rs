@@ -2563,15 +2563,10 @@ impl<'a> Lexer<'a> {
     /// Read the body of `(( ... ))` as written, after the opening `((`,
     /// through the matching `))` (consumed, not returned). Parentheses nest;
     /// quoted text is kept verbatim. Bash reads the arithmetic command this
-    /// way, so `<<` is a shift and spacing survives for `type`. Returns
-    /// `None` when input ends first.
-    pub fn read_dparen_body(&mut self) -> Option<String> {
-        self.read_dparen_body_checked().ok()
-    }
-
-    /// [`Self::read_dparen_body`], telling why it failed: `Err(true)` when
-    /// a `)` closed the inner `(` alone (`((cmd) )`), which bash reads as
-    /// nested subshells; `Err(false)` when input ran out.
+    /// way, so `<<` is a shift and spacing survives for `type`. On failure,
+    /// `Err(true)` when a `)` closed the inner `(` alone (`((cmd) )`), which
+    /// bash reads as nested subshells; `Err(false)` when input ran out,
+    /// with the innermost open delimiter recorded for [`Self::eof_close`].
     pub fn read_dparen_body_checked(&mut self) -> Result<String, bool> {
         let mut body = String::new();
         let mut depth = 0usize;
@@ -2611,6 +2606,13 @@ impl<'a> Lexer<'a> {
             }
             body.push(c);
         }
+        // Name what bash's reader was still inside: rescan the text as the
+        // body of `$((`, which also tracks quotes, backticks and `$(`.
+        let mut scanner = super::subst_scan::SubstScanner::new();
+        for c in std::iter::once('(').chain(body.chars()) {
+            scanner.feed(c);
+        }
+        self.note_eof(scanner.open_delimiter());
         Err(false)
     }
 
