@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzipSync } from "node:zlib";
 import { measurePromptSize } from "../browser/test-prompt-size.ts";
-import { familyProgramNames, familyWasmPath } from "../build/family-assets.ts";
+import { pathToFileURL } from "node:url";
 import { shellTargetDirectory } from "../wasi-build.ts";
 
 const brotliAsync = promisify(brotliCompress);
@@ -16,10 +16,13 @@ async function measureWasm(path: string) {
 }
 
 export async function measureWasiSizes(root: string, release: string) {
+  const familyModule = pathToFileURL(resolve(root, "scripts/build/family-assets.ts"));
+  const { familyProgramNames, familyWasmPath }: typeof import("../build/family-assets.ts") =
+    await import(familyModule.href);
   const paths = [
     ["shell-engine.wasm", resolve(release, "shell-engine.wasm")],
     ["shell-runtime.wasm", resolve(release, "shell-runtime.wasm")],
-  ].concat(familyProgramNames.map((program) => [`${program}.wasm`, familyWasmPath(program, root)]));
+  ].concat(familyProgramNames.map((program) => [`${program}.wasm`, familyWasmPath(program)]));
   return Object.fromEntries(
     await Promise.all(
       paths.map(async ([label, path]) => [label, await measureWasm(path)] as const),
@@ -80,15 +83,17 @@ async function report(headPath: string, basePath?: string) {
     "| Artifact | Merge base (B) | PR head (B) | Delta (B) |",
     "| --- | ---: | ---: | ---: |",
   );
-  for (const [label, after] of head) {
+  for (const label of new Set(Array.from(base.keys()).concat(Array.from(head.keys())))) {
     const before = base.get(label);
-    if (!before || before.length !== after.length) {
-      throw new Error(`Missing merge-base measurement for ${label}`);
-    }
-    const delta = after.map((size, index) => size - before[index]);
+    const after = head.get(label);
+    if (before && after && before.length !== after.length)
+      throw new Error(`Inconsistent encodings for ${label}`);
+    const delta = (after ?? before ?? []).map(
+      (_, index) => (after?.[index] ?? 0) - (before?.[index] ?? 0),
+    );
     const signed = delta.map((value) => (value > 0 ? `+${value}` : String(value)));
     lines.push(
-      `| ${label} | ${before.join(" / ")} | ${after.join(" / ")} | ${signed.join(" / ")} |`,
+      `| ${label} | ${before?.join(" / ") ?? "—"} | ${after?.join(" / ") ?? "—"} | ${signed.join(" / ")} |`,
     );
   }
   return lines.join("\n");

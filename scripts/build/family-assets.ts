@@ -49,9 +49,10 @@ for (const [family, names] of Object.entries(families)) {
 
 export const familyProgramNames = Array.from(owners.keys());
 
-export function familyWasmPath(name: string, root = resolve(import.meta.dirname, "../..")): string {
+export function familyWasmPath(name: string): string {
   const owner = owners.get(name);
   if (!owner) throw new Error(`Unknown family program: ${name}`);
+  const root = resolve(import.meta.dirname, "../..");
   return resolve(baseFamilyDirectory(root, owner), "dist", `${name}.wasm`);
 }
 
