@@ -502,7 +502,10 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
           }
         },
         onState: (nextState, detail) =>
-          receiveState(detail ? `${nextState}: ${detail}` : nextState, expectedGeneration),
+          receiveState(
+            nextState === "failed" && detail ? `failed: ${detail}` : nextState,
+            expectedGeneration,
+          ),
         onStorageState: (nextState) =>
           receiveState(nextState.status === "waiting" ? "waiting" : "starting", expectedGeneration),
       });
