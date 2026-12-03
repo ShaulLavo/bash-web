@@ -33,7 +33,6 @@
     "681d649bb28fb64f": 1,
     "687292491864bb94": 1,
     "6ba5806f97fcd3b4": 1,
-    "6cbee886b7b091b8": 1,
     "718660df9c447f5a": 1,
     "73e799a8fa60c6c8": 1,
     "754f2c1b267b8c1e": 1,
@@ -235,11 +234,6 @@
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:4818-4827 (parse_braced_parameter); shell/parser/src/parser/mod.rs:4876-4885 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
       "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "6cbee886b7b091b8": {
-      "kind": "deferred",
-      "reason": "Remove scripts/fuzz-shell-process.ts:46-57 (run); scripts/fuzz-shell-results.ts:64-75 (fuzz-shell-results); The clone includes release evidence validation. A mistake could admit a changed Bash observation. The protected fixture hashes and all existing negative probes must be reviewed together outside this lane.",
-      "plan": "plans/008-duplicate-baseline.md#fuzz-validation"
     },
     "718660df9c447f5a": {
       "kind": "deferred",
