@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
-import { measurePromptSize } from "../browser/test-prompt-size.ts";
+import { measurePromptSize } from "../browser/measure-prompt-size.ts";
 import { stripNames } from "../build/wasm-name-sections.ts";
 import { shellTargetDirectory } from "../wasi-build.ts";
 
