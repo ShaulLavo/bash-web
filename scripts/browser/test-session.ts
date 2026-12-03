@@ -316,10 +316,14 @@ test("ready, running and exited follow the guest while the runtime stays borrowe
   await turn();
   assert.equal(session.lastExit, 1);
   assert.equal(session.lastPrompt?.generation, 2n);
+  assert.equal(session.exitStatus, undefined);
+  Atomics.store(f.bridge.state, api.control.status, 130);
   phase(f.bridge, 3);
   await turn();
   assert.deepEqual(f.states, ["starting", "ready", "running", "ready", "exited"]);
+  assert.equal(f.details.at(-1), "exit status 130");
   assert.equal(session.state, "exited");
+  assert.equal(session.exitStatus, 130);
   assert.equal(f.disposals(), 1);
   await session.dispose();
   assert.equal(f.disposals(), 1);

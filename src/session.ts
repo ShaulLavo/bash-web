@@ -112,6 +112,7 @@ export class BrowserSession {
   };
   private timer: ReturnType<typeof setTimeout> | undefined;
   private phase = -1;
+  private finalStatus?: number;
   private disposed = false;
   private disposal?: Promise<void>;
   private failed = false;
@@ -279,6 +280,10 @@ export class BrowserSession {
   get lastExit(): number {
     return this.receipt?.status ?? 0;
   }
+  /** The shell's own exit status once it has exited: its code, or 128 + the signal that ended it. */
+  get exitStatus(): number | undefined {
+    return this.finalStatus;
+  }
   /** Replace the whole draft and resolve after the next prompt and output handoff. */
   submit(command: string): Promise<void> {
     if (this.disposed) return Promise.reject(new Error("Shell is closed"));
@@ -325,6 +330,10 @@ export class BrowserSession {
     if (this.bridge.cancelled()) return;
     this.pendingReady = false;
     this.setState("ready");
+  }
+  private exited(): void {
+    this.finalStatus = Atomics.load(this.bridge.state, control.status);
+    this.setState("exited", `exit status ${this.finalStatus}`);
   }
   private setState(state: SessionState, detail?: string): void {
     if (state === this.currentState) return;
@@ -495,7 +504,7 @@ export class BrowserSession {
     if (phase !== this.phase && !this.bridge.cancelled()) {
       this.phase = phase;
       if (phase === 2) this.setState("running");
-      if (phase === 3) this.setState("exited");
+      if (phase === 3) this.exited();
     }
     const receipt = this.bridge.readPrompt();
     if (receipt) this.acceptPrompt(receipt);
