@@ -7,6 +7,7 @@ import {
   assertStrictMatches,
   grammarSeeds,
   observation,
+  seededIdentityMutations,
   syntheticFixture,
 } from "./fuzz-test-observation.ts";
 import assert from "node:assert/strict";
@@ -20,18 +21,16 @@ import {
   families,
   generateCases,
   generatedStatuses,
-  healthy,
-  matches,
   matrixCases,
   maxGeneratedCount,
   optionsFor,
-  outputLimit,
   parseFixture,
   render,
   scopes,
   statuses,
   validateFixture,
 } from "../../fuzz-shell-job-lifetime.ts";
+import { healthy, matches, outputLimit } from "../../fuzz-shell-results.ts";
 import type { FuzzFixture as Fixture } from "../../fuzz-shell-results.ts";
 import type { Case } from "../../fuzz-shell-job-lifetime.ts";
 
@@ -135,25 +134,7 @@ test("strict byte/status comparison never grants unsupported exemptions", () => 
 
 test("fixture validation rejects source, oracle, environment, grammar and process mutations", () => {
   assert.deepEqual(validateFixture(path, fixtureFor(), options), matrixCases());
-  const mutations = [
-    (f: Fixture<Case>) => {
-      f.schema = 2;
-    },
-    (f: Fixture<Case>) => {
-      f.sourceHash = "changed";
-    },
-    (f: Fixture<Case>) => {
-      f.sourceHashes["fuzz-shell-control-flow.ts"] = "changed";
-    },
-    (f: Fixture<Case>) => {
-      f.sourceHashes["shell-process-group.ts"] = "changed";
-    },
-    (f: Fixture<Case>) => {
-      f.bash = "GNU bash, version 5.2.0";
-    },
-    (f: Fixture<Case>) => {
-      f.oraclePath = "/bin/bash";
-    },
+  const mutations = seededIdentityMutations<Fixture<Case>>(fuzzer.sourceFiles).concat([
     (f: Fixture<Case>) => {
       f.environment = { ...environment, jobControl: "on" };
     },
@@ -208,7 +189,7 @@ test("fixture validation rejects source, oracle, environment, grammar and proces
     (f: Fixture<Case>) => {
       f.cases[0].bash.stderrBase64 = Buffer.alloc(outputLimit + 1).toString("base64");
     },
-  ];
+  ]);
   assertFixtureRejections(validateFixture, { path, options, fixtureFor, mutations });
   assert.throws(() => validateFixture("other.json", fixtureFor(), options), /filename/);
 });

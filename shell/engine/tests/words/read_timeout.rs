@@ -6,11 +6,9 @@ use std::{
 };
 
 fn install(rig: &Rig, input: Endpoint) {
-    let mut fds = FdTable::default();
-    fds.insert(0, input);
-    fds.insert(1, Endpoint::null());
-    fds.insert(2, Endpoint::null());
-    rig.shell.set_descriptors(fds).unwrap();
+    rig.shell
+        .set_descriptors(standard_fds(input, Endpoint::null(), Endpoint::null()))
+        .unwrap();
 }
 
 fn arm(rig: &Rig, source: &str) -> JoinHandle<i32> {

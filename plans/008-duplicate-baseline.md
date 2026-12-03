@@ -183,41 +183,23 @@ Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/m
 
 ### Share state snapshot and assignment preparation
 
-Starting evidence contains 3 exact and 0 structural occurrences.
-
-Extract the repeated memory fork and assignment-name preparation in state.rs and the parameter-expansion branch construction in ast_copy.rs. Preserve rollback and allocation charging.
-
-The copies operate on transactional bindings and memory accounting. Targeted failure-at-each-allocation tests are needed before extraction; a mechanical helper substitution is not enough evidence.
-
-Affected paths:
-
-- `shell/engine/src/ast_copy.rs`.
-- `shell/engine/src/state.rs`.
-
-Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
+Done. None of this group's 3 exact occurrences remains in the baseline: earlier state and `ast_copy.rs` changes removed them, and the recorder dropped them as stale.
 
 <a id="neutral-support"></a>
 
 ### Remove clones after the Waffle support migration
 
-Starting evidence contains 13 exact and 1 structural occurrences.
+Done. The migration landed in #203: `executor.rs` and `io.rs` now come from `waffle_program_support`, and their clones were removed then.
 
-After the executor and I/O migration lands, rescan the listed exact and structural fingerprints. Delete removed entries. Share surviving generic descriptor, cancellation, path normalization, and group-wait mechanics in Waffle, while keeping shell policy local.
+The surviving group-wait, detach, direct-join and input-pump clones in `process.rs` and `runtime.rs` now share one engine implementation:
+- `GroupWaits` holds the weak shared-drain registry.
+- `detach_group_wait` and `join_child_waits` are shared helpers.
+- The `share_group_waits!` macro holds the `ProcessHost` group-wait wiring.
+- `InputPump::read_by` is the one reader check.
 
-The parent track exclusively owns executor.rs, io.rs, runtime.rs, runtime/wasi.rs and their adjacent process support. Editing these clones concurrently would overlap that migration.
+They live in the engine rather than Waffle because `GroupId` and the `ProcessHost` group contract are shell types, and Waffle has no process-group concept. Each host keeps only its own child filter and drain.
 
-Affected paths:
-
-- `shell/engine/src/compat.rs`.
-- `shell/engine/src/executor.rs`.
-- `shell/engine/src/io.rs`.
-- `shell/engine/src/process.rs`.
-- `shell/engine/src/runtime.rs`.
-- `shell/engine/src/runtime/tests.rs`.
-- `shell/engine/src/runtime/wasi.rs`.
-- `shell/engine/src/runtime_main.rs`.
-
-Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
+The runtime test session clone of `runtime_main.rs` was removed with the engine unit-test fixtures.
 
 <a id="parser-scanner"></a>
 
@@ -227,7 +209,9 @@ Starting evidence contains 6 exact and 0 structural occurrences.
 
 Extract the repeated escape/quote/delimiter transition handling in lexer.rs and subst_scan.rs, including the ASCII identifier rule shared with expand/operand.rs.
 
-The lexer is protected parser-provenance code. Command substitution and expansion have different quote contexts; a shared transition helper needs the parser API and substitution-boundary regressions together.
+Completed on December 2, 2026: the parser owns the Bash name rule as `shell_parser::is_name`, and the lexer's assignment and subscript checks, the parser's assignment checks and the engine's `operand::scalar_name` use it. The lexer reads `N>&`/`N<&` targets and double-quote backslash escapes through one helper each, and quote-started words finish through `marked_continuation` and `globbed_continuation`, with each caller still deciding its own empty-field rule. The substitution scanner's code, arithmetic and parameter frames open quotes and escapes through `open_quote`; double-quote frames keep their own transitions. Parse, recovery, strict-body, fuel/work-threshold, prefix, lexer, lazy-token and printer output are byte-identical across 43,853 corpus scripts. Removed exact `2cad2d33e140a265`, `5f16af179fc35550`, `a14e91386e0c2705`, `b53ae5e2a487c21c` and `c6de007e0fdf07bb`, plus `5237db2239df0469` from the parameter group (the two identifier checks in `Parser::is_assignment`), with a `shellParser` provenance entry.
+
+Still open: `8cefc1df885ff6e8`. The unquoted-word and quoted-continuation extglob group scanners treat quotes and `\$` inside a group differently; one of them is wrong, and the fix needs GNU Bash 5.3.15 observations before the two can share code.
 
 Affected paths:
 
@@ -266,7 +250,7 @@ Starting evidence contains 5 exact and 1 structural occurrences.
 
 Consolidate repeated literal-word constructors, AST printing arms, parse budget setup, and printer quota construction. Keep test-only public wrappers out of the production implementation.
 
-Parser provenance updates are prohibited here. Budget and printer paths enforce allocation/work limits, so the cleanup needs existing bounded-printer and parser failure tests rather than relabeling these production copies as fixtures.
+Completed on December 2, 2026: `Word`'s `Display` and the bounded printer render parts through one `write_word_parts` function; the sinks differ only in per-part fuel admission and how substitution bodies print. The printer's part reconstruction no longer clones a part into a temporary word, the test-only `word_text`/`reconstruct_word` copies are gone, bounded printers come from `Printer::bounded`, the two public bounded entry points share `print_bounded` (comsub printing keeps its no-precheck policy), and `quoted_literal` derives from `literal`. Parse, recovery, strict-body, fuel/work-threshold, prefix, lexer, lazy-token, `Display` and printer output are byte-identical across 43,853 corpus scripts. Removed exact `38b802926746a28e`, `39522d2940861044`, `4a1e7a1f5e3f8942`, `8617b0d879532e20`, `b0c3385aae063fb6` and structural `430f85b7bb990e52`, with a `shellParser` provenance entry.
 
 Affected paths:
 
@@ -340,3 +324,17 @@ Affected paths:
 - `shell/engine/src/parse.rs`.
 
 Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
+
+<a id="fuzz-harness-progress"></a>
+
+## Fuzz harness progress
+
+The first fuzz slice moved the shared harness for control flow, functions, job lifetime, path, printf, echo, braces and substitution boundaries into `scripts/fuzz-shell-results.ts`: options parsing for the seeded grammars, process execution and report driving, recording, and one frozen-fixture validator that takes each schema's oracle, provenance, filename and output rules as explicit inputs.
+Functions, job lifetime, path and printf now hash their own source, `fuzz-shell-results.ts` and `shell-process-group.ts`; they no longer depend on `fuzz-shell-control-flow.ts`. Echo hashes itself, printf, results and the process group.
+That slice refreshed only `sourceHash` and `sourceHashes` in the affected fixtures.
+
+The second slice shared option parsing and seeds: one flag reader behind the seeded and the brace/substitution CLIs, the `lcg` and `xorshift32` generators, the sampled-tuple case generator, and the coverage summaries. Each grammar keeps its own defaults, zero-seed state and usage text.
+
+The third slice moved the arithmetic and readonly drivers (options, fixture parsing, replay, execution, recording and reports) into `fuzz-shell-process.ts`. Each fuzzer passes its own case parser, fixture identity checks and report summary. Their fixtures now hash the entry script, `fuzz-shell-process.ts` and `fuzz-shell-results.ts`, because the runner takes its random generator from the results module.
+
+Still open: the words option parser (words hashes only its own source), the PATH fuzzer's private process runner, the P-family result codec, which has no `error` field and so cannot share the seeded codec without a fixture format change, and the brace/substitution `shrink` loops.

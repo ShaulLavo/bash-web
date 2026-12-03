@@ -58,8 +58,7 @@ fn indirect_invalid_pointer_is_fatal_and_does_not_dispatch() {
             rig.errors.bytes(),
             format!("/usr/bin/bash: line 2: {name}: {message}\n").as_bytes()
         );
-        assert_eq!(rig.run("args recovered"), 0);
-        assert_eq!(*rig.calls.borrow(), &[vec!["recovered"]]);
+        rig.assert_recovers();
     }
 }
 
@@ -305,22 +304,7 @@ fn indirect_scans_and_value_emission_yield_cancel_and_restore_function_frames() 
         let rig = Rig::new(Limits::default());
         rig.variable("p", &pointer);
         rig.variable(&pointer, &value);
-        rig.variable("scope", "outside");
-        let job = rig
-            .shell
-            .start("f() { local scope=inside; args ${!p}; }; f argument")
-            .unwrap();
-        rig.drive_until_variable("scope", "inside");
-        let peer = rig.ex.spawn(async { 42 });
-        rig.ex.drive(4);
-        assert!(peer.is_finished());
-        assert!(!job.is_finished());
-        rig.variable("peer", "ran");
-        rig.shell.interrupt();
-        assert_eq!(rig.finish(job), 130);
-        assert!(rig.calls.borrow().is_empty());
-        assert_eq!(rig.run(r#"args "$scope" "$#" "$1""#), 0);
-        assert_eq!(*rig.calls.borrow(), &[vec!["outside", "0", ""]]);
+        rig.interrupt_in_function("args ${!p}", ("scope", "inside"), 0, &[]);
     }
 }
 
@@ -335,14 +319,7 @@ fn indirect_rhs_cancellation_keeps_completed_effects_and_restores_prefixes() {
         .start("TEMP=value result=${!p:=${started:=yes}$long} args")
         .unwrap();
     rig.drive_until_variable("started", "yes");
-    let peer = rig.ex.spawn(async { 42 });
-    rig.ex.drive(4);
-    assert!(peer.is_finished());
-    assert!(!job.is_finished());
-    rig.variable("peer", "ran");
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
+    rig.interrupt_after_yield(job);
     assert_eq!(
         rig.run(r#"args "${TEMP-unset}" "$result" "$started" "${x-unset}" "$#""#),
         0
@@ -416,8 +393,7 @@ fn indirect_pointer_and_value_limits_reject_before_dispatch_and_recover() {
         rig.variable(&pointer, &value);
         assert_eq!(rig.run("args ${!p}"), 2);
         assert!(rig.calls.borrow().is_empty());
-        assert_eq!(rig.run("args recovered"), 0);
-        assert_eq!(*rig.calls.borrow(), &[vec!["recovered"]]);
+        rig.assert_recovers();
     }
 }
 

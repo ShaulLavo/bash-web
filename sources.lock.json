@@ -1517,6 +1517,37 @@
       },
       {
         "paths": [
+          "shell/parser/src/parser/ast.rs",
+          "shell/parser/src/parser/budget.rs",
+          "shell/parser/src/parser/mod.rs",
+          "shell/parser/src/parser/subst_scan.rs",
+          "shell/parser/tests/api.rs",
+          "shell/parser/tests/command_print.rs",
+          "shell/parser/tests/support/quoted_heredoc_delimiters.rs"
+        ],
+        "change": "Share parser test fixtures: a test-only SimpleCommand::literal builder, word-display and budget-check helpers, single-simple-command and scalar-assignment parse helpers, request-budget builders, and one quoted heredoc delimiter table included by the scanner unit test and the parser API test. Every upstream and local assertion is kept; no production code, grammar or diagnostic changes.",
+        "reason": "Remove duplicated test setup reported by the duplicate-code gate while keeping each test case and its failure message. No upstream test removed."
+      },
+      {
+        "paths": [
+          "shell/parser/src/parser/ast.rs",
+          "shell/parser/src/parser/print_cmd.rs"
+        ],
+        "change": "Render word parts through one write_word_parts function shared by Word Display and the bounded printer; the sinks differ only in per-part fuel admission and whether substitution bodies print inline or stream through the quota. Build bounded printers with Printer::bounded and share the public bounded entry points through print_bounded. Reconstruct non-literal parts without cloning them into a temporary Word. Delete the test-only word_text/reconstruct_word copies and derive Word::quoted_literal from Word::literal.",
+        "reason": "Remove duplicated printing and quota setup reported by the duplicate-code gate. Output, fuel and work charging, and failure points are unchanged: parse, printer and Display output match the previous parser byte for byte across the compatibility and fuzz-fixture corpus. No upstream test removed."
+      },
+      {
+        "paths": [
+          "shell/parser/src/parser/mod.rs",
+          "shell/parser/src/parser/lexer.rs",
+          "shell/parser/src/parser/subst_scan.rs",
+          "shell/engine/src/expand/operand.rs"
+        ],
+        "change": "Expose the Bash name rule as shell_parser::is_name and use it for lexer assignment and subscript checks, parser assignment checks and the engine scalar-name check. Share the lexer N>&/N<& target reader, the double-quote backslash escape, and the quote-started word finishing (each caller keeps its own empty-field decision). Share the substitution scanner quote and escape openers across code, arithmetic and parameter frames. Add an is_name unit test.",
+        "reason": "Remove duplicated scanner transitions reported by the duplicate-code gate. Token, AST, diagnostic and fuel/work behavior is unchanged: parse, lexer and lazy-token output match the previous parser byte for byte across the compatibility and fuzz-fixture corpus. No upstream test removed."
+      },
+      {
+        "paths": [
           "shell/parser/src/parser/lexer.rs",
           "shell/parser/src/parser/mod.rs",
           "shell/parser/src/parser/parameter_scan.rs",

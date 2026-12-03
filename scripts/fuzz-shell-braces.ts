@@ -1,42 +1,34 @@
 #!/usr/bin/env node
 // Original bounded brace grammar and runner, following fuzz-shell-words.ts and
 // fuzz-shell-arithmetic.ts. No upstream brace implementation is copied here.
-import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import {
-  parseRecordedCases,
-  encode,
+  boundaryOptions,
   decode,
+  encode,
   matchesProcessResults,
+  parseFrozenFixture,
+  reportMode,
+  runBoundaryFuzzer,
+  runIfMain,
   runSync,
-} from "./fuzz-shell-results.ts";
-import type {
-  BasicFixture,
-  Counts,
-  EncodedResult,
-  FuzzOptions,
-  ReplayOptions,
-  ProcessResult,
-  RecordedCase,
+  sortedUnique,
+  validateBoundaryFixture,
+  writeReport,
+  xorshift32,
+  type BasicFixture,
+  type Counts,
+  type EncodedResult,
+  type FuzzOptions,
+  type ProcessResult,
+  type Random,
+  type RecordedCase,
+  type ReplayOptions,
 } from "./fuzz-shell-results.ts";
 
-type Options = ReplayOptions;
-type Random = {
-  next(): number;
-  pick<T>(items: { readonly length: number; readonly [index: number]: T }): T;
-};
 type Mode = "unquoted" | "double" | "single";
 type Protection = "escaped" | "single" | "double";
 type BoundaryOpener = "brace" | "command" | "arithmetic";
@@ -99,13 +91,9 @@ type Execution = {
   mismatches: Mismatch[];
   results: RecordedCase<Case>[];
 };
-type Report = Execution & { path?: string; seed?: number; bash?: string };
 type RunConfig = { cwd?: string; timeoutMs: number };
 
-const root = resolve(import.meta.dirname, "..");
-const queue = "/work/tmp/wave-heavy/run.sh";
 const sourcePath = fileURLToPath(import.meta.url);
-const oracleVersion = /^GNU bash, version 5\.3\.15(?:\(|\s)/;
 const fieldLimit = 128;
 const outputLimit = 4 * 1024 * 1024;
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -116,17 +104,7 @@ const fingerprint = () =>
     .digest("hex");
 const modes: Mode[] = ["unquoted", "double"];
 
-function optionsFor(args: string[]): Options {
-  const options: Options = { count: 3000, seed: 1, timeoutMs: 2000, replays: [] };
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index];
-    if (arg === "--queue-active") continue;
-    if (arg === "--self-control") {
-      options.selfControl = true;
-      continue;
-    }
-    if (arg === "--help" || arg === "-h") {
-      console.log(`Usage: npm run fuzz:shell-braces -- [options]
+const usage = `Usage: npm run fuzz:shell-braces -- [options]
   --count N       Original generated cases (default: 3000), plus boundary matrix
   --seed N        Unsigned 32-bit seed (default: 1; also run seed 42)
   --timeout-ms N  Per-process timeout (default: 2000)
@@ -139,49 +117,7 @@ function optionsFor(args: string[]): Options {
 
 Self-queues through the host light queue when available. Ranges and Cartesian
 products are bounded by construction; engine resource-limit tests are separate.
-No unsupported exemptions: baseline arithmetic failures are MISMATCH too.`);
-      process.exit(0);
-    }
-    const separator = arg.indexOf("=");
-    const name = separator < 0 ? arg : arg.slice(0, separator);
-    const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
-    if (!value || value.startsWith("--")) throw new Error(`${name} needs a value`);
-    if (name === "--count") options.count = Number(value);
-    else if (name === "--seed") {
-      options.seed = Number(value);
-      options.explicitSeed = true;
-    } else if (name === "--timeout-ms") options.timeoutMs = Number(value);
-    else if (name === "--shell") options.shell = resolve(value);
-    else if (name === "--output") options.output = resolve(value);
-    else if (name === "--record") options.record = resolve(value);
-    else if (name === "--replay") options.replays.push(resolve(value));
-    else throw new Error(`unknown option ${name}`);
-  }
-  if (!Number.isSafeInteger(options.count) || options.count < 0) throw new Error("invalid count");
-  if (!Number.isInteger(options.seed) || options.seed < 0 || options.seed > 0xffffffff)
-    throw new Error("invalid uint32 seed");
-  if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1)
-    throw new Error("invalid timeout");
-  if (options.record && (options.replays.length || options.selfControl))
-    throw new Error("record cannot be combined with replay or Bash self-control");
-  if (options.selfControl && options.shell) throw new Error("self-control cannot select a shell");
-  return options;
-}
-
-function randomFor(seed: number): Random {
-  let state = seed >>> 0 || 0x9e3779b9;
-  return {
-    next() {
-      state ^= state << 13;
-      state ^= state >>> 17;
-      state ^= state << 5;
-      return (state >>>= 0);
-    },
-    pick<T>(items: { readonly length: number; readonly [index: number]: T }): T {
-      return items[this.next() % items.length];
-    },
-  };
-}
+No unsupported exemptions: baseline arithmetic failures are MISMATCH too.`;
 
 // These productions describe scanner boundaries, not arbitrary pre-rendered atoms.
 // Every exercise runs twice: behind a set `va` guard (scanned, never expanded)
@@ -295,8 +231,11 @@ function range(random: Random): Node {
   const end = (random.next() % 13) - 6;
   const pad = random.next() % 3 === 0;
   const signed = random.next() % 4 === 0;
-  const number = (n: number) =>
-    `${n < 0 ? "-" : signed ? "+" : ""}${String(Math.abs(n)).padStart(pad ? 3 : 1, "0")}`;
+  const sign = (n: number) => {
+    if (n < 0) return "-";
+    return signed ? "+" : "";
+  };
+  const number = (n: number) => `${sign(n)}${String(Math.abs(n)).padStart(pad ? 3 : 1, "0")}`;
   const letters = random.pick(["abcde", "VWXYZ"]);
   const left = numeric ? number(start) : random.pick(letters);
   const right = numeric ? number(end) : random.pick(letters);
@@ -343,9 +282,14 @@ function tree(random: Random, depth: number): Node {
 const setup = "n=0; v='{p,q}'; va=A; vb=B; v1=one; v2=two; empty=''; unset u";
 const observe = (word: string) => `printf '<%s>\\n' 'fields' ${word}`;
 const after = "printf 'state=<%s>\\n' status=$? n=$n v=\"$v\"";
+function quoted(raw: string, mode: Mode): string {
+  if (mode === "double") return `"${raw}"`;
+  if (mode === "single") return quote(raw);
+  return raw;
+}
 function render(node: Node, mode: Mode, context: string): string {
   const raw = spelling(node);
-  const word = mode === "double" ? `"${raw}"` : mode === "single" ? quote(raw) : raw;
+  const word = quoted(raw, mode);
   if (context === "assignment") return `${setup}; v=${word}; ${observe('"$v"')}; ${after}`;
   if (context === "parameter-operand")
     return `${setup}; ${observe(mode === "double" ? `"\${u:-${raw}}"` : `\${u:-${raw}}`)}; ${after}`;
@@ -487,7 +431,7 @@ function boundaryName(node: BoundaryNode): string {
 }
 
 export function boundaryCases(seed: number): Case[] {
-  const random = randomFor(seed);
+  const random = xorshift32(seed, 0x9e3779b9);
   const features: BoundaryNode[] = boundarySpellings
     .flatMap((opener) =>
       boundaryBodies.map((body): BoundaryNode => ({
@@ -589,7 +533,7 @@ export function boundaryCases(seed: number): Case[] {
 }
 
 export function generateCases(seed: number, count: number): Case[] {
-  const random = randomFor(seed);
+  const random = xorshift32(seed, 0x9e3779b9);
   const cases = fixedCases();
   for (let index = 0; index < count; index += 2) {
     let node = tree(random, 1 + (random.next() % 3));
@@ -614,97 +558,29 @@ function run(bin: string, script: string, options: RunConfig): ProcessResult {
 
 function coverage(cases: Case[]) {
   return {
-    contexts: Array.from(new Set(cases.map((test) => test.context))).sort(),
-    modes: Array.from(new Set(cases.map((test) => test.mode))).sort(),
-    tags: Array.from(new Set(cases.flatMap((test) => test.tags))).sort(),
+    contexts: sortedUnique(cases.map((test) => test.context)),
+    modes: sortedUnique(cases.map((test) => test.mode)),
+    tags: sortedUnique(cases.flatMap((test) => test.tags)),
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function parseFixture(path: string, value: unknown, options: FuzzOptions): Fixture {
-  if (!isRecord(value) || !Array.isArray(value.cases)) throw new Error("invalid brace fixture");
-  if (
-    typeof value.schema !== "number" ||
-    typeof value.sourceHash !== "string" ||
-    typeof value.seed !== "number" ||
-    typeof value.count !== "number" ||
-    typeof value.timeoutMs !== "number" ||
-    typeof value.bash !== "string"
-  )
-    throw new Error("invalid brace fixture");
-  const rawCases: unknown[] = value.cases;
-  const generated = generateCases(value.seed, value.count);
-  const generatedCoverage = coverage(generated);
-  if (JSON.stringify(value.coverage) !== JSON.stringify(generatedCoverage))
-    throw new Error("fixture coverage differs");
-  const cases = parseRecordedCases(rawCases, generated);
-  const fixture: Fixture = {
-    schema: value.schema,
-    sourceHash: value.sourceHash,
-    seed: value.seed,
-    count: value.count,
-    timeoutMs: value.timeoutMs,
-    bash: value.bash,
-    coverage: generatedCoverage,
-    cases,
-  };
-  validateFixture(path, fixture, options);
-  return fixture;
-}
-
-function validateFixtureIdentity(path: string, fixture: Fixture, options: FuzzOptions) {
-  if (fixture.schema !== 1 || fixture.sourceHash !== fingerprint())
-    throw new Error("stale brace fixture hash/schema");
-  if (!oracleVersion.test(fixture.bash ?? "")) throw new Error("fixture Bash version differs");
-  if (fixture.count !== options.count || fixture.timeoutMs !== options.timeoutMs)
-    throw new Error("fixture count/timeout differs");
-  if (
-    !Number.isInteger(fixture.seed) ||
-    fixture.seed < 0 ||
-    fixture.seed > 0xffffffff ||
-    (options.explicitSeed && fixture.seed !== options.seed)
-  )
-    throw new Error("fixture seed differs");
-  const filenameSeed = /seed-(\d+)\.json$/.exec(path);
-  if (filenameSeed && Number(filenameSeed[1]) !== fixture.seed)
-    throw new Error("fixture filename seed differs");
+  return parseFrozenFixture<Case, Fixture>(path, value, options, {
+    name: "brace",
+    generateCases,
+    coverage,
+    validate: validateFixture,
+  });
 }
 
 export function validateFixture(path: string, fixture: Fixture, options: FuzzOptions): Case[] {
-  validateFixtureIdentity(path, fixture, options);
-  const cases = generateCases(fixture.seed, fixture.count);
-  if (JSON.stringify(fixture.coverage) !== JSON.stringify(coverage(cases)))
-    throw new Error("fixture coverage differs");
-  if (!Array.isArray(fixture.cases) || fixture.cases.length !== cases.length)
-    throw new Error("fixture length differs");
-  for (const [index, test] of cases.entries()) {
-    const entry = fixture.cases[index];
-    if (JSON.stringify(test) !== JSON.stringify(entry?.case))
-      throw new Error(`fixture case differs at ${index}`);
-    const result = entry.bash;
-    if (
-      !result ||
-      typeof result.status !== "number" ||
-      !Number.isInteger(result.status) ||
-      result.status < 0 ||
-      result.status > 255 ||
-      result.signal !== null ||
-      result.timedOut !== false ||
-      result.error !== null
-    )
-      throw new Error(`invalid fixture process result at ${index}`);
-    for (const key of ["stdoutBase64", "stderrBase64"] as const)
-      if (
-        typeof result[key] !== "string" ||
-        Buffer.from(result[key], "base64").toString("base64") !== result[key] ||
-        Buffer.from(result[key], "base64").length > outputLimit
-      )
-        throw new Error(`invalid fixture bytes at ${index}`);
-  }
-  return cases;
+  return validateBoundaryFixture(path, fixture, options, {
+    name: "brace",
+    sourceHash: fingerprint(),
+    outputLimit,
+    generateCases,
+    coverage,
+  });
 }
 
 function mismatchSignature(bash: ProcessResult, ours: ProcessResult): string {
@@ -803,7 +679,7 @@ function addOutcomes(
 
 function execute(
   cases: Case[],
-  options: Options,
+  options: ReplayOptions,
   shell: string,
   bashBin: string | null,
   oracle?: RecordedCase<Case>[],
@@ -858,105 +734,41 @@ function execute(
   };
 }
 
-function ensureQueued() {
-  if (process.argv.includes("--queue-active") || !existsSync(queue)) return;
-  const child = spawnSync(
-    "bash",
-    [queue, "--class", "light", "brush-web-brace-fuzz", "--", process.execPath, sourcePath].concat(
-      process.argv.slice(2),
-      ["--queue-active"],
-    ),
-    { cwd: root, stdio: "inherit", env: process.env },
-  );
-  if (child.error) throw child.error;
-  process.exit(child.status ?? 1);
-}
-
 function main() {
-  const options = optionsFor(process.argv.slice(2));
-  ensureQueued();
-  const bashBin = process.env.BASH_BIN ?? "/usr/bin/bash";
-  const shell = options.selfControl
-    ? bashBin
-    : (options.shell ??
-      process.env.FUZZ_SHELL_BIN ??
-      resolve(root, ".build/shell/release/shell-engine"));
-  if (!existsSync(shell))
-    throw new Error(`Pass an existing native --shell PATH; no automatic builds: ${shell}`);
-  if (options.record && realpathSync(shell) === realpathSync(bashBin))
-    throw new Error("cannot record against Bash itself");
-  // Own only this per-run directory. Never touch other lanes' binaries/scratch.
-  const parent = process.env.FUZZ_BRACES_SCRATCH ?? process.env.RUNNER_TEMP ?? tmpdir();
-  mkdirSync(parent, { recursive: true });
-  const scratch = mkdtempSync(resolve(parent, "brush-web-braces-run-"));
-  options.cwd = scratch;
-  const cleanup = () => rmSync(scratch, { recursive: true, force: true });
-  const interrupted = () => {
-    cleanup();
-    process.exit(130);
-  };
-  process.once("SIGINT", interrupted);
-  process.once("SIGTERM", interrupted);
-  try {
-    let reports: Report[];
-    if (options.replays.length) {
-      // Validate every fixture before running any candidate case.
-      const fixtures = options.replays.map((path) => {
-        const fixture = parseFixture(path, JSON.parse(readFileSync(path, "utf8")), options);
-        return { path, fixture, cases: validateFixture(path, fixture, options) };
-      });
-      reports = fixtures.map(({ path, fixture, cases }) => ({
-        path,
-        seed: fixture.seed,
-        ...execute(cases, options, shell, null, fixture.cases),
-      }));
-    } else {
-      const bash = execFileSync(bashBin, ["--version"], { encoding: "utf8" }).split("\n", 1)[0];
-      if (!oracleVersion.test(bash)) throw new Error(`Bash 5.3.15 required, got ${bash}`);
-      const cases = generateCases(options.seed, options.count);
-      const result = execute(cases, options, shell, bashBin);
-      reports = [{ seed: options.seed, bash, ...result }];
-      // Always retain diagnostics on a dirty --record run, but never a fixture.
-      if (options.record && result.counts.MISMATCH === 0) {
-        const fixture = {
-          schema: 1,
-          sourceHash: fingerprint(),
-          seed: options.seed,
-          count: options.count,
-          timeoutMs: options.timeoutMs,
-          bash,
-          coverage: coverage(cases),
-          cases: result.results,
-        };
-        validateFixture(options.record, fixture, options);
-        mkdirSync(dirname(options.record), { recursive: true });
-        writeFileSync(options.record, JSON.stringify(fixture, null, 2) + "\n");
-      }
-    }
-    const report = {
-      schema: 1,
-      mode: options.replays.length ? "replay" : options.selfControl ? "bash-self-control" : "live",
-      sourceHash: fingerprint(),
-      generated: options.count + boundaryCases(options.seed).length,
-      originalGenerated: options.count,
-      boundaryGenerated: boundaryCases(options.seed).length,
-      fixed: fixedCases().length,
-      timeoutMs: options.timeoutMs,
-      shell,
-      recordPending: Boolean(options.record && reports.some((item) => item.counts.MISMATCH)),
-      reports: reports.map(({ results: _results, ...item }) => item),
-    };
-    const text = JSON.stringify(report, null, 2) + "\n";
-    if (options.output) writeFileSync(options.output, text);
-    process.stdout.write(text);
-    if (report.recordPending)
-      console.error("Refusing to record brace fixtures while candidate mismatches remain.");
-    if (reports.some((item) => item.counts.MISMATCH)) process.exitCode = 1;
-  } finally {
-    process.removeListener("SIGINT", interrupted);
-    process.removeListener("SIGTERM", interrupted);
-    cleanup();
-  }
+  const options = boundaryOptions(process.argv.slice(2), 3000, usage);
+  runBoundaryFuzzer(options, {
+    queueLabel: "brush-web-brace-fuzz",
+    sourcePath,
+    bashBin: process.env.BASH_BIN ?? "/usr/bin/bash",
+    scratchParent: process.env.FUZZ_BRACES_SCRATCH ?? process.env.RUNNER_TEMP ?? tmpdir(),
+    scratchPrefix: "brush-web-braces-run-",
+    fingerprint,
+    parseFixture,
+    validateFixture,
+    generateCases,
+    coverage,
+    execute: (cases, shell, bash, recorded) => execute(cases, options, shell, bash, recorded),
+    // Always retain diagnostics on a dirty --record run, but never a fixture.
+    recordable: (result) => result.counts.MISMATCH === 0,
+    report(reports, shell) {
+      const report = {
+        schema: 1,
+        mode: reportMode(options),
+        sourceHash: fingerprint(),
+        generated: options.count + boundaryCases(options.seed).length,
+        originalGenerated: options.count,
+        boundaryGenerated: boundaryCases(options.seed).length,
+        fixed: fixedCases().length,
+        timeoutMs: options.timeoutMs,
+        shell,
+        recordPending: Boolean(options.record && reports.some((item) => item.counts.MISMATCH)),
+        reports: reports.map(({ results: _results, ...item }) => item),
+      };
+      writeReport(options, report);
+      if (report.recordPending)
+        console.error("Refusing to record brace fixtures while candidate mismatches remain.");
+    },
+  });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main();
+runIfMain(import.meta.url, async () => main());

@@ -79,6 +79,43 @@ fn register_gated(rig: &Rig, bytes: &'static [u8], linger: bool) -> (Cancel, Rc<
     (release, progress)
 }
 
+/// Interrupts the foreground `job` while the `status_gate &` job started as
+/// `$background` is still running; that job must survive and report status 9.
+fn interrupt_keeping_gated_background(rig: &Rig, job: JoinHandle<i32>, release: Cancel) {
+    rig.shell.interrupt();
+    assert_eq!(rig.finish(job), 130);
+    assert_eq!(rig.shell.background_jobs(), 1);
+    assert_eq!(rig.host.active_count(), 1);
+    release.cancel();
+    assert_eq!(rig.run(r#"wait "$background""#), 9);
+}
+
+/// Drives `job` until its deepest gated leaf command is the one active child.
+fn drive_until_leaf_starts(rig: &Rig, job: &JoinHandle<i32>) {
+    for _ in 0..2000 {
+        rig.ex.drive(64);
+        if rig.host.active_count() == 1 {
+            break;
+        }
+    }
+    assert_eq!(rig.host.active_count(), 1, "the deepest leaf must start");
+    assert!(!job.is_finished());
+}
+
+/// Checks whether the eval chain ran its `reached=yes` leaf, then recovers.
+fn assert_eval_chain_outcome(rig: &Rig, reached: bool) {
+    let ran_leaf = rig
+        .shell
+        .state()
+        .borrow()
+        .bindings()
+        .contains_key("reached");
+    assert_eq!(ran_leaf, reached);
+    assert!(rig.calls.borrow().is_empty());
+    assert_eq!(rig.ex.drive(64).pending, 0);
+    assert_eq!(rig.run("args recovered"), 0);
+}
+
 pub(super) fn register_status_gate(rig: &Rig, name: &str, status: i32) -> Cancel {
     let release = Cancel::new();
     let gate = release.clone();
@@ -100,9 +137,7 @@ pub(super) fn shutdown_and_check(rig: &Rig) {
     for _ in 0..1000 {
         rig.ex.drive(64);
         if shutdown.as_mut().now_or_never().is_some() {
-            assert_eq!(rig.ex.drive(64).pending, 0);
-            assert_eq!(rig.host.active_count(), 0);
-            assert_eq!(rig.host.retained_count(), 0);
+            rig.assert_drained();
             return;
         }
     }
@@ -415,10 +450,7 @@ fn interrupt_cancels_a_running_body() {
     for _ in 0..200 {
         rig.ex.drive(16);
     }
-    assert!(!job.is_finished());
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
+    rig.interrupt_without_calls(job);
 }
 
 #[test]
@@ -435,9 +467,7 @@ fn interrupt_cancels_transitively_transferred_background_descendants() {
         !job.is_finished(),
         "the descendant still owns capture stdout"
     );
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
+    rig.interrupt_without_calls(job);
     assert_eq!(
         rig.ex.drive(64).pending,
         0,
@@ -810,9 +840,7 @@ fn invalid_signal_preserves_a_finite_background_job_and_wait_status() {
         );
         assert_eq!(*rig.calls.borrow(), [vec!["1", "0", "0"]], "{kill}");
         assert_eq!(rig.errors.bytes(), b"kill: invalid signal\n", "{kill}");
-        assert_eq!(rig.ex.drive(64).pending, 0);
-        assert_eq!(rig.host.active_count(), 0);
-        assert_eq!(rig.host.retained_count(), 0);
+        rig.assert_drained();
     }
 }
 
@@ -921,16 +949,9 @@ fn long_running_loop_remains_interruptible_after_cumulative_work_would_exhaust()
             "elapsed loop work must not terminate the job"
         );
     }
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert_eq!(rig.shell.background_jobs(), 1);
-    assert_eq!(rig.host.active_count(), 1);
-    release.cancel();
-    assert_eq!(rig.run(r#"wait "$background""#), 9);
+    interrupt_keeping_gated_background(&rig, job, release);
     assert_eq!(rig.run("wait"), 0);
-    assert_eq!(rig.ex.drive(64).pending, 0);
-    assert_eq!(rig.host.active_count(), 0);
-    assert_eq!(rig.host.retained_count(), 0);
+    rig.assert_drained();
 }
 
 #[test]
@@ -945,17 +966,10 @@ fn sustained_arithmetic_replay_yields_cancels_and_preserves_background() {
     assert!(progress >= 8192, "replay stopped at {progress}");
     assert_eq!(peer.now_or_never(), Some(7), "replay must yield to peers");
     assert!(!job.is_finished());
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert_eq!(rig.shell.background_jobs(), 1);
-    assert_eq!(rig.host.active_count(), 1);
-    release.cancel();
-    assert_eq!(rig.run(r#"wait "$background""#), 9);
+    interrupt_keeping_gated_background(&rig, job, release);
     assert_eq!(rig.run("wait; args recovered"), 0);
     assert_eq!(*rig.calls.borrow(), [vec!["recovered"]]);
-    assert_eq!(rig.ex.drive(64).pending, 0);
-    assert_eq!(rig.host.active_count(), 0);
-    assert_eq!(rig.host.retained_count(), 0);
+    rig.assert_drained();
 }
 
 #[test]
@@ -1083,9 +1097,7 @@ fn interrupting_a_numeric_process_substitution_wait_drains_the_child() {
         .unwrap();
     rig.drive_until_variable("ready", "yes");
     assert_eq!(rig.host.active_count(), 1);
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
+    rig.interrupt_without_calls(job);
     shutdown_and_check(&rig);
 }
 
@@ -1102,8 +1114,7 @@ fn recursive_eval_has_an_execution_depth_bound_and_recovers() {
     assert_eq!(rig.shell.state().borrow().bindings()["n"], "16");
     assert!(rig.calls.borrow().is_empty());
     assert_eq!(rig.ex.drive(64).pending, 0);
-    assert_eq!(rig.run("args recovered"), 0);
-    assert_eq!(*rig.calls.borrow(), [vec!["recovered"]]);
+    rig.assert_recovers();
 }
 
 // Each source contains one command per brace, so every brace and eval adds
@@ -1132,17 +1143,7 @@ fn eval_accepts_sixteen_active_readers_and_rejects_the_seventeenth() {
         });
         eval_chain(&rig, levels, 0, "reached=yes");
         assert_eq!(rig.run("eval \"$e0\""), status, "eval levels {levels}");
-        assert_eq!(
-            rig.shell
-                .state()
-                .borrow()
-                .bindings()
-                .contains_key("reached"),
-            status == 0,
-        );
-        assert!(rig.calls.borrow().is_empty());
-        assert_eq!(rig.ex.drive(64).pending, 0);
-        assert_eq!(rig.run("args recovered"), 0);
+        assert_eval_chain_outcome(&rig, status == 0);
         assert_eq!(*rig.calls.borrow(), [vec!["recovered"]]);
     }
 }
@@ -1157,17 +1158,7 @@ fn compound_eval_accepts_execution_depth_256_and_rejects_257() {
         });
         eval_chain(&rig, 16, groups, "reached=yes");
         assert_eq!(rig.run("eval \"$e0\""), status, "brace count {groups}");
-        assert_eq!(
-            rig.shell
-                .state()
-                .borrow()
-                .bindings()
-                .contains_key("reached"),
-            status == 0,
-        );
-        assert!(rig.calls.borrow().is_empty());
-        assert_eq!(rig.ex.drive(64).pending, 0);
-        assert_eq!(rig.run("args recovered"), 0);
+        assert_eval_chain_outcome(&rig, status == 0);
     }
 }
 
@@ -1180,22 +1171,13 @@ fn interrupting_the_deepest_compound_eval_drains_the_execution_chain() {
     let (_release, progress) = register_gated(&rig, b"unused", false);
     eval_chain(&rig, 16, 239, "gated");
     let job = rig.shell.start("eval \"$e0\"").unwrap();
-    for _ in 0..2000 {
-        rig.ex.drive(64);
-        if rig.host.active_count() == 1 {
-            break;
-        }
-    }
-    assert_eq!(rig.host.active_count(), 1, "the deepest leaf must start");
-    assert!(!job.is_finished());
+    drive_until_leaf_starts(&rig, &job);
     assert!(!progress.get());
     rig.shell.interrupt();
     assert_eq!(rig.finish(job), 130);
     assert!(rig.output.bytes().is_empty());
     assert!(rig.calls.borrow().is_empty());
-    assert_eq!(rig.ex.drive(64).pending, 0);
-    assert_eq!(rig.host.active_count(), 0);
-    assert_eq!(rig.host.retained_count(), 0);
+    rig.assert_drained();
     assert_eq!(rig.run("args recovered"), 0);
 }
 
@@ -1269,8 +1251,7 @@ fn deep_function_calls_preserve_explicit_policy_without_structural_depth_leak() 
         );
         assert!(rig.calls.borrow().is_empty());
         assert_eq!(rig.ex.drive(64).pending, 0);
-        assert_eq!(rig.run("args recovered"), 0);
-        assert_eq!(*rig.calls.borrow(), [vec!["recovered"]]);
+        rig.assert_recovers();
     }
 }
 
@@ -1285,21 +1266,12 @@ fn interrupting_deep_function_tasks_restores_frames_and_drains_the_leaf() {
         .shell
         .start("set -- caller; n=0; f() case $((n=n+1)) in 512) gated;; *) f inner;; esac; f outer")
         .unwrap();
-    for _ in 0..2000 {
-        rig.ex.drive(64);
-        if rig.host.active_count() == 1 {
-            break;
-        }
-    }
-    assert_eq!(rig.host.active_count(), 1, "the deepest leaf must start");
+    drive_until_leaf_starts(&rig, &job);
     assert_eq!(rig.shell.state().borrow().bindings()["n"], "512");
-    assert!(!job.is_finished());
     assert!(!progress.get());
     rig.shell.interrupt();
     assert_eq!(rig.finish(job), 130);
-    assert_eq!(rig.ex.drive(64).pending, 0);
-    assert_eq!(rig.host.active_count(), 0);
-    assert_eq!(rig.host.retained_count(), 0);
+    rig.assert_drained();
     assert_eq!(rig.run(r#"args "$1" recovered"#), 0);
     assert_eq!(*rig.calls.borrow(), [vec!["caller", "recovered"]]);
 }
@@ -1324,12 +1296,7 @@ fn sequential_eval_loops_cross_the_former_allowance_and_interrupt_without_killin
             progress >= 2048,
             "eval effects stopped at {progress}: {body}"
         );
-        rig.shell.interrupt();
-        assert_eq!(rig.finish(job), 130);
-        assert_eq!(rig.shell.background_jobs(), 1);
-        assert_eq!(rig.host.active_count(), 1);
-        release.cancel();
-        assert_eq!(rig.run(r#"wait "$background""#), 9);
+        interrupt_keeping_gated_background(&rig, job, release);
         assert_eq!(rig.run("wait; unset -f eval_saved; eval ':'"), 0);
         shutdown_and_check(&rig);
     }
@@ -1456,12 +1423,8 @@ fn interrupting_nested_eval_unwinds_admission_without_undoing_completed_effects(
         "the fixture must interrupt an admitted eval chain"
     );
     assert_ne!(rig.shell.state().borrow().bindings()["n"], "0");
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
-    assert_eq!(rig.ex.drive(64).pending, 0);
-    assert_eq!(rig.host.active_count(), 0);
-    assert_eq!(rig.host.retained_count(), 0);
+    rig.interrupt_without_calls(job);
+    rig.assert_drained();
     assert_eq!(rig.run("args recovered"), 0);
 }
 
@@ -1487,9 +1450,7 @@ fn interrupting_a_command_local_heredoc_discards_reader_effects_and_drains_child
     assert_eq!(rig.finish(job), 130);
     assert!(!rig.shell.state().borrow().bindings().contains_key("x"));
     assert!(rig.output.bytes().is_empty());
-    assert_eq!(rig.ex.drive(64).pending, 0);
-    assert_eq!(rig.host.active_count(), 0);
-    assert_eq!(rig.host.retained_count(), 0);
+    rig.assert_drained();
     assert_eq!(rig.run("args \"${x-unset}\" recovered"), 0);
     assert_eq!(*rig.calls.borrow(), [vec!["unset", "recovered"]]);
 }

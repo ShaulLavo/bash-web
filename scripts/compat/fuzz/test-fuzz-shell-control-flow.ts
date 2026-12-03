@@ -23,21 +23,18 @@ import {
   families,
   fingerprint,
   generateCases,
-  healthy,
-  matches,
   matrixCases,
   optionsFor,
-  outputLimit,
   parseFixture,
   prerequisiteCases,
   prerequisiteControls,
   reductions,
   render,
-  run,
   terminators,
   validateFixture,
   values,
 } from "../../fuzz-shell-control-flow.ts";
+import { healthy, matches, outputLimit, run } from "../../fuzz-shell-results.ts";
 import type { Fixture } from "../../fuzz-shell-control-flow.ts";
 
 const options = { seed: 1, count: 0, timeoutMs: defaultTimeoutMs };

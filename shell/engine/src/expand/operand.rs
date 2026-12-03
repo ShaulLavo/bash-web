@@ -15,13 +15,8 @@ use std::borrow::Cow;
 const SCANNER_BASE: usize = 2048;
 const SCANNER_PER_CHAR: usize = 128;
 
-pub(super) fn scalar_name(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
+/// A Bash variable name; the parser owns the rule.
+pub(super) use shell_parser::is_name as scalar_name;
 pub(super) fn parameter_name(name: &str) -> bool {
     scalar_name(name) || name == "!"
 }

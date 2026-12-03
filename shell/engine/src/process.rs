@@ -8,8 +8,7 @@ use futures::{
     FutureExt,
     future::{LocalBoxFuture, WeakShared},
 };
-type WaitFuture = LocalBoxFuture<'static, Result<(), ProcessError>>;
-type WaitRegistry = RefCell<BTreeMap<GroupId, WeakShared<WaitFuture>>>;
+pub(crate) type WaitFuture = LocalBoxFuture<'static, Result<(), ProcessError>>;
 
 use std::{
     cell::{Cell, RefCell},
@@ -269,6 +268,95 @@ macro_rules! forward_process_waits {
 }
 pub use forward_process_waits;
 
+/// Group drains shared by every observer of a group. The registry keeps only
+/// weak handles: it must never own a drain that captures its host. Detach and
+/// abandon keep their own strong handles.
+#[derive(Default)]
+pub(crate) struct GroupWaits(RefCell<BTreeMap<GroupId, WeakShared<WaitFuture>>>);
+
+impl GroupWaits {
+    /// Joins the live drain of `group`, or registers and joins the drain
+    /// `start` builds. That drain must call [`Self::finish`] when it completes.
+    pub(crate) fn observe(&self, group: GroupId, start: impl FnOnce() -> WaitFuture) -> WaitFuture {
+        // Prune dropped observations so dead weak entries cannot accumulate.
+        self.0
+            .borrow_mut()
+            .retain(|_, wait| wait.upgrade().is_some());
+        let live = self.0.borrow().get(&group).and_then(WeakShared::upgrade);
+        if let Some(wait) = live {
+            return wait.boxed_local();
+        }
+        let wait = start().shared();
+        self.0
+            .borrow_mut()
+            .insert(group, wait.downgrade().expect("new drain is unpolled"));
+        wait.boxed_local()
+    }
+    /// No observer still holds a drain.
+    pub(crate) fn unobserved(&self) -> bool {
+        self.0
+            .borrow()
+            .values()
+            .all(|wait| wait.upgrade().is_none())
+    }
+    /// Forgets the completed drain of `group`.
+    pub(crate) fn finish(&self, group: GroupId) {
+        self.0.borrow_mut().remove(&group);
+    }
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.0.borrow().len()
+    }
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.borrow().is_empty()
+    }
+}
+
+/// Detaches a group drain. An already-empty group is reaped synchronously; a
+/// pending drain stays shared and is driven by a task on the host executor.
+pub(crate) fn detach_group_wait(
+    executor: &Executor,
+    wait_group: impl Fn() -> WaitFuture,
+) -> JoinHandle<Result<(), ProcessError>> {
+    match wait_group().now_or_never() {
+        Some(result) => JoinHandle::ready(result),
+        None => executor.spawn(wait_group()),
+    }
+}
+
+/// Joins child waits for group cleanup. A typed startup failure is a consumed
+/// terminal child result, not a failure to observe or reap that child: `wait`
+/// reports it to the command, and group waits own only lifecycle cleanup.
+pub(crate) async fn join_child_waits(waits: Vec<ChildWait>) -> Result<(), ProcessError> {
+    for result in futures::future::join_all(waits).await {
+        if let Err(error) = result
+            && !matches!(error, ProcessError::StartFailed(..))
+        {
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+/// The group-wait half of a host's `ProcessHost` impl. The host provides
+/// `executor` and `waits: GroupWaits` fields plus inherent `direct_waits` and
+/// `group_drain`; the drain must call `GroupWaits::finish` when it completes.
+macro_rules! share_group_waits {
+    () => {
+        fn wait_direct_group(&self, group: GroupId) -> WaitFuture {
+            Box::pin(join_child_waits(self.direct_waits(group)))
+        }
+        fn detach_group(&self, group: GroupId) -> JoinHandle<Result<(), ProcessError>> {
+            detach_group_wait(&self.0.executor, || self.wait_group(group))
+        }
+        fn wait_group(&self, group: GroupId) -> WaitFuture {
+            self.0.waits.observe(group, || self.group_drain(group))
+        }
+    };
+}
+pub(crate) use share_group_waits;
+
 pub trait ProcessHost {
     /// The embedding's shell process, distinct from synthetic async job handles.
     fn shell_pid(&self) -> Option<ProcessId> {
@@ -361,7 +449,7 @@ struct HostState {
     children: RefCell<BTreeMap<ProcessId, Child>>,
     // Only unreaped groups have entries; true means reject new descendants.
     groups: RefCell<BTreeMap<GroupId, bool>>,
-    waits: WaitRegistry,
+    waits: GroupWaits,
     next: Cell<ProcessId>,
     next_group: Cell<GroupId>,
 }
@@ -377,7 +465,7 @@ impl InProcessHost {
             directories: RefCell::new(BTreeSet::new()),
             children: RefCell::new(BTreeMap::new()),
             groups: RefCell::new(BTreeMap::new()),
-            waits: RefCell::new(BTreeMap::new()),
+            waits: GroupWaits::default(),
             next: Cell::new(1),
             next_group: Cell::new(1),
         }))
@@ -447,6 +535,48 @@ impl InProcessHost {
     }
     pub fn retained_count(&self) -> usize {
         self.0.children.borrow().len()
+    }
+    /// The exit handles of every child still recorded in `group`.
+    fn group_exits(&self, group: GroupId) -> Vec<(ProcessId, JoinHandle<ChildExit>)> {
+        self.0
+            .children
+            .borrow()
+            .iter()
+            .filter(|(_, child)| child.group == group)
+            .map(|(&pid, child)| (pid, child.exit.clone()))
+            .collect()
+    }
+    /// Waits for the shell-owned direct children of `group`.
+    fn direct_waits(&self, group: GroupId) -> Vec<ChildWait> {
+        self.0
+            .children
+            .borrow()
+            .iter()
+            .filter(|(_, child)| child.group == group && child.direct)
+            .map(|(&pid, _)| self.wait(pid))
+            .collect()
+    }
+    /// The one drain of `group`. It captures the current exits eagerly so
+    /// another waiter may reap records without stealing these joins; later
+    /// waves include descendants spawned while waiting.
+    fn group_drain(&self, group: GroupId) -> WaitFuture {
+        let mut batch = self.group_exits(group);
+        let host = self.clone();
+        async move {
+            loop {
+                for (pid, exit) in batch {
+                    exit.await;
+                    host.reap(pid);
+                }
+                batch = host.group_exits(group);
+                if batch.is_empty() {
+                    break;
+                }
+            }
+            host.0.waits.finish(group);
+            Ok(())
+        }
+        .boxed_local()
     }
     fn reap(&self, pid: ProcessId) {
         let mut children = self.0.children.borrow_mut();
@@ -635,91 +765,7 @@ impl ProcessHost for InProcessHost {
         }
         Ok(())
     }
-    fn wait_direct_group(
-        &self,
-        group: GroupId,
-    ) -> LocalBoxFuture<'static, Result<(), ProcessError>> {
-        let direct: Vec<_> = self
-            .0
-            .children
-            .borrow()
-            .iter()
-            .filter(|(_, child)| child.group == group && child.direct)
-            .map(|(&pid, _)| self.wait(pid))
-            .collect();
-        Box::pin(async move {
-            for result in futures::future::join_all(direct).await {
-                result?;
-            }
-            Ok(())
-        })
-    }
-    fn detach_group(&self, group: GroupId) -> JoinHandle<Result<(), ProcessError>> {
-        // Reap already-empty groups synchronously; a pending drain remains
-        // shared and is then driven by the host-owned executor task.
-        match self.wait_group(group).now_or_never() {
-            Some(result) => JoinHandle::ready(result),
-            None => self.0.executor.spawn(self.wait_group(group)),
-        }
-    }
-    fn wait_group(&self, group: GroupId) -> LocalBoxFuture<'static, Result<(), ProcessError>> {
-        // Observers share a drain, but the cache must not own a future that
-        // captures this host. Detach/abandon own their strong handles separately.
-        // Prune dropped observations so dead weak entries cannot accumulate.
-        self.0
-            .waits
-            .borrow_mut()
-            .retain(|_, wait| wait.upgrade().is_some());
-        if let Some(wait) = self
-            .0
-            .waits
-            .borrow()
-            .get(&group)
-            .and_then(WeakShared::upgrade)
-        {
-            return wait.boxed_local();
-        }
-        // Capture eagerly so another waiter may reap records without stealing
-        // these joins. Subsequent waves include descendants spawned while waiting.
-        let first: Vec<_> = self
-            .0
-            .children
-            .borrow()
-            .iter()
-            .filter(|(_, child)| child.group == group)
-            .map(|(&pid, child)| (pid, child.exit.clone()))
-            .collect();
-        let host = self.clone();
-        let wait = async move {
-            let mut batch = first;
-            loop {
-                for (pid, exit) in batch {
-                    exit.await;
-                    host.reap(pid);
-                }
-                batch = host
-                    .0
-                    .children
-                    .borrow()
-                    .iter()
-                    .filter(|(_, child)| child.group == group)
-                    .map(|(&pid, child)| (pid, child.exit.clone()))
-                    .collect();
-                if batch.is_empty() {
-                    break;
-                }
-            }
-            host.0.waits.borrow_mut().remove(&group);
-            Ok(())
-        }
-        .boxed_local()
-        .shared();
-        self.0
-            .waits
-            .borrow_mut()
-            .insert(group, wait.downgrade().expect("new drain is unpolled"));
-        wait.boxed_local()
-    }
+    share_group_waits!();
     fn abandon_group(&self, group: GroupId, signal: i32) {
         if self.kill_group(group, signal).is_ok() {
             let wait = self.wait_group(group);
@@ -954,7 +1000,40 @@ mod tests {
         assert_eq!(drive.polls, 0);
         assert_eq!(drive.pending, 0);
         assert!(host.0.groups.borrow().is_empty());
-        assert!(host.0.waits.borrow().is_empty());
+        assert!(host.0.waits.is_empty());
+    }
+    #[test]
+    fn group_waits_share_one_drain_until_finished() {
+        let waits = Rc::new(GroupWaits::default());
+        let (release, gate) = futures::channel::oneshot::channel::<()>();
+        let starts = Rc::new(Cell::new(0));
+        let start = |waits: &Rc<GroupWaits>, gate| {
+            let waits = waits.clone();
+            starts.set(starts.get() + 1);
+            async move {
+                let _ = gate.await;
+                waits.finish(7);
+                Ok(())
+            }
+            .boxed_local()
+        };
+        let mut first = waits.observe(7, || start(&waits, gate));
+        let mut second = waits.observe(7, || unreachable!("a live drain is shared"));
+        assert_eq!((starts.get(), waits.len()), (1, 1));
+        assert!(!waits.unobserved());
+        assert_eq!(first.as_mut().now_or_never(), None);
+        release.send(()).unwrap();
+        assert_eq!(second.as_mut().now_or_never(), Some(Ok(())));
+        assert_eq!(first.now_or_never(), Some(Ok(())));
+        assert!(waits.is_empty() && waits.unobserved());
+        drop(second);
+        // A dropped unfinished observation is pruned by the next observe.
+        let (_release, gate) = futures::channel::oneshot::channel::<()>();
+        drop(waits.observe(8, || start(&waits, gate)));
+        assert!(waits.unobserved());
+        let (_release, gate) = futures::channel::oneshot::channel::<()>();
+        let _live = waits.observe(9, || start(&waits, gate));
+        assert_eq!((starts.get(), waits.len()), (3, 1));
     }
     #[test]
     fn dropping_wait_observers_does_not_retain_inprocess_host() {
@@ -980,10 +1059,10 @@ mod tests {
             ex.drive(64);
             assert_eq!(host.wait_group(group).now_or_never(), Some(Ok(())));
             assert_eq!(host.retained_count(), 0);
-            assert!(host.0.waits.borrow().is_empty());
+            assert!(host.0.waits.is_empty());
             for unobserved in 100..116 {
                 drop(host.wait_group(unobserved));
-                assert_eq!(host.0.waits.borrow().len(), 1);
+                assert_eq!(host.0.waits.len(), 1);
             }
             let weak = Rc::downgrade(&host.0);
             drop(host);
@@ -1013,7 +1092,7 @@ mod tests {
         ex.drive(256);
         assert_eq!(host.retained_count(), 0);
         assert!(host.0.groups.borrow().is_empty());
-        assert!(host.0.waits.borrow().is_empty());
+        assert!(host.0.waits.is_empty());
         let weak = Rc::downgrade(&host.0);
         drop(host);
         assert!(weak.upgrade().is_none());

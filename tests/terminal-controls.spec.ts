@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "./helpers/browser-test";
-import { navigateTestPage } from "./helpers/navigate-test-page.ts";
-import { ready, startupReady } from "./helpers/readiness.ts";
+import { openTestShell as open, ready, startupReady } from "./helpers/readiness.ts";
 
 declare global {
   interface Window {
@@ -16,12 +15,6 @@ const arrows = [
   { name: "Move cursor left", suffix: "D" },
   { name: "Move cursor right", suffix: "C" },
 ];
-
-async function open(page: Page) {
-  await navigateTestPage(page, "/?test=1&renderer=canvas");
-  await startupReady(page);
-  await page.locator("textarea").focus();
-}
 
 async function clipboard(page: Page, outcome: "text" | "empty" | "denied" | "pending" | "missing") {
   await page.evaluate((outcome) => {

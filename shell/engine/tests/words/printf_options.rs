@@ -1,4 +1,4 @@
-use super::{Endpoint, FdTable, Limits, Rig, printf};
+use super::{Endpoint, Limits, Rig, printf, standard_fds};
 
 const USAGE: &[u8] = b"printf: usage: printf [-v var] format [arguments]\n";
 
@@ -145,11 +145,9 @@ fn printf_options_delivery_keeps_partial_writes_and_pipe_cancellation() {
 fn printf_options_usage_diagnostics_retry_partial_writes() {
     let rig = Rig::new(Limits::default());
     let (error, records) = printf::recorded_endpoint_with_limit(3);
-    let mut fds = FdTable::default();
-    fds.insert(0, Endpoint::null());
-    fds.insert(1, Endpoint::null());
-    fds.insert(2, error);
-    rig.shell.set_descriptors(fds).unwrap();
+    rig.shell
+        .set_descriptors(standard_fds(Endpoint::null(), Endpoint::null(), error))
+        .unwrap();
     assert_eq!(rig.run("printf -v"), 2);
     let writes = records.borrow();
     assert!(
@@ -178,10 +176,8 @@ fn printf_options_usage_diagnostics_report_broken_pipe_instead_of_usage_status()
     let rig = Rig::new(Limits::default());
     let (reader, writer) = shell_engine::io::pipe();
     drop(reader);
-    let mut fds = FdTable::default();
-    fds.insert(0, Endpoint::null());
-    fds.insert(1, Endpoint::null());
-    fds.insert(2, writer);
-    rig.shell.set_descriptors(fds).unwrap();
+    rig.shell
+        .set_descriptors(standard_fds(Endpoint::null(), Endpoint::null(), writer))
+        .unwrap();
     assert_eq!(rig.run("printf -x"), 141);
 }
