@@ -105,7 +105,7 @@ Defaults from `Limits::default()` in `shell/engine/src/interpreter.rs` and the g
 | Pipe capacity in the browser runtime | 64 KiB |
 | Process directory slots per root | 1,024 |
 
-[Async shell core](shell-engine.md#explicit-bounds) explains each bound. The GitHub Actions job summary compares the WASI core, utilities and prompt bundles with the pull request merge base. `npm run test:shell:wasi` prints local WASI sizes, and `npm run test:prompt:size` measures the prompt bundle.
+[Async shell core](shell-engine.md#explicit-bounds) explains each bound. The GitHub Actions job summary compares the WASI core, utilities and prompt bundles with the pull request merge base. The shell measurements omit the Wasm name section because Rust includes checkout-dependent symbol hashes there. `npm run test:shell:wasi` prints local WASI sizes, and `npm run test:prompt:size` measures the prompt bundle.
 
 ## Browser integration gaps
 

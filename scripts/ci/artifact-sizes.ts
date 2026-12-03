@@ -2,16 +2,18 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzipSync } from "node:zlib";
-import { measurePromptSize } from "../browser/test-prompt-size.ts";
 import { pathToFileURL } from "node:url";
+import { measurePromptSize } from "../browser/test-prompt-size.ts";
+import { stripNames } from "../build/wasm-name-sections.ts";
 import { shellTargetDirectory } from "../wasi-build.ts";
 
 const brotliAsync = promisify(brotliCompress);
 
-async function measureWasm(path: string) {
-  const bytes = await readFile(path);
+async function measureWasm(path: string, omitNames = false) {
+  const artifact = await readFile(path);
+  if (artifact.length === 0) throw new Error(`Empty WASI artifact: ${path}`);
+  const bytes = omitNames ? stripNames(artifact).bytes : artifact;
   const brotli = await brotliAsync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } });
-  if (bytes.length === 0) throw new Error(`Empty WASI artifact: ${path}`);
   return [bytes.length, gzipSync(bytes, { level: 9 }).length, brotli.length];
 }
 
@@ -19,15 +21,14 @@ export async function measureWasiSizes(root: string, release: string) {
   const familyModule = pathToFileURL(resolve(root, "scripts/build/family-assets.ts"));
   const { familyProgramNames, familyWasmPath }: typeof import("../build/family-assets.ts") =
     await import(familyModule.href);
-  const paths = [
-    ["shell-engine.wasm", resolve(release, "shell-engine.wasm")],
-    ["shell-runtime.wasm", resolve(release, "shell-runtime.wasm")],
-  ].concat(familyProgramNames.map((program) => [`${program}.wasm`, familyWasmPath(program)]));
-  return Object.fromEntries(
-    await Promise.all(
-      paths.map(async ([label, path]) => [label, await measureWasm(path)] as const),
-    ),
+  // Rust includes checkout-dependent symbol hashes in the Wasm name section.
+  const shell = ["shell-engine.wasm", "shell-runtime.wasm"].map(
+    async (label) => [label, await measureWasm(resolve(release, label), true)] as const,
   );
+  const utilities = familyProgramNames.map(
+    async (program) => [`${program}.wasm`, await measureWasm(familyWasmPath(program))] as const,
+  );
+  return Object.fromEntries(await Promise.all(shell.concat(utilities)));
 }
 
 async function measure(root: string) {
@@ -70,7 +71,8 @@ async function report(headPath: string, basePath?: string) {
   const lines = [
     "### WASI and prompt artifact sizes",
     "",
-    "WASI values are raw / gzip-9 / Brotli-11 bytes. Prompt values are gzip bytes.",
+    "WASI values are raw / gzip-9 / Brotli-11 bytes. The two shell binaries are measured without their Wasm name sections.",
+    "Prompt values are gzip bytes.",
     "",
   ];
   if (!basePath) {
