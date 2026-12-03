@@ -1591,18 +1591,24 @@ fn empty_quotes_next_to_unquoted_tilde_keep_quote_provenance() {
 
 #[test]
 fn compound_redirections_require_a_target_like_simple_commands() {
-    // GNU Bash: `syntax error near unexpected token `newline'` (or `;`).
-    for source in [
-        "{ :; } >",
-        "{ :; } > ;",
-        "( : ) >>",
-        "f() { :; } 2>",
-        "while :; do :; done <",
-        "{ :; } >&",
-        "{ :; } {fd}>",
-        "{ :; } &>>",
+    // GNU Bash 5.3 `bash -n -c SOURCE` names the token found instead of a
+    // target, for simple and compound commands alike.
+    for (source, token) in [
+        ("{ :; } >", "newline"),
+        ("{ :; } > ;", ";"),
+        ("( : ) >>", "newline"),
+        ("f() { :; } 2>", "newline"),
+        ("while :; do :; done <", "newline"),
+        ("{ :; } >&", "newline"),
+        ("{ :; } {fd}>", "newline"),
+        ("{ :; } &>>", "newline"),
+        ("echo >", "newline"),
+        ("echo > |", "|"),
+        ("case ;", ";"),
     ] {
-        assert!(Parser::new(source).parse().is_err(), "{source:?}");
+        let error = Parser::new(source).parse().unwrap_err().to_string();
+        let expected = format!("syntax error near unexpected token `{token}'");
+        assert!(error.contains(&expected), "{source:?}: {error}");
     }
     let script = Parser::new("{ :; } >out 2>&1 <in {fd}>log 3>&- &>>all")
         .parse()
@@ -1630,14 +1636,39 @@ fn compound_redirections_require_a_target_like_simple_commands() {
 }
 
 #[test]
-fn unterminated_redirection_targets_report_the_open_quote() {
-    // GNU Bash: unexpected EOF while looking for matching `"'.
-    for source in ["echo 1> \"$T", "{ :; } > \"$T", "case \"$"] {
+fn unterminated_targets_name_the_innermost_open_delimiter() {
+    // GNU Bash 5.3 `bash -n -c SOURCE` reports `unexpected EOF while looking
+    // for matching` with the innermost delimiter still open at the end.
+    for (source, close) in [
+        ("echo 1> \"$T", '"'),
+        ("{ :; } > \"$T", '"'),
+        ("case \"$", '"'),
+        // A quote inside a process-substitution target.
+        ("{ :; } < <(printf \"", '"'),
+        ("{ :; } < <(printf '", '\''),
+        ("cat < <(printf \"", '"'),
+        ("{ :; } < <(echo $(printf \"", '"'),
+        ("echo $(echo \"$(printf '", '\''),
+        // An unclosed `${`.
+        ("echo >&${name", '}'),
+        ("{ :; } >&${name", '}'),
+        ("{ :; } > ${x", '}'),
+        ("echo \"${x", '}'),
+        ("echo $(echo ${x", '}'),
+        ("echo ${x:-\"", '"'),
+        ("echo ${a[", '}'),
+        // An unclosed backtick: bash reads its body raw, so it names the
+        // backtick whatever is open inside.
+        ("echo > `foo", '`'),
+        ("{ :; } > `foo", '`'),
+        ("echo > \"`foo", '`'),
+        ("echo `echo ${x", '`'),
+        ("echo $(echo `foo", '`'),
+        ("echo ${x:-`a", '`'),
+    ] {
         let error = Parser::new(source).parse().unwrap_err().to_string();
-        assert!(
-            error.contains("unexpected EOF while looking for matching `\"'"),
-            "{source:?}: {error}"
-        );
+        let expected = format!("unexpected EOF while looking for matching `{close}'");
+        assert!(error.contains(&expected), "{source:?}: {error}");
     }
 }
 

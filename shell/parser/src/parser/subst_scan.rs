@@ -175,6 +175,21 @@ impl SubstScanner {
         self.process(c)
     }
 
+    /// The delimiter bash names when the input ends inside this body: the
+    /// innermost open quote, `}` or `)`, except that anything inside a
+    /// backtick reports the backtick (bash reads its body raw).
+    pub fn open_delimiter(&self) -> char {
+        if self.stack.contains(&Frame::Backtick) {
+            return '`';
+        }
+        match self.stack.last() {
+            Some(Frame::Single | Frame::Ansi) => '\'',
+            Some(Frame::Double) => '"',
+            Some(Frame::Parameter) => '}',
+            _ => ')',
+        }
+    }
+
     /// Byte offset just past the last source scalar.
     pub fn offset(&self) -> usize {
         self.offset

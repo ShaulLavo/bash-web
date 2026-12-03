@@ -748,9 +748,11 @@ impl<'a> Parser<'a> {
         let unfinished = message.starts_with("syntax error: empty ")
             || (message.starts_with("expected '") && !message.ends_with("function definition"))
             || message.starts_with("expected command after");
+        // A missing word (`echo >`, `case ;`) is the token found instead.
         if !unfinished
             && !message.starts_with("unexpected token")
             && !message.starts_with("expected '")
+            && message != "expected word"
         {
             return None;
         }
@@ -885,22 +887,28 @@ impl<'a> Parser<'a> {
         }
         if let Some(tokens::Token::Error(msg)) = &self.current_token {
             self.classify_unterminated_token(msg == "unterminated command substitution")?;
-            // bash: `unexpected EOF while looking for matching `"'`.
-            let close = match msg.as_str() {
+            // bash: `unexpected EOF while looking for matching `"'`, naming
+            // the innermost delimiter still open at the end of input.
+            let close = self.lexer.eof_close().or(match msg.as_str() {
                 "unterminated double quote" => Some('"'),
                 "unterminated single quote" => Some('\''),
                 "unterminated subscript" => Some(']'),
                 "unterminated command substitution" => Some(')'),
+                "unterminated parameter expansion" => Some('}'),
+                "unterminated backtick substitution" => Some('`'),
                 _ => None,
-            };
+            });
             if let Some(close) = close {
-                return Err(self.error(format!(
-                    "unexpected EOF while looking for matching `{close}'"
-                )));
+                return Err(self.unexpected_eof(close));
             }
             return Err(self.error(format!("syntax error: {}", msg)));
         }
         Ok(())
+    }
+
+    /// Bash's end-of-input error for an open `close` delimiter.
+    fn unexpected_eof(&self, close: char) -> Error {
+        self.error(format!("unexpected EOF while looking for matching `{close}'"))
     }
 
     /// Before an end-of-input error: bash has parsed the substitutions this
@@ -1839,17 +1847,13 @@ impl<'a> Parser<'a> {
                 Some(tokens::Token::Word(w))
                 | Some(tokens::Token::QuotedWord(w))
                 | Some(tokens::Token::QuotedGlobWord(w)) => {
-                    let is_quoted = matches!(
-                        &self.current_token,
-                        Some(tokens::Token::QuotedWord(_)) | Some(tokens::Token::QuotedGlobWord(_))
-                    );
+                    let quoted_glob =
+                        matches!(&self.current_token, Some(tokens::Token::QuotedGlobWord(_)));
+                    let is_quoted =
+                        quoted_glob || matches!(&self.current_token, Some(tokens::Token::QuotedWord(_)));
                     let mut word = self.parse_current_word(w.clone());
-                    if is_quoted {
-                        word.quoted = true;
-                    }
-                    if matches!(&self.current_token, Some(tokens::Token::QuotedGlobWord(_))) {
-                        word.has_unquoted_glob = true;
-                    }
+                    word.quoted |= is_quoted;
+                    word.has_unquoted_glob |= quoted_glob;
                     words.push(self.with_raw(word));
                     self.advance();
                 }
@@ -4091,8 +4095,9 @@ impl<'a> Parser<'a> {
                 if direct && !scanned {
                     // Same end-of-input rules as an unterminated `$(`.
                     self.classify_unterminated_token(true)?;
+                    let close = self.lexer.eof_close().unwrap_or(')');
                     self.current_token = None;
-                    return Err(self.error("unexpected EOF while looking for matching `)'"));
+                    return Err(self.unexpected_eof(close));
                 }
                 // A fused `<((` span is raw text until it expands (bash).
                 let fused = scanned && self.lexer.last_substitution_fused();
