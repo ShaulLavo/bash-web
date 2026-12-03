@@ -304,7 +304,7 @@ fn indirect_scans_and_value_emission_yield_cancel_and_restore_function_frames() 
         let rig = Rig::new(Limits::default());
         rig.variable("p", &pointer);
         rig.variable(&pointer, &value);
-        rig.interrupt_in_function("args ${!p}", ("scope", "inside"), 0);
+        rig.interrupt_in_function("args ${!p}", ("scope", "inside"), 0, &[]);
     }
 }
 

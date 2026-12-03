@@ -395,14 +395,12 @@ fn printf_repeated_format_and_percent_b_stop_each_flush_at_invocation_end() {
 }
 
 fn shutdown_both(ex: &Executor, shell_a: &Session, shell_b: &Session) {
-    let shutdown_a = shell_a.shutdown();
-    let shutdown_b = shell_b.shutdown();
-    futures::pin_mut!(shutdown_a, shutdown_b);
+    // One joined future: a finished shutdown is never polled again.
+    let shutdown = futures::future::join(shell_a.shutdown(), shell_b.shutdown());
+    futures::pin_mut!(shutdown);
     for _ in 0..1000 {
         ex.drive(64);
-        if shutdown_a.as_mut().now_or_never().is_some()
-            && shutdown_b.as_mut().now_or_never().is_some()
-        {
+        if shutdown.as_mut().now_or_never().is_some() {
             return;
         }
     }

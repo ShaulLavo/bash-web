@@ -234,6 +234,7 @@ fn check_cycle_is_unbound_under_nounset() {
     let rig = Rig::new(Limits::default());
     let source = "declare -n a=b; declare -n b=a; set -u; args \"$a\"; args forbidden";
     rig.assert_outcome(
+        "",
         source,
         127,
         "",

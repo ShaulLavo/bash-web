@@ -118,11 +118,17 @@ impl Rig {
     }
     /// Runs `source`, which must end with `status` and exactly these streams
     /// without dispatching any external command.
-    fn assert_outcome(&self, source: &str, status: i32, stdout: &str, stderr: &str) {
-        assert_eq!(self.run(source), status, "{source}");
-        assert!(self.calls.borrow().is_empty(), "{source}");
-        assert_eq!(self.output.bytes(), stdout.as_bytes(), "{source}");
-        assert_eq!(self.errors.bytes(), stderr.as_bytes(), "{source}");
+    /// `case` names the row in failure messages; it may be empty.
+    fn assert_outcome(&self, case: &str, source: &str, status: i32, stdout: &str, stderr: &str) {
+        let row = if case.is_empty() {
+            source.to_owned()
+        } else {
+            format!("{case}: {source}")
+        };
+        assert_eq!(self.run(source), status, "{row}");
+        assert!(self.calls.borrow().is_empty(), "{row}");
+        assert_eq!(self.output.bytes(), stdout.as_bytes(), "{row}");
+        assert_eq!(self.errors.bytes(), stderr.as_bytes(), "{row}");
     }
     /// Runs `source`, whose `args started` marker precedes a long operation,
     /// and interrupts that operation; nothing after the marker may run.
@@ -142,7 +148,11 @@ impl Rig {
         self.shell.interrupt();
         assert_eq!(self.finish(job), 130);
         assert_eq!(*self.calls.borrow(), [vec!["started"]]);
-        self.assert_drained();
+        // Completion itself must leave no child or retained record, before any
+        // further executor turn could reap one.
+        assert_eq!(self.host.active_count(), 0);
+        assert_eq!(self.host.retained_count(), 0);
+        assert_eq!(self.ex.drive(64).pending, 0);
         assert_eq!(self.run("args recovered"), 0);
     }
     /// Starts `source`, a function that sets `ready=yes` before expanding a
@@ -156,21 +166,32 @@ impl Rig {
         assert_eq!(self.finish(job), 130);
     }
     /// Runs `command` in `f() { local scope=inside; ...; }; f argument`, lets
-    /// it run `polls` more turns once `ready` holds, and interrupts it. The
-    /// caller's `scope` and positionals must be restored.
-    fn interrupt_in_function(&self, command: &str, ready: (&str, &str), polls: usize) {
+    /// it run `polls` more turns once `ready` holds, and interrupts it. A later
+    /// shell command must see the caller's `scope` and positionals restored and
+    /// each `kept` global still expanding to its value.
+    fn interrupt_in_function(
+        &self,
+        command: &str,
+        ready: (&str, &str),
+        polls: usize,
+        kept: &[(&str, &str)],
+    ) {
         self.variable("scope", "outside");
         let source = format!("f() {{ local scope=inside; {command}; }}; f argument");
         let job = self.shell.start(&source).unwrap();
         self.drive_until_variable(ready.0, ready.1);
         self.ex.drive(polls);
         self.interrupt_after_yield(job);
-        assert_eq!(self.run(r#"args "$scope" "$#" "$1""#), 0);
-        assert_eq!(
-            *self.calls.borrow(),
-            [vec!["outside", "0", ""]],
-            "{command}"
+        let probe = kept.iter().fold(
+            r#"args "$scope" "$#" "$1""#.to_owned(),
+            |probe, (name, _)| format!(r#"{probe} "${name}""#),
         );
+        assert_eq!(self.run(&probe), 0);
+        let expected = ["outside", "0", ""]
+            .into_iter()
+            .chain(kept.iter().map(|(_, value)| *value))
+            .collect::<Vec<_>>();
+        assert_eq!(*self.calls.borrow(), [expected], "{command}");
     }
     /// Asserts that a later command still runs after an earlier rejection.
     fn assert_recovers(&self) {
@@ -289,8 +310,7 @@ fn check_prefix_frames_restored(value: &str, operands: &[&str]) {
 /// setting `started=marker`; the local and positional frames must be restored
 /// while the global `started` assignment stays.
 fn check_function_frames_restored(rig: &Rig, source: &str, marker: &str) {
-    rig.interrupt_in_function(source, ("started", marker), 0);
-    assert_eq!(rig.value("started").as_deref(), Some(marker));
+    rig.interrupt_in_function(source, ("started", marker), 0, &[("started", marker)]);
 }
 
 /// Interrupts `operator` while it scans a 100000-byte pattern or admits a
@@ -304,7 +324,7 @@ fn check_pattern_scanning_yields(operator: &str) {
         rig.variable("v", "abc");
         rig.variable("pattern", &"[a-z]".repeat(20_000));
         let command = format!("args ${{v{operator}{pattern}}}");
-        rig.interrupt_in_function(&command, ("scope", "inside"), polls);
+        rig.interrupt_in_function(&command, ("scope", "inside"), polls, &[]);
     }
 }
 
@@ -3057,7 +3077,7 @@ fn split_parameter_diagnostics_keep_exact_status_and_descriptor_routing() {
     ] {
         let rig = Rig::new(Limits::default());
         rig.variable("v", " abc ");
-        rig.assert_outcome(source, status, stdout, stderr);
+        rig.assert_outcome("", source, status, stdout, stderr);
         assert_eq!(
             rig.fs.read_file("/home/guest/errors").ok(),
             file.map(|value| value.as_bytes().to_vec()),
@@ -3113,7 +3133,7 @@ fn errors_selected_inside_trim_leave_pattern_context() {
             };
             let rig = diagnostic_trim_rig(" abc ");
             let stderr = format!("/usr/bin/bash: line {line}: bad: {expected}\n");
-            rig.assert_outcome(&source, 127, "", &stderr);
+            rig.assert_outcome("", &source, 127, "", &stderr);
         }
     }
 }
@@ -3133,7 +3153,7 @@ fn diagnostic_trim_results_split_independently_of_outer_and_pattern_quotes() {
             let rig = diagnostic_trim_rig(":abc::def:");
             rig.variable("IFS", ifs);
             let stderr = format!("/usr/bin/bash: line 1: bad: {expected}\n");
-            rig.assert_outcome(&source, 127, "", &stderr);
+            rig.assert_outcome("", &source, 127, "", &stderr);
         }
     }
 }
@@ -3483,7 +3503,7 @@ fn review_multiline_compound_redirect_errors_keep_source_line() {
 
 #[test]
 fn multiline_parameter_errors_use_bash_parse_time_diagnostic_lines() {
-    for (_case, source, status, stdout, stderr) in [
+    for (case, source, status, stdout, stderr) in [
         (
             "simple continued target",
             "echo >\\\n${u:?bad}",
@@ -3682,7 +3702,7 @@ fn multiline_parameter_errors_use_bash_parse_time_diagnostic_lines() {
         ),
     ] {
         let rig = Rig::new(Limits::default());
-        rig.assert_outcome(source, status, stdout, stderr);
+        rig.assert_outcome(case, source, status, stdout, stderr);
     }
 }
 
@@ -3869,7 +3889,7 @@ fn redirect_errors_preserve_applied_stderr_and_child_phase_status() {
         ),
     ] {
         let rig = Rig::new(Limits::default());
-        rig.assert_outcome(source, status, stdout, stderr);
+        rig.assert_outcome(case, source, status, stdout, stderr);
         if let Some(file) = file {
             assert_eq!(
                 rig.fs.read_file("/home/guest/errors").unwrap(),
