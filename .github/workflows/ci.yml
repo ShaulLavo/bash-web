@@ -225,7 +225,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/bash-web-artifact-size-base.json
-          key: bash-web-artifact-sizes-${{ runner.os }}-${{ runner.arch }}-node26.12.1-${{ hashFiles('scripts/ci/artifact-sizes.ts', 'scripts/browser/*prompt-size.ts', 'scripts/build/family-assets.ts') }}-${{ steps.size-base.outputs.sha }}
+          key: bash-web-artifact-sizes-${{ runner.os }}-${{ runner.arch }}-node26.12.1-${{ hashFiles('scripts/ci/artifact-sizes.ts', 'scripts/browser/*prompt-size.ts', 'scripts/build/family-assets.ts', '.github/actions/wasi-sdk/action.yml') }}-${{ steps.size-base.outputs.sha }}
       - name: Report WASI and prompt size changes
         if: github.event_name != 'pull_request' || steps.paths.outputs.code == 'true'
         env:
@@ -233,6 +233,7 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           reporter="$GITHUB_WORKSPACE/scripts/ci/artifact-sizes.ts"
+          current="$RUNNER_TEMP/bash-web-artifact-size-current.json"
           baseline="$RUNNER_TEMP/bash-web-artifact-size-base.json"
           head="$RUNNER_TEMP/bash-web-artifact-size-head.json"
           scratch=$(mktemp -d "$RUNNER_TEMP/bash-web-size.XXXXXX")
@@ -244,7 +245,7 @@ jobs:
           measure() {
             local commit="$1" output="$2"
             if [[ "$(git rev-parse "$commit^{tree}")" == "$(git rev-parse 'HEAD^{tree}')" ]]; then
-              node "$reporter" measure "$GITHUB_WORKSPACE" > "$output"
+              cp "$current" "$output"
               return
             fi
             git worktree add --detach "$scratch/tree" "$commit"
@@ -256,9 +257,10 @@ jobs:
             node "$reporter" measure "$scratch/tree" > "$output"
             git worktree remove --force "$scratch/tree"
           }
+          node "$reporter" measure "$GITHUB_WORKSPACE" > "$current"
           if [[ ! -f "$baseline" ]]; then measure "$BASE" "$baseline"; fi
           if [[ -z "$PR_HEAD" ]]; then
-            node "$reporter" report "$baseline" | tee -a "$GITHUB_STEP_SUMMARY"
+            node "$reporter" report "$current" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             measure "$PR_HEAD" "$head"
             printf 'Merge base: %s. PR head: %s.\n\n' "$BASE" "$PR_HEAD" >> "$GITHUB_STEP_SUMMARY"

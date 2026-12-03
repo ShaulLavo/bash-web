@@ -1,4 +1,4 @@
-import { build } from "esbuild";
+import { createRequire } from "node:module";
 import { gzipSync } from "node:zlib";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,6 +6,9 @@ import { join, resolve } from "node:path";
 import { promptSize } from "./prompt-size.ts";
 
 export async function measurePromptSize(root = process.cwd()) {
+  const { build }: typeof import("esbuild") = createRequire(resolve(root, "package.json"))(
+    "esbuild",
+  );
   const output = await mkdtemp(join(tmpdir(), "bash-web-prompt-size-"));
   try {
     const { metafile } = await build({
