@@ -70,16 +70,16 @@
   },
   "waffle": {
     "repository": "https://github.com/ShaulLavo/waffle",
-    "revision": "9278f72b3bba1eb0cf8fb8497bda5cff5a2b3341",
+    "revision": "e7d4379f5c16b6c9d1d15a0aa1a01e576b315cfc",
     "package": "@waffle-os/runtime",
-    "version": "0.0.168",
-    "specifier": "0.0.168",
-    "tarball": "https://registry.npmjs.org/@waffle-os/runtime/-/runtime-0.0.168.tgz",
+    "version": "0.0.171",
+    "specifier": "0.0.171",
+    "tarball": "https://registry.npmjs.org/@waffle-os/runtime/-/runtime-0.0.171.tgz",
     "license": "MIT",
     "descriptorAdapter": "Original local Rust logical-to-physical fd translation and WASI path_open flags/rights adapter, from docs/host-abi.md at the selected revision. No copied runtime implementation. Native MemoryFs uses its own same-node/new-description operation; unexported buffers retain their explicit boundary. See docs/descriptor-reopening.md and plan 004.",
     "permissionAdapter": "Original local Rust adapter from runtime_fs.path_permissions_get documentation at the selected revision. No copied upstream implementation. Preserve the four-word supported-mode/access contract; query metadata without opening payloads. Test-only storage conformance imports fs/vfs-internal.ts from the same pinned source module as SharedFilesystem; product composition stays default FAST and the frozen runner stays public memory.",
     "strategy": "Exact selected host-interface integer required by the JavaScript shell adapter and every installed family; wildcard peer controls placement only. The exact selected runtime archive remains the development dependency for browser builds and tests. One application-created runtime per page owns shared services. No runtime source tree is vendored. Waffle reports runtime_proc startup failures only through typed parent outcomes and full host diagnostics, without child-stdio bytes even before adapter entry. Host-root reporting stays unchanged. Waffle owns lowest-free preopen placement and the single wasi-libc scanner patch; every locally built WASI guest final-links the patched sysroot.",
-    "archiveSha256": "3031cddf58fb789f58235e97ec78fd7518a93b481988813d1f7b2c2e05be86e1",
+    "archiveSha256": "59b02e4984b90bba1d5b618274a2f1ecefea48a0936d5a38b636aa09623d8390",
     "buildInputs": {
       "packagePath": "packages/waffle",
       "builderSha256": "ca434a0cd312f42128cac86ea6a2c5cf8d1fa6600f52aa7d7810151847c7044c",
@@ -87,8 +87,8 @@
       "commandCwdPatchSha256": "fdbb43dea7b7a6accdb4269269323dd2f58734a40d037bb3d5f0c1080664c9fd"
     },
     "hostInterface": 4,
-    "archiveBytes": 2216755,
-    "tag": "@waffle-os/runtime@0.0.168"
+    "archiveBytes": 1953252,
+    "tag": "@waffle-os/runtime@0.0.171"
   },
   "wafflePrograms": {
     "version": "0.0.25",

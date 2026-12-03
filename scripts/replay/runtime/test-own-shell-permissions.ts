@@ -102,7 +102,7 @@ async function shell(runtime: Runtime, script: string) {
 }
 
 const denied = (error: unknown) =>
-  typeof error === "object" && error !== null && "errno" in error && error.errno === 2;
+  typeof error === "object" && error !== null && "errno" in error && error.errno === 13;
 
 test("real Waffle modes drive shared bracket predicates and deny actual I/O", () =>
   withRuntime(permissionControls));
