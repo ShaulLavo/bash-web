@@ -1,53 +1,11 @@
 #!/usr/bin/env node
 // Differential arithmetic and scalar-slice checks. Recorded Bash observations
 // are replayed in CI without relying on the runner's installed Bash version.
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import {
-  fingerprint,
-  run,
-  encode,
-  decode,
-  parseEncodedResult,
-  type EncodedResult,
-  type ProcessResult,
-} from "./fuzz-shell-process.ts";
+import { runProcessFuzzer, seededCases, type ProcessFuzzerSpec } from "./fuzz-shell-process.ts";
+import { isRecord, xorshift32, type Random } from "./fuzz-shell-results.ts";
 
-type Options = {
-  count: number;
-  seed: number;
-  timeout: number;
-  replays: string[];
-  shell?: string;
-  output?: string;
-  record?: string;
-};
-type Random = { next(): number; pick<T>(items: readonly T[]): T };
 type Case = { id: string; context: string; script: string };
-type RecordedCase = { case: Case; bash: EncodedResult };
-type Fixture = {
-  schema: number;
-  sourceHash: string;
-  seed: number;
-  count: number;
-  timeoutMs: number;
-  bash: string;
-  cases: RecordedCase[];
-};
-type Counts = { MATCH: number; UNSUPPORTED: number; MISMATCH: number };
-type Mismatch = Case & { bash: EncodedResult; ours: EncodedResult };
-type Execution = {
-  total: number;
-  counts: Counts;
-  byContext: Record<string, { MATCH: number; MISMATCH: number }>;
-  mismatches: Mismatch[];
-  results: RecordedCase[];
-};
-type Report = Execution & { path?: string; seed?: number; bash?: string };
 
-const root = resolve(import.meta.dirname, "..");
-const queue = "/work/tmp/wave-heavy/run.sh";
 const contexts = ["expansion", "command", "let", "substring"];
 const binary = [
   "+",
@@ -94,51 +52,6 @@ const numbers = [
 ];
 const values = ["", "abcdef", "a b:c", "héllo", "日本語", "a\tb\nc", "don't", "${x}"];
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-
-function optionsFor(args: string[]): Options {
-  const options: Options = { count: 3000, seed: 7, timeout: 2000, replays: [] };
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index];
-    if (arg === "--queue-active") continue;
-    if (arg === "--help") {
-      console.log(
-        "Usage: npm run fuzz:shell-arithmetic -- [--count 3000] [--seed 7] [--shell PATH] [--record PATH] [--replay PATH ...] [--output PATH]",
-      );
-      process.exit(0);
-    }
-    const [name, inline] = arg.split("=", 2);
-    const value = inline ?? args[++index];
-    if (value === undefined) throw new Error(`${name} needs a value`);
-    if (name === "--count") options.count = Number(value);
-    else if (name === "--seed") options.seed = Number(value) >>> 0;
-    else if (name === "--timeout-ms") options.timeout = Number(value);
-    else if (name === "--shell") options.shell = resolve(value);
-    else if (name === "--output") options.output = resolve(value);
-    else if (name === "--record") options.record = resolve(value);
-    else if (name === "--replay") options.replays.push(resolve(value));
-    else throw new Error(`unknown option ${name}`);
-  }
-  if (!Number.isSafeInteger(options.count) || options.count < 0) throw new Error("invalid count");
-  if (!Number.isSafeInteger(options.timeout) || options.timeout < 1)
-    throw new Error("invalid timeout");
-  if (options.record && options.replays.length) throw new Error("record and replay are exclusive");
-  return options;
-}
-
-function randomFor(seed: number): Random {
-  let state = seed >>> 0 || 1;
-  return {
-    next() {
-      state ^= state << 13;
-      state ^= state >>> 17;
-      state ^= state << 5;
-      return (state >>>= 0);
-    },
-    pick<T>(items: readonly T[]): T {
-      return items[this.next() % items.length];
-    },
-  };
-}
 
 function expression(random: Random, depth: number): string {
   if (depth === 0) return random.pick(numbers.concat(["x", "y", "z", "missing"]));
@@ -388,7 +301,7 @@ function positionalSliceCases(cases: Case[], offset: string, length: string | nu
 // A separate stream exercises shell grammar boundaries without depending on
 // the arithmetic expression generator's variable names or parenthesis shape.
 function boundaryCases(seed: number, count = 256): Case[] {
-  const random = randomFor(seed ^ 0xa7614b2d);
+  const random = xorshift32(seed ^ 0xa7614b2d, 1);
   const cases: Case[] = [];
   for (let index = 0; index < count; index++) {
     const name = random.pick(["alpha", "_item", "counter42", "result"]);
@@ -464,14 +377,11 @@ function boundaryCases(seed: number, count = 256): Case[] {
 }
 
 function generate(seed: number, count: number): Case[] {
-  const random = randomFor(seed);
-  const cases = fixedCases();
-  for (let index = 0; index < count; index++) {
+  return seededCases(fixedCases(), seed, count, (random, index) => {
     const context = contexts[index % contexts.length];
     const expr = expression(random, 1 + (random.next() % 3));
     const length = random.pick(["0", "1", "3", "-1", "-9", "y", "x++", "1/0", null]);
-    cases.push({
-      id: `generated-${index}`,
+    return {
       context,
       script: wrapped(
         context,
@@ -481,37 +391,16 @@ function generate(seed: number, count: number): Case[] {
         length,
         random.next() % 2 === 0,
       ),
-    });
-  }
-  return cases.concat(boundaryCases(seed));
+    };
+  }).concat(boundaryCases(seed));
 }
 
-const equal = (a: ProcessResult, b: ProcessResult) =>
-  !a.timedOut &&
-  !b.timedOut &&
-  Number.isInteger(a.status) &&
-  a.status === b.status &&
-  a.signal === null &&
-  b.signal === null &&
-  a.stdout.equals(b.stdout);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function parseFixture(value: unknown): Fixture {
-  if (!isRecord(value) || !Array.isArray(value.cases))
-    throw new Error("invalid arithmetic fixture");
-  if (
-    typeof value.schema !== "number" ||
-    typeof value.sourceHash !== "string" ||
-    typeof value.seed !== "number" ||
-    typeof value.count !== "number" ||
-    typeof value.timeoutMs !== "number" ||
-    typeof value.bash !== "string"
-  )
-    throw new Error("invalid arithmetic fixture");
-  const cases = value.cases.map((entry: unknown): RecordedCase => {
+const spec: ProcessFuzzerSpec<Case> = {
+  name: "arithmetic",
+  defaults: { count: 3000, seed: 7 },
+  missingShell: "Build a native shell-engine first, or pass --shell PATH: ",
+  generate,
+  parseCase(entry) {
     if (!isRecord(entry) || !isRecord(entry.case)) throw new Error("invalid fixture case");
     if (
       typeof entry.case.id !== "string" ||
@@ -519,151 +408,27 @@ function parseFixture(value: unknown): Fixture {
       typeof entry.case.script !== "string"
     )
       throw new Error("invalid fixture case");
-    return {
-      case: { id: entry.case.id, context: entry.case.context, script: entry.case.script },
-      bash: parseEncodedResult(entry.bash),
-    };
-  });
-  return {
-    schema: value.schema,
-    sourceHash: value.sourceHash,
-    seed: value.seed,
-    count: value.count,
-    timeoutMs: value.timeoutMs,
-    bash: value.bash,
-    cases,
-  };
-}
+    return { id: entry.case.id, context: entry.case.context, script: entry.case.script };
+  },
+  checkFixture(path, fixture, options) {
+    if (fixture.count !== options.count) throw new Error("fixture count differs");
+    if (
+      fixture.timeoutMs !== options.timeout ||
+      !fixture.bash.startsWith("GNU bash, version 5.3.15")
+    )
+      throw new Error("fixture oracle/timeout differs");
+    const filenameSeed = /seed-(\d+)\.json$/.exec(path);
+    if (filenameSeed && Number(filenameSeed[1]) !== fixture.seed)
+      throw new Error("fixture filename seed differs");
+  },
+  summarize(cases, matched) {
+    const byContext: Record<string, { MATCH: number; MISMATCH: number }> = {};
+    for (const [index, test] of cases.entries())
+      (byContext[test.context] ??= { MATCH: 0, MISMATCH: 0 })[
+        matched[index] ? "MATCH" : "MISMATCH"
+      ]++;
+    return { byContext };
+  },
+};
 
-function replay(path: string, options: Options, shell: string): Execution {
-  const fixture = parseFixture(JSON.parse(readFileSync(path, "utf8")));
-  if (fixture.schema !== 1 || fixture.sourceHash !== fingerprint())
-    throw new Error("stale arithmetic fixture");
-  if (fixture.count !== options.count) throw new Error("fixture count differs");
-  if (fixture.timeoutMs !== options.timeout || !fixture.bash.startsWith("GNU bash, version 5.3.15"))
-    throw new Error("fixture oracle/timeout differs");
-  const filenameSeed = /seed-(\d+)\.json$/.exec(path);
-  if (filenameSeed && Number(filenameSeed[1]) !== fixture.seed)
-    throw new Error("fixture filename seed differs");
-  const cases = generate(fixture.seed, fixture.count);
-  if (fixture.cases.length !== cases.length) throw new Error("fixture length differs");
-  for (const [index, test] of cases.entries()) {
-    if (JSON.stringify(test) !== JSON.stringify(fixture.cases[index].case))
-      throw new Error(`fixture case differs at ${index}`);
-  }
-  return execute(
-    cases,
-    options,
-    shell,
-    fixture.cases.map((entry) => decode(entry.bash)),
-  );
-}
-
-function execute(
-  cases: Case[],
-  options: Options,
-  shell: string,
-  oracle?: ProcessResult[],
-): Execution {
-  const results: RecordedCase[] = [];
-  const mismatches: Mismatch[] = [];
-  let mismatchCount = 0;
-  const byContext: Execution["byContext"] = {};
-  for (const [index, test] of cases.entries()) {
-    const bash =
-      oracle?.[index] ??
-      run(
-        process.env.BASH_BIN ?? "bash",
-        ["--noprofile", "--norc", "-c", `set -f\n${test.script}`],
-        options.timeout,
-      );
-    const ours = run(shell, ["-c", test.script], options.timeout);
-    const matched = equal(bash, ours);
-    const counts = (byContext[test.context] ??= { MATCH: 0, MISMATCH: 0 });
-    counts[matched ? "MATCH" : "MISMATCH"]++;
-    if (!matched) {
-      mismatchCount++;
-      if (mismatches.length < 40)
-        mismatches.push({ ...test, bash: encode(bash), ours: encode(ours) });
-    }
-    if (options.record) results.push({ case: test, bash: encode(bash) });
-  }
-  return {
-    total: cases.length,
-    counts: { MATCH: cases.length - mismatchCount, UNSUPPORTED: 0, MISMATCH: mismatchCount },
-    byContext,
-    mismatches,
-    results,
-  };
-}
-
-function main() {
-  const options = optionsFor(process.argv.slice(2));
-  if (!process.argv.includes("--queue-active") && existsSync(queue)) {
-    const child = spawnSync(
-      "bash",
-      [
-        queue,
-        "--class",
-        "light",
-        "brush-web-arithmetic-fuzz",
-        "--",
-        process.execPath,
-        process.argv[1],
-      ].concat(process.argv.slice(2), ["--queue-active"]),
-      { cwd: root, stdio: "inherit", env: process.env },
-    );
-    if (child.error) throw child.error;
-    process.exitCode = child.status ?? 1;
-    return;
-  }
-  const shell =
-    options.shell ??
-    process.env.FUZZ_SHELL_BIN ??
-    resolve(root, ".build/shell/release/shell-engine");
-  if (!existsSync(shell))
-    throw new Error(`Build a native shell-engine first, or pass --shell PATH: ${shell}`);
-  let reports: Report[];
-  if (options.replays.length)
-    reports = options.replays.map((path) => ({ path, ...replay(path, options, shell) }));
-  else {
-    const bash = execFileSync(process.env.BASH_BIN ?? "bash", ["--version"], {
-      encoding: "utf8",
-    }).split("\n", 1)[0];
-    if (!bash.startsWith("GNU bash, version 5.3.15"))
-      throw new Error(`Bash 5.3.15 required, got ${bash}`);
-    const result = execute(generate(options.seed, options.count), options, shell);
-    reports = [{ seed: options.seed, bash, ...result }];
-    if (options.record) {
-      if (result.counts.MISMATCH)
-        throw new Error(`cannot record ${result.counts.MISMATCH} arithmetic mismatches`);
-      mkdirSync(dirname(options.record), { recursive: true });
-      writeFileSync(
-        options.record,
-        JSON.stringify(
-          {
-            schema: 1,
-            sourceHash: fingerprint(),
-            seed: options.seed,
-            count: options.count,
-            timeoutMs: options.timeout,
-            bash,
-            cases: result.results,
-          },
-          null,
-          2,
-        ) + "\n",
-      );
-    }
-  }
-  const text =
-    JSON.stringify(
-      reports.map(({ results: _results, ...report }) => report),
-      null,
-      2,
-    ) + "\n";
-  if (options.output) writeFileSync(options.output, text);
-  process.stdout.write(text);
-  if (reports.some((report) => report.counts.MISMATCH)) process.exitCode = 1;
-}
-main();
+runProcessFuzzer(spec);

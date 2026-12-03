@@ -363,10 +363,7 @@ fn cancellation_before_a_later_unbound_read_has_no_partial_dispatch_or_diagnosti
     );
     let job = rig.shell.start(&source).unwrap();
     rig.drive_until_variable("TEMP", "inside");
-    assert!(!job.is_finished());
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
+    rig.interrupt_without_calls(job);
     assert!(rig.errors.bytes().is_empty());
     assert_eq!(rig.value("TEMP").as_deref(), Some("before"));
     assert!(!rig.shell.state().borrow().bindings().contains_key("value"));

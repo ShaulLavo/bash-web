@@ -173,8 +173,7 @@ fn rejected_isolated_state_copies_keep_the_last_async_identity_and_caller_state(
         assert_eq!(rig.run(r#"true & saved=$!; wait "$saved""#), 0);
         let saved = rig.shell.state().borrow().bindings()["saved"].to_string();
         rig.variable("large", &"x".repeat(64 * 1024));
-        assert_eq!(rig.run(source), 2, "{source}");
-        assert!(rig.calls.borrow().is_empty(), "{source}");
+        rig.assert_rejected(source, 2);
         assert_eq!(rig.host.active_count(), 0, "{source}");
         assert_eq!(rig.ex.drive(64).pending, 0, "{source}");
         assert_eq!(rig.run(r#"args "$!" recovered"#), 0);
@@ -217,22 +216,39 @@ fn cancelling_isolated_state_admission_launches_no_child_and_restores_the_caller
     }
 }
 
+/// A nine-reference chain `c1 -> ... -> c9 -> final_target`, one per line.
+fn nameref_chain_source() -> String {
+    let mut source = String::from("final_target=deep_value\n");
+    for index in (1..=9).rev() {
+        let target = if index == 9 {
+            "final_target".to_owned()
+        } else {
+            format!("c{}", index + 1)
+        };
+        source.push_str(&format!("declare -n c{index}={target}\n"));
+    }
+    source
+}
+
+fn check_cycle_is_unbound_under_nounset() {
+    let rig = Rig::new(Limits::default());
+    let source = "declare -n a=b; declare -n b=a; set -u; args \"$a\"; args forbidden";
+    rig.assert_outcome(
+        "",
+        source,
+        127,
+        "",
+        "/usr/bin/bash: line 1: a: unbound variable\n",
+    );
+}
+
 #[test]
 fn reference_cycles_are_bounded_and_unset_under_nounset() {
     check(
         r#"declare -n a=b; declare -n b=a; args "$a" "${a+set}" "${a-fallback}"; a=blocked; args "$?" "${a+set}"; plain=kept; args "$plain""#,
         &[&["", "", "fallback"], &["1", ""], &["kept"]],
     );
-    let rig = Rig::new(Limits::default());
-    assert_eq!(
-        rig.run("declare -n a=b; declare -n b=a; set -u; args \"$a\"; args forbidden"),
-        127
-    );
-    assert!(rig.calls.borrow().is_empty());
-    assert_eq!(
-        rig.errors.bytes(),
-        b"/usr/bin/bash: line 1: a: unbound variable\n"
-    );
+    check_cycle_is_unbound_under_nounset();
     check(
         r#"ordinary=kept; declare -n ordinary=ordinary; args "$?" "$ordinary""#,
         &[&["1", "kept"]],
@@ -262,15 +278,7 @@ fn nameref_depth_eight_resolves_but_nine_reads_as_unset_without_resource_failure
         ],
     );
 
-    let mut source = String::from("final_target=deep_value\n");
-    for index in (1..=9).rev() {
-        let target = if index == 9 {
-            "final_target".to_owned()
-        } else {
-            format!("c{}", index + 1)
-        };
-        source.push_str(&format!("declare -n c{index}={target}\n"));
-    }
+    let source = nameref_chain_source();
     let rig = Rig::new(Limits::default());
     assert_eq!(rig.run(&source), 0);
     assert_eq!(rig.run(r#"args "$c1" "${c1+set}" "${c1-default}""#), 0);
@@ -296,15 +304,7 @@ fn nameref_depth_eight_resolves_but_nine_reads_as_unset_without_resource_failure
 
 #[test]
 fn nameref_depth_overflow_stays_distinct_from_cycles_under_nounset() {
-    let mut source = String::from("final_target=deep_value\n");
-    for index in (1..=9).rev() {
-        let target = if index == 9 {
-            "final_target".to_owned()
-        } else {
-            format!("c{}", index + 1)
-        };
-        source.push_str(&format!("declare -n c{index}={target}\n"));
-    }
+    let mut source = nameref_chain_source();
     source.push_str("set -u\nargs \"$c1\"\nargs forbidden\n");
     let rig = Rig::new(Limits::default());
     assert_eq!(rig.run(&source), 127);
@@ -314,16 +314,7 @@ fn nameref_depth_overflow_stays_distinct_from_cycles_under_nounset() {
         b"/usr/bin/bash: line 12: c1: unbound variable\n"
     );
 
-    let rig = Rig::new(Limits::default());
-    assert_eq!(
-        rig.run("declare -n a=b; declare -n b=a; set -u; args \"$a\"; args forbidden"),
-        127
-    );
-    assert!(rig.calls.borrow().is_empty());
-    assert_eq!(
-        rig.errors.bytes(),
-        b"/usr/bin/bash: line 1: a: unbound variable\n"
-    );
+    check_cycle_is_unbound_under_nounset();
 }
 
 #[test]
@@ -351,15 +342,7 @@ fn reference_metadata_admission_and_function_cancellation_preserve_bindings() {
         rig.run("target=outer; other=inner; declare -n ref=target"),
         0
     );
-    rig.variable("large", &"x".repeat(300_000));
-    let job = rig
-        .shell
-        .start("f() { local -n ref=other; ready=yes; args \"$large\"; }; f")
-        .unwrap();
-    rig.drive_until_variable("ready", "yes");
-    assert!(!job.is_finished());
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
+    rig.interrupt_once_ready("f() { local -n ref=other; ready=yes; args \"$large\"; }; f");
     assert_eq!(rig.run(r#"args "$ref" "$other""#), 0);
     assert_eq!(*rig.calls.borrow(), [vec!["outer", "inner"]]);
 }

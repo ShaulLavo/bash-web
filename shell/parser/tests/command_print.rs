@@ -67,6 +67,40 @@ fn with_argument(word: Word) -> Command {
     command
 }
 
+/// `echo value` with 10,000 empty arguments.
+fn wide_command() -> Command {
+    let mut wide = command("echo value");
+    let Command::Simple(simple) = &mut wide else {
+        unreachable!()
+    };
+    simple.args = vec![Word::literal(""); 10_000];
+    wide
+}
+
+fn request_budget(limits: ExecutionLimits) -> ExecutionBudget {
+    ExecutionBudget::new(&limits, Arc::new(AtomicBool::new(false)))
+}
+
+fn work_budget(max_work_units: u64) -> ExecutionBudget {
+    request_budget(ExecutionLimits {
+        max_work_units,
+        ..ExecutionLimits::default()
+    })
+}
+
+fn expired_budget() -> ExecutionBudget {
+    request_budget(ExecutionLimits {
+        timeout: Duration::ZERO,
+        ..ExecutionLimits::default()
+    })
+}
+
+/// The budget refuses further work and reports `reason`.
+fn assert_stopped(budget: &ExecutionBudget, reason: &str) {
+    let error = budget.check().unwrap_err().to_string();
+    assert!(error.contains(reason), "expected {reason:?}, got {error:?}");
+}
+
 fn assert_bounded(command: &Command, budget: Option<&ExecutionBudget>, fuel: usize) {
     ALLOCATIONS.with(|counter| counter.set(Some((0, 0))));
     let result = command_string(command, &Cell::new(fuel), fuel, budget);
@@ -130,58 +164,29 @@ fn tiny_label_fuel_refuses_large_ast_before_copying_it() {
         assert_bounded(&heredoc, None, 16);
     }
 
-    let mut wide = command("echo value");
-    let Command::Simple(simple) = &mut wide else {
-        unreachable!()
-    };
-    simple.args = vec![Word::literal(""); 10_000];
-    assert_bounded(&wide, None, 16);
+    assert_bounded(&wide_command(), None, 16);
 }
 
 #[test]
 fn request_work_cancellation_and_deadlines_precede_reconstruction() {
     let huge = with_argument(Word::literal("x".repeat(128 * 1024)));
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let work = ExecutionBudget::new(
-        &ExecutionLimits {
-            max_work_units: 16,
-            ..ExecutionLimits::default()
-        },
-        cancelled.clone(),
-    );
+    let work = work_budget(16);
     assert_bounded(&huge, Some(&work), usize::MAX);
-    assert!(
-        work.check()
-            .unwrap_err()
-            .to_string()
-            .contains("work exhausted")
-    );
+    assert_stopped(&work, "work exhausted");
 
-    let timeout = ExecutionBudget::new(
-        &ExecutionLimits {
-            timeout: Duration::ZERO,
-            ..ExecutionLimits::default()
-        },
-        cancelled.clone(),
-    );
+    let timeout = expired_budget();
     assert_bounded(&huge, Some(&timeout), usize::MAX);
-    assert!(timeout.check().unwrap_err().to_string().contains("timeout"));
+    assert_stopped(&timeout, "timeout");
 
     let polls = Rc::new(Cell::new(0));
     let probe_polls = polls.clone();
-    let interrupted = ExecutionBudget::new(&ExecutionLimits::default(), cancelled)
-        .with_cancellation_probe(Rc::new(move || {
+    let interrupted =
+        request_budget(ExecutionLimits::default()).with_cancellation_probe(Rc::new(move || {
             probe_polls.set(probe_polls.get() + 1);
             probe_polls.get() >= 3
         }));
     assert_bounded(&huge, Some(&interrupted), usize::MAX);
-    assert!(
-        interrupted
-            .check()
-            .unwrap_err()
-            .to_string()
-            .contains("cancelled")
-    );
+    assert_stopped(&interrupted, "cancelled");
 }
 
 #[test]
@@ -272,47 +277,18 @@ fn bounded_function_names_and_bodies_are_admitted_before_copying() {
     let body = with_argument(Word::literal(&huge));
     assert_function_bounded("f", &body, None, 32);
     assert_function_bounded(&huge, &command(":"), None, 32);
-    let mut wide = command("echo value");
-    let Command::Simple(simple) = &mut wide else {
-        unreachable!()
-    };
-    simple.args = vec![Word::literal(""); 10_000];
-    assert_function_bounded("f", &wide, None, 32);
+    assert_function_bounded("f", &wide_command(), None, 32);
 
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let work = ExecutionBudget::new(
-        &ExecutionLimits {
-            max_work_units: 32,
-            ..ExecutionLimits::default()
-        },
-        cancelled.clone(),
-    );
+    let work = work_budget(32);
     assert_function_bounded("f", &body, Some(&work), usize::MAX);
-    assert!(
-        work.check()
-            .unwrap_err()
-            .to_string()
-            .contains("work exhausted")
-    );
-    let timeout = ExecutionBudget::new(
-        &ExecutionLimits {
-            timeout: Duration::ZERO,
-            ..ExecutionLimits::default()
-        },
-        cancelled.clone(),
-    );
+    assert_stopped(&work, "work exhausted");
+    let timeout = expired_budget();
     assert_function_bounded("f", &body, Some(&timeout), usize::MAX);
-    assert!(timeout.check().unwrap_err().to_string().contains("timeout"));
-    let interrupted = ExecutionBudget::new(&ExecutionLimits::default(), cancelled)
-        .with_cancellation_probe(Rc::new(|| true));
+    assert_stopped(&timeout, "timeout");
+    let interrupted =
+        request_budget(ExecutionLimits::default()).with_cancellation_probe(Rc::new(|| true));
     assert_function_bounded("f", &body, Some(&interrupted), usize::MAX);
-    assert!(
-        interrupted
-            .check()
-            .unwrap_err()
-            .to_string()
-            .contains("cancelled")
-    );
+    assert_stopped(&interrupted, "cancelled");
 }
 
 #[test]

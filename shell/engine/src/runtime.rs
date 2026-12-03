@@ -7,20 +7,17 @@ use crate::{
         CooperativeOpen, Endpoint, FdTable, FileMetadata, FileSystem, HostEndpoint, IoError,
         OpenOptions,
     },
-    process::{ExecRequest, GroupId, ProcessError, ProcessHost, ProcessId, SpawnRequest},
+    process::{
+        ChildWait, ExecRequest, GroupId, GroupWaits, ProcessError, ProcessHost, ProcessId,
+        SpawnRequest, WaitFuture, detach_group_wait, join_child_waits, share_group_waits,
+    },
 };
-use futures::{
-    FutureExt,
-    future::{LocalBoxFuture, WeakShared},
-};
+use futures::{FutureExt, future::LocalBoxFuture};
 use serde::Serialize;
 pub use support::{PollEvent, Subscription};
 #[cfg(test)]
 use support::{decode_descriptor_kind, decode_filestat, decode_permissions};
 use waffle_program_support::runtime as support;
-
-type WaitFuture = LocalBoxFuture<'static, Result<(), ProcessError>>;
-type WaitRegistry = RefCell<BTreeMap<GroupId, WeakShared<WaitFuture>>>;
 
 use std::{
     cell::{Cell, RefCell},
@@ -200,6 +197,14 @@ struct InputPump {
     users: Vec<GroupId>,
 }
 impl InputPump {
+    /// Whether `fds` hold this pump's reader.
+    fn read_by(&self, fds: &FdTable) -> bool {
+        fds.iter().any(|(_, endpoint)| {
+            endpoint
+                .host_owner()
+                .is_some_and(|owner| owner.ptr_eq(&self.reader))
+        })
+    }
     fn reserve_user(&mut self, group: GroupId, children: usize) -> Result<(), ProcessError> {
         if self.users.contains(&group) || self.users.len() < self.users.capacity() {
             return Ok(());
@@ -264,7 +269,7 @@ struct State {
     next_group: Cell<GroupId>,
     groups: RefCell<BTreeMap<GroupId, Group>>,
     children: RefCell<BTreeMap<ProcessId, Rc<Child>>>,
-    waits: WaitRegistry,
+    waits: GroupWaits,
     input_slots: Rc<Cell<usize>>,
     inputs: RefCell<Vec<InputPump>>,
     job_control: Cell<bool>,
@@ -281,7 +286,7 @@ impl Runtime {
             next_group: Cell::new(1),
             groups: RefCell::new(BTreeMap::new()),
             children: RefCell::new(BTreeMap::new()),
-            waits: RefCell::new(BTreeMap::new()),
+            waits: GroupWaits::default(),
             input_slots: Rc::new(Cell::new(0)),
             inputs: RefCell::new(Vec::new()),
             job_control: Cell::new(true),
@@ -451,6 +456,115 @@ impl Runtime {
                 .filter(|child| child.job.is_none())
                 .count(),
         )
+    }
+    /// Waits for every recorded child of `group`; the runtime records only
+    /// shell-spawned children, never inherited descendants.
+    fn direct_waits(&self, group: GroupId) -> Vec<ChildWait> {
+        self.0
+            .children
+            .borrow()
+            .iter()
+            .filter(|(_, child)| child.group == group)
+            .map(|(&pid, _)| self.wait(pid))
+            .collect()
+    }
+    /// The one drain of `group`: it reaps every child and runtime job, then
+    /// releases the group's input users and the logical group itself.
+    fn group_drain(&self, group: GroupId) -> WaitFuture {
+        let runtime = self.clone();
+        let owner = self.clone();
+        let drain = async move {
+            let mut error = None;
+            let mut failed_jobs = Vec::new();
+            loop {
+                let batch: Vec<_> = runtime
+                    .0
+                    .children
+                    .borrow()
+                    .iter()
+                    .filter(|(_, child)| child.group == group)
+                    .map(|(&pid, _)| runtime.wait(pid))
+                    .collect();
+                if batch.is_empty() {
+                    let jobs: Vec<_> = runtime
+                        .0
+                        .groups
+                        .borrow()
+                        .get(&group)
+                        .into_iter()
+                        .flat_map(|group| group.runtime_jobs.iter().copied())
+                        .filter(|job| !failed_jobs.contains(job))
+                        .collect();
+                    if jobs.is_empty() {
+                        if let Some(error) = error {
+                            return Err(error);
+                        }
+                        runtime
+                            .0
+                            .inputs
+                            .borrow_mut()
+                            .retain(|input| !input.join.is_finished());
+                        for input in runtime.0.inputs.borrow_mut().iter_mut() {
+                            input.users.retain(|owner| *owner != group);
+                        }
+                        runtime.shutdown_io().await;
+                        let children = runtime
+                            .0
+                            .children
+                            .borrow()
+                            .values()
+                            .any(|child| child.group == group);
+                        let jobs = runtime
+                            .0
+                            .groups
+                            .borrow()
+                            .get(&group)
+                            .is_some_and(|group| !group.runtime_jobs.is_empty());
+                        if children || jobs {
+                            continue;
+                        }
+                        runtime.0.groups.borrow_mut().remove(&group);
+                        return Ok(());
+                    }
+                    // Each job owns its own readiness subscription. A lingering
+                    // member of an earlier job must not retain later empty jobs.
+                    let waits = jobs.into_iter().map(|job| {
+                        let runtime = runtime.clone();
+                        async move {
+                            loop {
+                                match runtime.try_reap_job(group, job) {
+                                    Ok(()) => return (job, Ok(())),
+                                    Err(AGAIN) => runtime.0.support.ready(4, job).await,
+                                    Err(errno) => return (job, Err(errno)),
+                                }
+                            }
+                        }
+                    });
+                    for (job, result) in futures::future::join_all(waits).await {
+                        if let Err(errno) = result {
+                            failed_jobs.push(job);
+                            error.get_or_insert(ProcessError::Runtime(errno));
+                        }
+                    }
+                    // A shell task may have admitted more children while a prior
+                    // child's descendant confirmation was pending. Recheck both
+                    // children and jobs before releasing the logical group.
+                } else {
+                    join_child_waits(batch).await?;
+                }
+            }
+        };
+        async move {
+            let result = drain.await;
+            if result.is_err()
+                && let Some(group) = owner.0.groups.borrow_mut().get_mut(&group)
+            {
+                group.cleanup_failed = true;
+            }
+            owner.0.waits.finish(group);
+            result
+        }
+        .boxed_local()
     }
     fn try_reap_job(&self, group: GroupId, job: u32) -> Result<(), i32> {
         if !self
@@ -643,12 +757,7 @@ impl ProcessHost for Runtime {
             && self.0.groups.borrow().values().all(|group| {
                 group.runtime_jobs.is_empty() && !group.cleanup_failed && !group.closing
             })
-            && self
-                .0
-                .waits
-                .borrow()
-                .values()
-                .all(|wait| wait.upgrade().is_none())
+            && self.0.waits.unobserved()
     }
     fn exec(&self, request: &ExecRequest) -> Result<std::convert::Infallible, ProcessError> {
         // A pump is an old-image task. Even its runtime-backed reader cannot outlive it.
@@ -756,11 +865,7 @@ impl ProcessHost for Runtime {
             .try_reserve_exact(inputs.len())
             .map_err(|_| ProcessError::ProcessLimit)?;
         for input in self.0.inputs.borrow_mut().iter_mut() {
-            let used = request.fds.iter().any(|(_, endpoint)| {
-                endpoint
-                    .host_owner()
-                    .is_some_and(|owner| owner.ptr_eq(&input.reader))
-            });
+            let used = input.read_by(&request.fds);
             if used {
                 input.reserve_user(request.group, self.retained_slots())?;
             }
@@ -835,11 +940,7 @@ impl ProcessHost for Runtime {
             self.0.inputs.borrow_mut().push(pump);
         }
         for input in self.0.inputs.borrow_mut().iter_mut() {
-            let used = request.fds.iter().any(|(_, endpoint)| {
-                endpoint
-                    .host_owner()
-                    .is_some_and(|owner| owner.ptr_eq(&input.reader))
-            });
+            let used = input.read_by(&request.fds);
             if used && !input.users.contains(&request.group) {
                 input.users.push(request.group);
             }
@@ -962,165 +1063,7 @@ impl ProcessHost for Runtime {
         }
         error.map_or(Ok(()), Err)
     }
-    fn wait_direct_group(
-        &self,
-        group: GroupId,
-    ) -> LocalBoxFuture<'static, Result<(), ProcessError>> {
-        let direct: Vec<_> = self
-            .0
-            .children
-            .borrow()
-            .iter()
-            .filter(|(_, child)| child.group == group)
-            .map(|(&pid, _)| self.wait(pid))
-            .collect();
-        Box::pin(async move {
-            for result in futures::future::join_all(direct).await {
-                // A typed startup failure is a consumed terminal child result,
-                // not a failure to observe/reap that child. `wait(pid)` reports
-                // it to the command; group waits own only lifecycle cleanup.
-                if let Err(error) = result
-                    && !matches!(error, ProcessError::StartFailed(..))
-                {
-                    return Err(error);
-                }
-            }
-            Ok(())
-        })
-    }
-    fn detach_group(&self, group: GroupId) -> JoinHandle<Result<(), ProcessError>> {
-        // Reap already-empty groups synchronously; a pending drain remains
-        // shared and is then driven by the host-owned executor task.
-        let ready = self.wait_group(group).now_or_never();
-        match ready {
-            Some(result) => JoinHandle::ready(result),
-            None => self.0.executor.spawn(self.wait_group(group)),
-        }
-    }
-    fn wait_group(&self, group: GroupId) -> LocalBoxFuture<'static, Result<(), ProcessError>> {
-        // Observers share a drain, but the cache must not own a future that
-        // captures this host. Detach/abandon own their strong handles separately.
-        // Prune dropped observations so dead weak entries cannot accumulate.
-        self.0
-            .waits
-            .borrow_mut()
-            .retain(|_, wait| wait.upgrade().is_some());
-        if let Some(wait) = self
-            .0
-            .waits
-            .borrow()
-            .get(&group)
-            .and_then(WeakShared::upgrade)
-        {
-            return wait.boxed_local();
-        }
-        let runtime = self.clone();
-        let owner = self.clone();
-        let drain = async move {
-            let mut error = None;
-            let mut failed_jobs = Vec::new();
-            loop {
-                let batch: Vec<_> = runtime
-                    .0
-                    .children
-                    .borrow()
-                    .iter()
-                    .filter(|(_, child)| child.group == group)
-                    .map(|(&pid, _)| runtime.wait(pid))
-                    .collect();
-                if batch.is_empty() {
-                    let jobs: Vec<_> = runtime
-                        .0
-                        .groups
-                        .borrow()
-                        .get(&group)
-                        .into_iter()
-                        .flat_map(|group| group.runtime_jobs.iter().copied())
-                        .filter(|job| !failed_jobs.contains(job))
-                        .collect();
-                    if jobs.is_empty() {
-                        if let Some(error) = error {
-                            return Err(error);
-                        }
-                        runtime
-                            .0
-                            .inputs
-                            .borrow_mut()
-                            .retain(|input| !input.join.is_finished());
-                        for input in runtime.0.inputs.borrow_mut().iter_mut() {
-                            input.users.retain(|owner| *owner != group);
-                        }
-                        runtime.shutdown_io().await;
-                        let children = runtime
-                            .0
-                            .children
-                            .borrow()
-                            .values()
-                            .any(|child| child.group == group);
-                        let jobs = runtime
-                            .0
-                            .groups
-                            .borrow()
-                            .get(&group)
-                            .is_some_and(|group| !group.runtime_jobs.is_empty());
-                        if children || jobs {
-                            continue;
-                        }
-                        runtime.0.groups.borrow_mut().remove(&group);
-                        return Ok(());
-                    }
-                    // Each job owns its own readiness subscription. A lingering
-                    // member of an earlier job must not retain later empty jobs.
-                    let waits = jobs.into_iter().map(|job| {
-                        let runtime = runtime.clone();
-                        async move {
-                            loop {
-                                match runtime.try_reap_job(group, job) {
-                                    Ok(()) => return (job, Ok(())),
-                                    Err(AGAIN) => runtime.0.support.ready(4, job).await,
-                                    Err(errno) => return (job, Err(errno)),
-                                }
-                            }
-                        }
-                    });
-                    for (job, result) in futures::future::join_all(waits).await {
-                        if let Err(errno) = result {
-                            failed_jobs.push(job);
-                            error.get_or_insert(ProcessError::Runtime(errno));
-                        }
-                    }
-                    // A shell task may have admitted more children while a prior
-                    // child's descendant confirmation was pending. Recheck both
-                    // children and jobs before releasing the logical group.
-                } else {
-                    for result in futures::future::join_all(batch).await {
-                        if let Err(error) = result
-                            && !matches!(error, ProcessError::StartFailed(..))
-                        {
-                            return Err(error);
-                        }
-                    }
-                }
-            }
-        };
-        let wait = async move {
-            let result = drain.await;
-            if result.is_err()
-                && let Some(group) = owner.0.groups.borrow_mut().get_mut(&group)
-            {
-                group.cleanup_failed = true;
-            }
-            owner.0.waits.borrow_mut().remove(&group);
-            result
-        }
-        .boxed_local()
-        .shared();
-        self.0
-            .waits
-            .borrow_mut()
-            .insert(group, wait.downgrade().expect("new drain is unpolled"));
-        wait.boxed_local()
-    }
+    share_group_waits!();
     fn abandon_group(&self, group: GroupId, signal: i32) {
         let _ = self.kill_group(group, signal);
         let wait = self.wait_group(group);

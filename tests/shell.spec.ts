@@ -1,22 +1,7 @@
-import { test, expect, type Page } from "./helpers/browser-test";
+import { test, expect } from "./helpers/browser-test";
 import { navigateTestPage } from "./helpers/navigate-test-page.ts";
-import { ready, startupReady, storageReady } from "./helpers/readiness.ts";
-
-async function open(page: Page) {
-  await navigateTestPage(page, "/?test=1&renderer=canvas");
-  await startupReady(page);
-  await page.locator("textarea").focus();
-}
-async function lines(page: Page) {
-  return page.evaluate(() => window.bashWeb?.readLines().map((line) => line.trim()) ?? []);
-}
-async function command(page: Page, text: string) {
-  await page.keyboard.insertText(text);
-  await page.keyboard.press("Enter");
-}
-async function output(page: Page, text: string) {
-  await expect.poll(() => lines(page)).toContain(text);
-}
+import { openTestShell as open, ready, startupReady, storageReady } from "./helpers/readiness.ts";
+import { command, output, trimmedLines as lines } from "./helpers/shell-browser.ts";
 
 test("own shell executes real shell state, pipelines, files and command substitution", async ({
   page,

@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { rmSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { createShellRunner } from "./bash-compat-runner.ts";
 import type { ActiveChildren, ScratchDirectories, ShellResult } from "./bash-compat-runner.ts";
+import { ownTestScratch } from "./scratch-teardown.ts";
 
 interface ProcessIdentity {
   pid: string;
@@ -40,27 +40,19 @@ test("Bash capture uses real stdout pipe without changing shell input or status"
   const workers = new Set<ChildProcess>();
   const helpers = resolve(scratch, "helpers");
   const path = `${helpers}:/usr/local/bin:/usr/bin:/bin`;
-  const exitCleanup = () => {
-    for (const worker of workers) worker.kill("SIGTERM");
-    for (const kill of activeChildren.keys()) kill();
-    rmSync(scratch, { recursive: true, force: true });
-  };
-  const onInt = () => process.exit(130);
-  const onTerm = () => process.exit(143);
-  process.once("exit", exitCleanup);
-  process.once("SIGINT", onInt);
-  process.once("SIGTERM", onTerm);
   // Teardown is installed before the first subprocess. Only this test's scratch is removed.
-  t.after(async () => {
-    const closing = Array.from(workers, (worker) => once(worker, "close"));
-    for (const worker of workers) worker.kill("SIGTERM");
-    await Promise.allSettled(closing);
-    for (const kill of activeChildren.keys()) kill();
-    await Promise.allSettled(activeChildren.values());
-    await rm(scratch, { recursive: true, force: true });
-    process.off("exit", exitCleanup);
-    process.off("SIGINT", onInt);
-    process.off("SIGTERM", onTerm);
+  ownTestScratch(t, scratch, {
+    stop() {
+      for (const worker of workers) worker.kill("SIGTERM");
+      for (const kill of activeChildren.keys()) kill();
+    },
+    async settle() {
+      const closing = Array.from(workers, (worker) => once(worker, "close"));
+      for (const worker of workers) worker.kill("SIGTERM");
+      await Promise.allSettled(closing);
+      for (const kill of activeChildren.keys()) kill();
+      await Promise.allSettled(activeChildren.values());
+    },
   });
   await mkdir(helpers);
   const run = createShellRunner({ scratch, timeoutMs: 5000, activeChildren });

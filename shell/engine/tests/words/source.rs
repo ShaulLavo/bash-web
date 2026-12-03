@@ -279,7 +279,7 @@ fn source_eval_local_append_cancellation_restores_array_reference_prefix_and_arg
         r#"f(){ local a; a=("$payload" keep); local -n r=a; . ./lib supplied tail; }; v=prefix f function"#,
         100_000, "ready", "yes",
     );
-    rig.interrupt_after_counting_yields(job);
+    rig.interrupt_after_yield(job);
     assert_eq!(rig.value("after"), None);
     assert_eq!(rig.value("v").as_deref(), Some("outer"));
     assert_eq!(

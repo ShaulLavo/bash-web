@@ -137,27 +137,7 @@ fn regex_long_match_yields_interrupts_and_recovers_without_processes() {
     });
     rig.variable("pattern", "^((a|aa)*)*b$");
     rig.variable("text", &"a".repeat(64 * 1024));
-    let job = rig
-        .shell
-        .start("args started; [[ $text =~ $pattern ]]; args forbidden")
-        .unwrap();
-    for _ in 0..2000 {
-        rig.ex.drive(1);
-        if !rig.calls.borrow().is_empty() {
-            break;
-        }
-    }
-    for _ in 0..10 {
-        rig.ex.drive(1);
-    }
-    assert!(!job.is_finished());
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert_eq!(*rig.calls.borrow(), [vec!["started"]]);
-    assert_eq!(rig.host.active_count(), 0);
-    assert_eq!(rig.host.retained_count(), 0);
-    assert_eq!(rig.ex.drive(64).pending, 0);
-    assert_eq!(rig.run("args recovered"), 0);
+    rig.check_interrupted_after_marker("args started; [[ $text =~ $pattern ]]; args forbidden");
 }
 
 #[test]
