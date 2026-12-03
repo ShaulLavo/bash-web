@@ -62,24 +62,24 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          version=$(jq -er .version package.json)
-          prev_version=$(git show HEAD~1:package.json 2>/dev/null | jq -r '.version // ""' || true)
+          sha="$GITHUB_SHA"
+          version=$(git show "${sha}:package.json" | jq -er .version)
+          prev_version=$(git show "${sha}~1:package.json" 2>/dev/null | jq -r '.version // ""' || true)
           is_version_bump=false
           if [[ "$version" != "$prev_version" ]]; then
             is_version_bump=true
           fi
-          sha=$(git rev-parse HEAD)
           tag="bash-web@${version}"
           max_attempts=1
           if [[ "$is_version_bump" == "true" || "${GITHUB_EVENT_NAME:-}" == "workflow_dispatch" ]]; then
-            max_attempts=12
+            max_attempts=60
           fi
           metadata_file=$(mktemp)
           trap 'rm -f "$metadata_file"' EXIT
           npm_git_head=""
           npm_ok=false
           for ((attempt = 1; attempt <= max_attempts; attempt++)); do
-            http_status=$(curl -sS --max-time 30 -o "$metadata_file" -w '%{http_code}' "https://registry.npmjs.org/bash-web/${version}" || echo "000")
+            http_status=$(curl -sS --max-time 10 -o "$metadata_file" -w '%{http_code}' "https://registry.npmjs.org/bash-web/${version}" || echo "000")
             if [[ "$http_status" == "200" ]]; then
               parsed_head=$(jq -r --arg version "$version" 'select(.name == "bash-web" and .version == $version) | .gitHead // ""' "$metadata_file" 2>/dev/null || true)
               if [[ "$parsed_head" =~ ^[0-9a-f]{40}$ ]]; then
