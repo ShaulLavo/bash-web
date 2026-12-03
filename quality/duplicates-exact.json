@@ -1,7 +1,6 @@
 {
   "version": 1,
   "fingerprints": {
-    "001ccce038f75855": 1,
     "004c0440ddd7464a": 1,
     "0076d082fe35dba7": 1,
     "02a3a4ec08607ddf": 1,
@@ -258,10 +257,6 @@
     "fe348c24ac71f467": 1
   },
   "reasons": {
-    "001ccce038f75855": {
-      "kind": "fixture",
-      "reason": "Independent test setup or assertions for tests/external-commands.spec.ts:10-19 (open); tests/shell.spec.ts:10-17 (lines); preserve scenario-specific failure evidence."
-    },
     "004c0440ddd7464a": {
       "kind": "deferred",
       "reason": "Remove shell/parser/src/parser/mod.rs:1435-1443 (parse_trailing_redirects); shell/parser/src/parser/mod.rs:1487-1495 (parse_trailing_redirects); This is owned, modified Bashkit-derived production code, not an upstream exception. Its provenance is recorded in sources.lock.json, whose updates are prohibited in this lane; parser API and Bash compatibility probes must accompany the cleanup.",
