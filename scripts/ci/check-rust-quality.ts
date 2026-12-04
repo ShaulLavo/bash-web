@@ -9,12 +9,12 @@ function run(command: string, args: readonly string[], options: SpawnSyncOptions
   if (result.error) throw result.error;
   assert.equal(result.status, 0, `${command} ${args.join(" ")} failed`);
 }
-const machete = resolve(root, ".build/quality-tools/bin/cargo-machete");
+const machete = "cargo-machete";
 const version = spawnSync(machete, ["--version"], { encoding: "utf8" });
 assert.equal(
   version.error,
   undefined,
-  "Install cargo-machete with the command in docs/code-quality.md",
+  "Install the pinned tools with mise install",
 );
 assert.equal(version.status, 0);
 assert.equal(version.stdout.trim(), "0.9.2", "Use the pinned cargo-machete version");
