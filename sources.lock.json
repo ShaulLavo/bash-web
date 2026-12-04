@@ -1563,6 +1563,14 @@
         ],
         "change": "Track extglob group nesting in the unquoted-word and quoted-continuation scanners through one closes_extglob_group helper. Each scanner keeps its own escape and quote handling inside a group.",
         "reason": "Remove the duplicated nesting loop reported by the duplicate-code gate. Token, AST and diagnostic output is unchanged. No upstream test removed."
+      },
+      {
+        "paths": [
+          "shell/parser/src/parser/mod.rs",
+          "shell/parser/src/parser/tokens.rs"
+        ],
+        "change": "Add Token::word_text for word tokens of any quoting and use it in the arithmetic for header, [[ ]], regex-pattern, (( )) and case-pattern readers; delete the unused current-word helpers. Read ${...} test operators with their operands, plain ${#a[...]}/${!a[...]} subscripts and $name/${name} names through one helper each, call read_parameter_operand directly for ${x/pattern/replacement}, share the [[ ]] || and && list parser, build prompt bodies from the here-document piece scanner, and share the lazy substitution work budget and parser setup. tick delegates to tick_units(1).",
+        "reason": "Remove duplicated parameter and word-operand code reported by the duplicate-code gate. Token, AST, diagnostic and fuel/work behavior is unchanged: parse, lexer, lazy-token, prompt-body and printer output match the previous parser byte for byte across the compatibility and fuzz-fixture corpus. No upstream test removed."
       }
     ],
     "removedUpstreamTests": [

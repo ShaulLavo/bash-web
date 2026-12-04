@@ -2,60 +2,40 @@
   "version": 1,
   "fingerprints": {
     "0076d082fe35dba7": 1,
-    "0424aabc5636df65": 1,
     "0f197f1f9e6675b8": 1,
-    "11371444ed1e6b1a": 1,
     "11da20f3a1435317": 1,
-    "1bd45fb44ff62661": 1,
     "1cf095d9eff44084": 1,
     "20320fefbe33f3ae": 1,
-    "29a29b9125718f4b": 1,
-    "3713eb4518c4258e": 1,
     "4633028ff88de7e3": 1,
     "471ef5d266a491dc": 1,
-    "48234c260f73d9f4": 1,
     "4e35b27e39554812": 1,
     "4e9fd7cd85990f3c": 1,
     "5875ad86bdbba02d": 1,
     "5c2958faeba05f0d": 1,
-    "5f94218b2725e3b3": 1,
     "64485f0881600adf": 1,
     "6800ed9be9bff98e": 1,
     "681d649bb28fb64f": 1,
     "687292491864bb94": 1,
-    "6ba5806f97fcd3b4": 1,
     "754f2c1b267b8c1e": 1,
-    "79b30820468265aa": 1,
-    "7aedceb89b528788": 1,
     "7e201cd92502e643": 1,
     "8349bddfabd5cc9f": 1,
     "88f9872096175bb2": 1,
     "9037e482551f2b44": 1,
-    "93df1a7e12361b9d": 1,
     "95786c2b39617a6e": 1,
     "9d02043b3ab8bf85": 1,
     "a36ee5716fe6c12c": 1,
-    "a3b2e3baecd08cba": 1,
-    "a8be62a7b2a0c948": 1,
-    "a99ba257e8c66ce8": 1,
     "ac1181c32a6e2530": 1,
     "ac96c720d253cbb9": 1,
     "af33925050e07326": 1,
     "b009d47745c1d36e": 1,
-    "bda32bf2052f6381": 1,
     "c15edc4d1368f1f4": 1,
     "c2727c3cf7858e2c": 1,
-    "c29414022126b095": 1,
-    "c6cc10c6c94597de": 1,
-    "c97efaddd6825445": 1,
     "cdcb3e67bf49fe9e": 1,
-    "d123d154741e033a": 1,
     "d2988392171b9f77": 1,
     "da110f4daf875852": 1,
     "de43bf7a3fe108d6": 1,
     "df23970e71f69987": 1,
     "e62d1512947fb93a": 1,
-    "e8fab7ef708b5932": 1,
     "ec19bc18f66e1829": 1,
     "f6e4744859f335e2": 1,
     "f851dd81af618b14": 1,
@@ -67,28 +47,13 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:1794-1807 (background_eval_parser_routes_consuming_interrupt_to_the_current_foreground); shell/engine/src/runtime/tests.rs:1844-1853 (nested_capture_eval_parser_interrupts_foreground_without_stopping_background); preserve scenario-specific failure evidence."
     },
-    "0424aabc5636df65": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4927-4937 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5072-5082 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
     "0f197f1f9e6675b8": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/state/bindings_tests.rs:265-272 (dropping_a_pending_builtin_restores_nested_function_bindings_and_refunds_storage); shell/engine/src/state/bindings_tests.rs:304-311 (partial_builtin_admission_rolls_back_before_returning_the_error); preserve scenario-specific failure evidence."
     },
-    "11371444ed1e6b1a": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:5075-5083 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5172-5180 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
     "11da20f3a1435317": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/arithmetic.rs:748-754 (future_frame_and_scalar_snapshot_storage_are_admitted_before_growth); shell/engine/src/arithmetic.rs:816-822 (recursive_cycles_are_domain_errors_but_parser_depth_is_resource_failure); preserve scenario-specific failure evidence."
-    },
-    "1bd45fb44ff62661": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:2333-2339 (parse_case); shell/parser/src/parser/mod.rs:4713-4719 (is_current_word); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
     },
     "1cf095d9eff44084": {
       "kind": "fixture",
@@ -98,16 +63,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/expand/glob.rs:891-903 (completion_matches); shell/engine/src/interpreter/conditional/regex.rs:769-781 (matches); preserve scenario-specific failure evidence."
     },
-    "29a29b9125718f4b": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:2140-2145 (parse_arithmetic_for_inner); shell/parser/src/parser/mod.rs:2898-2903 (collect_conditional_regex_pattern); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "3713eb4518c4258e": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:756-763 (tick); shell/parser/src/parser/mod.rs:780-787 (tick_units); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
     "4633028ff88de7e3": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:1836-1844 (background_eval_parser_routes_consuming_interrupt_to_the_current_foreground); shell/engine/src/runtime/tests.rs:1871-1879 (nested_capture_eval_parser_interrupts_foreground_without_stopping_background); preserve scenario-specific failure evidence."
@@ -116,11 +71,6 @@
       "kind": "deferred",
       "reason": "Remove shell/engine/src/expand.rs:1829-1845 (pattern_operand); shell/engine/src/expand/replacement.rs:153-169 (replace); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
       "plan": "plans/008-duplicate-baseline.md#engine-expansion"
-    },
-    "48234c260f73d9f4": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:7018-7026 (cond_or); shell/parser/src/parser/mod.rs:7069-7077 (cond_term); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
     },
     "4e35b27e39554812": {
       "kind": "fixture",
@@ -138,11 +88,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/interpreter.rs:5948-5961 (review_resource_pipeline_publishes_stage_codes_before_unwinding_and_recovers); shell/engine/src/interpreter.rs:6016-6030 (review_live_execution_diagnostics_do_not_invent_function_context); preserve scenario-specific failure evidence."
     },
-    "5f94218b2725e3b3": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4997-5004 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5591-5598 (scan_word_parts); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
     "64485f0881600adf": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/expand/case_pattern.rs:95-101 (matches); shell/engine/src/expand/case_pattern.rs:155-161 (first_field_selection_still_evaluates_suffix_assignments); preserve scenario-specific failure evidence."
@@ -159,24 +104,9 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/interpreter.rs:5041-5048 (with_limits); shell/engine/src/interpreter/command_builtin/tests.rs:111-118 (new); preserve scenario-specific failure evidence."
     },
-    "6ba5806f97fcd3b4": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4818-4827 (parse_braced_parameter); shell/parser/src/parser/mod.rs:4876-4885 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
     "754f2c1b267b8c1e": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/interpreter/command_builtin/tests.rs:249-258 (lookup_live_storage_has_exact_peak_boundaries_and_recovers_after_rejection); shell/engine/src/interpreter/command_builtin/tests.rs:266-275 (lookup_keeps_a_nonexecutable_fallback_charged_while_searching); preserve scenario-specific failure evidence."
-    },
-    "79b30820468265aa": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:469-484 (parse_substitution_token_with_limits); shell/parser/src/parser/mod.rs:523-538 (parse_backtick_body_with_limits); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "7aedceb89b528788": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:2140-2145 (parse_arithmetic_for_inner); shell/parser/src/parser/mod.rs:2655-2660 (parse_conditional); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
     },
     "7e201cd92502e643": {
       "kind": "fixture",
@@ -195,11 +125,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:2468-2476 (failed_spawn_and_redirect_never_leave_a_buffered_input_writer); shell/engine/src/runtime/tests.rs:2749-2757 (interrupt_and_shutdown_drain_live_capture_and_blocked_input_writers); preserve scenario-specific failure evidence."
     },
-    "93df1a7e12361b9d": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:2897-2903 (collect_conditional_regex_pattern); shell/parser/src/parser/mod.rs:2977-2983 (parse_arithmetic_command); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
     "95786c2b39617a6e": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:1722-1731 (runtime_pipeline_builtins_external_and_fs_share_descriptor_namespace); shell/engine/src/runtime/tests.rs:2067-2077 (background_brace_sequence_kill_and_wait_cover_later_runtime_members); preserve scenario-specific failure evidence."
@@ -211,21 +136,6 @@
     "a36ee5716fe6c12c": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:3655-3667 (subshell_pipeline_interrupt_preserves_foreground_group_and_stops_all_stages); shell/engine/src/runtime/tests.rs:3678-3690 (successful_subshell_substitution_keeps_invocation_interrupt_owner); preserve scenario-specific failure evidence."
-    },
-    "a3b2e3baecd08cba": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:5071-5086 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5120-5135 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "a8be62a7b2a0c948": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:6820-6827 (heredoc_body_parts); shell/parser/src/parser/mod.rs:6907-6914 (heredoc_body_escapes); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "a99ba257e8c66ce8": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4927-4937 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5214-5224 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
     },
     "ac1181c32a6e2530": {
       "kind": "deferred",
@@ -245,11 +155,6 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/interpreter.rs:5674-5685 (function_memory_background_calls_share_pool_with_next_session_start_and_refund); shell/engine/src/interpreter.rs:5950-5961 (review_resource_pipeline_publishes_stage_codes_before_unwinding_and_recovers); preserve scenario-specific failure evidence."
     },
-    "bda32bf2052f6381": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:6799-6804 (heredoc_body_parts); shell/parser/src/parser/mod.rs:6885-6890 (heredoc_body_escapes); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
     "c15edc4d1368f1f4": {
       "kind": "deferred",
       "reason": "Remove shell/engine/src/interpreter.rs:1261-1271 (parse_failure); shell/engine/src/interpreter.rs:2253-2262 (expansion_failure); interpreter.rs is under the prompt/session integration and the neutral-support migration. Concurrent edits to context, process group, and cancellation paths are not safe in this lane.",
@@ -259,29 +164,9 @@
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/process.rs:981-987 (dropped_pending_finish_preserves_abandon_cleanup); shell/engine/src/process.rs:1083-1089 (pid_kill_leaves_descendants_for_group_cleanup_without_background); preserve scenario-specific failure evidence."
     },
-    "c29414022126b095": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:5075-5083 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5217-5225 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "c6cc10c6c94597de": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4929-4937 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5171-5179 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "c97efaddd6825445": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:5173-5183 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5218-5228 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
     "cdcb3e67bf49fe9e": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/process.rs:981-987 (dropped_pending_finish_preserves_abandon_cleanup); shell/engine/src/process.rs:1148-1154 (pid_kill_leaves_orphan_after_intermediate_reaping_until_group_cleanup); preserve scenario-specific failure evidence."
-    },
-    "d123d154741e033a": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4927-4941 (parse_braced_parameter); shell/parser/src/parser/mod.rs:4956-4969 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
     },
     "d2988392171b9f77": {
       "kind": "deferred",
@@ -303,11 +188,6 @@
     "e62d1512947fb93a": {
       "kind": "fixture",
       "reason": "Independent test setup or assertions for shell/engine/src/runtime/tests.rs:1176-1184 (typed_start_failure_keeps_redirected_stderr_until_diagnostic); shell/engine/src/runtime/tests.rs:1256-1264 (typed_exec_failure_uses_redirected_stderr_while_weak_endpoint_is_live); preserve scenario-specific failure evidence."
-    },
-    "e8fab7ef708b5932": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:408-416 (parse_expanded_word_with_limits); shell/parser/src/parser/mod.rs:473-481 (parse_substitution_token_with_limits); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
     },
     "ec19bc18f66e1829": {
       "kind": "fixture",

@@ -162,3 +162,16 @@ pub enum Token {
     /// Lexer error (e.g., unterminated string)
     Error(String),
 }
+
+impl Token {
+    /// The text of a word token, whatever its quoting.
+    pub fn word_text(&self) -> Option<&str> {
+        match self {
+            Token::Word(w)
+            | Token::LiteralWord(w)
+            | Token::QuotedWord(w)
+            | Token::QuotedGlobWord(w) => Some(w),
+            _ => None,
+        }
+    }
+}
