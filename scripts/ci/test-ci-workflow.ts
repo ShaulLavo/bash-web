@@ -505,7 +505,7 @@ test("compatibility reuses the shared node build while standalone commands still
   const observation = expanded(commands(jobs()["own-shell-observation"]));
   assert.doesNotMatch(observation, /node scripts\/build-node-harness\.ts/);
   const frozenReplay =
-    "BASH_COMPAT_MODE=frozen BASH_COMPAT_ENGINES=own-shell node --max-old-space-size=128 scripts/compat/bash-compat.ts";
+    'BASH_COMPAT_MODE=frozen BASH_COMPAT_ENGINES=own-shell "${BASH_COMPAT_NODE:-node}" --max-old-space-size=128 scripts/compat/bash-compat.ts';
   assert.equal(observation.match(/scripts\/compat\/bash-compat\.ts/g)?.length, 1);
   assert.ok(observation.includes(frozenReplay));
   const run = commands(jobs()["own-shell-observation"]);
