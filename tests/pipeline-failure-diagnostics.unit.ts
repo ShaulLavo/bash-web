@@ -303,35 +303,38 @@ function rotatingPool() {
   return { baseline: createPipelineWorkerRetirementBaseline(initial), current, idle };
 }
 
+function withChild(
+  current: PipelineWorkerObservation,
+  child: PipelineWorkerObservation["diagnostics"]["workers"][number],
+): PipelineWorkerObservation {
+  return {
+    listedWorkers: current.listedWorkers.concat([{ name: child.name, url: child.url }]),
+    diagnostics: { workers: current.diagnostics.workers.concat([child]), omittedWorkers: 0 },
+  };
+}
+
 test("single-use pool workers may be replaced without growing the baseline pool", () => {
   const { baseline, current } = rotatingPool();
   assert.equal(checkPipelineWorkerRetirement(baseline, current).status, "retired");
 });
 
-test("replacement pool growth and an unrequested leased child both fail", () => {
+test("replacement pool growth fails and an unrequested leased child stays pending", () => {
   const { baseline, current, idle } = rotatingPool();
   const extra = idle(14, "extra", null);
-  const listed = current.listedWorkers.concat([{ name: extra.name, url: extra.url }]);
-  const overflow = checkPipelineWorkerRetirement(baseline, {
-    listedWorkers: listed,
-    diagnostics: { workers: current.diagnostics.workers.concat([extra]), omittedWorkers: 0 },
-  });
+  const overflow = checkPipelineWorkerRetirement(baseline, withChild(current, extra));
   assert.equal(overflow.status, "failed");
   const child = { ...extra, launch: { pid: 7, args: ["test-guest", "cat"], order: 2 } };
-  const leaked = checkPipelineWorkerRetirement(baseline, {
-    listedWorkers: listed,
-    diagnostics: { workers: current.diagnostics.workers.concat([child]), omittedWorkers: 0 },
-  });
-  assert.equal(leaked.status, "failed");
+  const leaked = checkPipelineWorkerRetirement(baseline, withChild(current, child));
+  assert.equal(leaked.status, "pending");
+  if (leaked.status === "pending") {
+    assert.equal(leaked.retirementOnly, false);
+    assert.match(leaked.reason ?? "", /no termination request: extra /);
+  }
 });
 
 test("only terminate-requested leftovers receive an additional bounded grace", async () => {
   const { baseline, current, idle } = rotatingPool();
-  const child = idle(14, "stopping-child", 10);
-  const pending = {
-    listedWorkers: current.listedWorkers.concat([{ name: child.name, url: child.url }]),
-    diagnostics: { workers: current.diagnostics.workers.concat([child]), omittedWorkers: 0 },
-  };
+  const pending = withChild(current, idle(14, "stopping-child", 10));
   const delayed = Array.from({ length: 57 }, () => pending).concat([current]);
   const wait = fakeRetirementWait(baseline, delayed, 5_000, 3_000);
   await wait.promise;
@@ -341,16 +344,27 @@ test("only terminate-requested leftovers receive an additional bounded grace", a
   assert.equal(stuck.now(), 8_000);
 });
 
+test("a stage the broker terminates after the prompt returns still retires", async () => {
+  // Observed on Firefox: the shell reaps a Ctrl+C'd stage, then the broker allows a bounded
+  // guest unwind before it calls terminate(), so the first poll can precede that request.
+  const { baseline, current, idle } = rotatingPool();
+  const launch = { pid: 7, args: ["test-guest", "yes", "tick"], order: 2 };
+  const unrequested = withChild(current, { ...idle(14, "stage", null), launch });
+  const requested = withChild(current, { ...idle(14, "stage", 300), launch });
+  const retired = { ...current, diagnostics: requested.diagnostics };
+  const snapshots = [unrequested, unrequested, unrequested, requested, retired];
+  const wait = fakeRetirementWait(baseline, snapshots, 5_000, 3_000);
+  await wait.promise;
+  assert.equal(wait.now(), 400);
+});
+
 test("grace never hides an unrequested child or missing persistent worker", async () => {
   const { baseline, current, idle } = rotatingPool();
   const child = { ...idle(14, "unrequested", null), launch: { pid: 7, args: ["cat"], order: 2 } };
-  const extra = {
-    listedWorkers: current.listedWorkers.concat([{ name: child.name, url: child.url }]),
-    diagnostics: { workers: current.diagnostics.workers.concat([child]), omittedWorkers: 0 },
-  };
+  const extra = withChild(current, child);
   const wait = fakeRetirementWait(baseline, [extra], 5_000, 3_000);
-  await assert.rejects(wait.promise, /no termination request/);
-  assert.equal(wait.now(), 0);
+  await assert.rejects(wait.promise, /after 5000 ms.*no termination request: unrequested /);
+  assert.equal(wait.now(), 5_000);
   const missing = {
     ...current,
     listedWorkers: current.listedWorkers.filter((w) => w.name !== "shell"),

@@ -91,11 +91,12 @@ export function realFilesystem(boundary?: string, detailed = false): PromptFiles
         const maxBytes = options?.maxBytes;
         if (maxBytes !== undefined) {
           const stat = await lstat(path);
-          if (stat.isFile() && stat.size > maxBytes) throw new FileSizeLimitError(path, maxBytes);
+          if (stat.isFile() && stat.size > maxBytes)
+            throw new FileSizeLimitError(path, stat.size, maxBytes);
         }
         const bytes = await readFile(path);
         if (maxBytes !== undefined && bytes.length > maxBytes)
-          throw new FileSizeLimitError(path, maxBytes);
+          throw new FileSizeLimitError(path, bytes.length, maxBytes);
         return bytes;
       } catch (error) {
         return missing(error);

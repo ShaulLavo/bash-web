@@ -147,7 +147,9 @@ async function terminal(host: HostCase, kind: "exit" | "fail"): Promise<void> {
   expect(await host.script("return window.sessionDrain.output;")).toEqual(
     Array.from({ length: 100000 }, (_, i) => 32 + (i % 200)),
   );
-  expect(await host.script("return window.sessionDrain.states.at(-1);")).toMatch(/exited|failed/);
+  await expect
+    .poll(() => host.script("return window.sessionDrain.states.at(-1);"))
+    .toBe(kind === "exit" ? "exited" : "failed");
   expect(await host.script("return window.sessionDrain.terminalBytes;")).toBe(100000);
 }
 

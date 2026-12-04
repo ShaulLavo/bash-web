@@ -7,7 +7,10 @@ import { GitStatusSource } from "../../src/prompt/sources/status";
 import type { PromptContext, PromptFilesystem } from "../../src/prompt/types";
 import { OUTCOME_HANG_MS } from "./outcome-timeouts.ts";
 
-const runtime = createRuntime({ filesystem: { mode: "memory" }, workers: { fs: "/fs-worker.js" } });
+const runtime = createRuntime({
+  filesystem: { storage: "memory" },
+  workers: { fs: "/fs-worker.js" },
+});
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

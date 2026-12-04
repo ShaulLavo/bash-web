@@ -8,7 +8,7 @@ const root = resolve(import.meta.dirname, "../..");
 export const duplicateModes = ["exact", "rust-structural"] as const;
 type DuplicateMode = (typeof duplicateModes)[number];
 type Reason =
-  | { kind: "upstream" | "generated" | "fixture"; reason: string }
+  | { kind: "upstream" | "generated" | "fixture" | "independent"; reason: string }
   | { kind: "deferred"; reason: string; plan: string };
 type Baseline = {
   version: 1;
@@ -86,23 +86,32 @@ function fingerprints(value: unknown): Record<string, number> {
   );
 }
 
-function parseReason(value: unknown): Reason {
+function parseReason(value: unknown, mode: DuplicateMode): Reason {
   const entry = object(value);
   const reason = oneLine(entry.reason);
   if (entry.kind === "deferred") return { kind: entry.kind, reason, plan: oneLine(entry.plan) };
+  // Structural matches can pair unrelated code that only shares a shape. Identical
+  // token runs cannot, so an exact clone is never excused as independent.
   assert.ok(
-    entry.kind === "upstream" || entry.kind === "generated" || entry.kind === "fixture",
-    "Reason kind must be upstream, generated, fixture, or deferred",
+    entry.kind !== "independent" || mode === "rust-structural",
+    "Only structural clones may be independent; remove or defer an exact clone",
+  );
+  assert.ok(
+    entry.kind === "upstream" ||
+      entry.kind === "generated" ||
+      entry.kind === "fixture" ||
+      entry.kind === "independent",
+    "Reason kind must be upstream, generated, fixture, independent, or deferred",
   );
   return { kind: entry.kind, reason };
 }
 
-export function parseDuplicateBaseline(value: unknown): Baseline {
+export function parseDuplicateBaseline(value: unknown, mode: DuplicateMode): Baseline {
   const data = object(value);
   assert.equal(data.version, 1, "Unknown duplicate baseline version");
   const counts = fingerprints(data.fingerprints);
   const reasons = Object.fromEntries(
-    Object.entries(object(data.reasons)).map(([key, value]) => [key, parseReason(value)]),
+    Object.entries(object(data.reasons)).map(([key, value]) => [key, parseReason(value, mode)]),
   );
   for (const key of Object.keys(counts))
     assert.ok(reasons[key], `Missing reason for baseline clone ${key}`);
@@ -285,7 +294,10 @@ export function duplicateComparison(
 function checkModes(scratch: string, record: boolean, reportPath?: string) {
   const results = duplicateModes.map((mode) => {
     const path = `quality/duplicates-${mode}.json`;
-    const baseline = parseDuplicateBaseline(JSON.parse(readFileSync(resolve(root, path), "utf8")));
+    const baseline = parseDuplicateBaseline(
+      JSON.parse(readFileSync(resolve(root, path), "utf8")),
+      mode,
+    );
     validateDuplicatePlans(baseline, root);
     assertBaselineShrinks(
       baseline.fingerprints,

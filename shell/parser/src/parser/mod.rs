@@ -52,6 +52,119 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// The work budget of a lazy parse entry point: `max_fuel` work units shared
+/// by every nested parse, with no timeout of its own and no cancellation.
+fn lazy_work_budget(max_fuel: usize) -> crate::limits::ExecutionBudget {
+    crate::limits::ExecutionBudget::new(
+        &crate::limits::ExecutionLimits {
+            max_work_units: u64::try_from(max_fuel).unwrap_or(u64::MAX),
+            timeout: Duration::MAX,
+            ..crate::limits::ExecutionLimits::default()
+        },
+        Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    )
+}
+
+/// The target a redirection operator token takes.
+#[derive(Clone, Copy)]
+enum RedirectTarget {
+    /// The next word (`> file`, `2>&word`).
+    Word,
+    /// A descriptor already read by the lexer (`2>&1`).
+    Fd(i32),
+    /// `-`, closing the descriptor (`2>&-`).
+    Close,
+}
+
+/// The redirection an operator token starts.
+#[derive(Clone, Copy)]
+struct RedirectOperator {
+    /// The descriptor; `None` means the kind's default.
+    fd: Option<i32>,
+    kind: RedirectKind,
+    target: RedirectTarget,
+    /// A preceding `{name}` word may name the descriptor (`{fd}>file`).
+    names_fd: bool,
+}
+
+impl RedirectOperator {
+    fn of(token: &tokens::Token) -> Option<Self> {
+        use tokens::Token;
+        let (fd, kind, target, names_fd) = match *token {
+            Token::RedirectOut => (None, RedirectKind::Output, RedirectTarget::Word, true),
+            Token::Clobber => (None, RedirectKind::Clobber, RedirectTarget::Word, true),
+            Token::RedirectAppend => (None, RedirectKind::Append, RedirectTarget::Word, true),
+            Token::RedirectIn => (None, RedirectKind::Input, RedirectTarget::Word, true),
+            Token::HereString => (None, RedirectKind::HereString, RedirectTarget::Word, true),
+            Token::RedirectBoth => (None, RedirectKind::OutputBoth, RedirectTarget::Word, true),
+            Token::RedirectReadWrite => (None, RedirectKind::ReadWrite, RedirectTarget::Word, true),
+            Token::DupOutput => (Some(1), RedirectKind::DupOutput, RedirectTarget::Word, true),
+            Token::DupInput => (Some(0), RedirectKind::DupInput, RedirectTarget::Word, true),
+            Token::RedirectFd(fd) => (Some(fd), RedirectKind::Output, RedirectTarget::Word, false),
+            Token::RedirectFdAppend(fd) => {
+                (Some(fd), RedirectKind::Append, RedirectTarget::Word, false)
+            }
+            Token::RedirectFdIn(fd) => (Some(fd), RedirectKind::Input, RedirectTarget::Word, false),
+            Token::RedirectFdReadWrite(fd) => {
+                (Some(fd), RedirectKind::ReadWrite, RedirectTarget::Word, false)
+            }
+            Token::HereStringFd(fd) => {
+                (Some(fd), RedirectKind::HereString, RedirectTarget::Word, false)
+            }
+            Token::DupFdWord(fd) => (Some(fd), RedirectKind::DupOutput, RedirectTarget::Word, false),
+            Token::DupFd(fd, to) => (Some(fd), RedirectKind::DupOutput, RedirectTarget::Fd(to), false),
+            Token::DupFdCloseOut(fd) => {
+                (Some(fd), RedirectKind::DupOutput, RedirectTarget::Close, false)
+            }
+            Token::DupFdIn(fd, to) => (Some(fd), RedirectKind::DupInput, RedirectTarget::Fd(to), false),
+            Token::DupFdClose(fd) => (Some(fd), RedirectKind::DupInput, RedirectTarget::Close, false),
+            _ => return None,
+        };
+        Some(Self {
+            fd,
+            kind,
+            target,
+            names_fd,
+        })
+    }
+}
+
+/// What a redirection does when its target word fails to parse.
+#[derive(Clone, Copy)]
+enum TargetErrors {
+    /// The parse fails with the target's error.
+    Fail,
+    /// The redirection is dropped and parsing goes on. Resource limits
+    /// still fail.
+    Drop,
+}
+
+impl TargetErrors {
+    /// A compound command's suffix keeps the previous parser's statuses:
+    /// most operators drop a target that fails (`{ :; } >` parses), while
+    /// `<>`, `N<>` and `N<<<` fail. Making these fail like simple commands
+    /// is follow-up work in plans/010-compound-redirect-targets.md.
+    fn in_compound_suffix(token: &tokens::Token) -> Self {
+        use tokens::Token;
+        match token {
+            Token::RedirectReadWrite | Token::RedirectFdReadWrite(_) | Token::HereStringFd(_) => {
+                Self::Fail
+            }
+            _ => Self::Drop,
+        }
+    }
+}
+
+/// A Bash `name`: an ASCII letter or underscore, then ASCII letters, digits
+/// and underscores. Variable and array names in assignments and expansions.
+pub fn is_name(text: &str) -> bool {
+    let mut bytes = text.bytes();
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
 /// Shell state that changes how text parses, taken from the interpreter
 /// when a parse starts (bash reads and parses a line at a time, so an
 /// `alias` or `shopt -s extglob` affects the lines after it).
@@ -79,6 +192,9 @@ pub(crate) const HARD_MAX_AST_DEPTH: usize = 100;
 
 /// Default maximum parser operations (matches ExecutionLimits default)
 const DEFAULT_MAX_PARSER_OPERATIONS: usize = 100_000;
+
+/// Bash's end-of-input diagnostic, before the open delimiter it names.
+const UNEXPECTED_EOF: &str = "unexpected EOF while looking for matching ";
 
 /// Parser for bash scripts.
 pub struct Parser<'a> {
@@ -405,14 +521,7 @@ impl<'a> Parser<'a> {
             })?;
         // Admit storage before copying, then share work across every child:
         // sibling substitutions must not each receive a fresh allowance.
-        let budget = crate::limits::ExecutionBudget::new(
-            &crate::limits::ExecutionLimits {
-                max_work_units: u64::try_from(max_fuel).unwrap_or(u64::MAX),
-                timeout: Duration::MAX,
-                ..crate::limits::ExecutionLimits::default()
-            },
-            Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        );
+        let budget = lazy_work_budget(max_fuel);
         let mut prefixed = String::with_capacity(size);
         prefixed.push_str("x x");
         prefixed.push_str(input);
@@ -460,6 +569,19 @@ impl<'a> Parser<'a> {
         Ok(word)
     }
 
+    /// An empty-input parser for one lazily parsed substitution, using Bash's
+    /// substitution-body grammar and its own shared work budget.
+    fn lazy_substitution_parser(
+        max_depth: usize,
+        max_fuel: usize,
+    ) -> (Parser<'static>, crate::limits::ExecutionBudget) {
+        let budget = lazy_work_budget(max_fuel);
+        let parser = Parser::with_limits("", max_depth, max_fuel)
+            .with_execution_budget(budget.clone())
+            .with_strict_substitution_bodies();
+        (parser, budget)
+    }
+
     /// Parse one already-admitted, boundary-scanned `$(...)` token from lazy
     /// operand text into the part a word would hold: a command substitution,
     /// an arithmetic `$((...))`, or a `$((` span bash parses only when it
@@ -470,17 +592,7 @@ impl<'a> Parser<'a> {
         max_depth: usize,
         max_fuel: usize,
     ) -> Result<WordPart> {
-        let budget = crate::limits::ExecutionBudget::new(
-            &crate::limits::ExecutionLimits {
-                max_work_units: u64::try_from(max_fuel).unwrap_or(u64::MAX),
-                timeout: Duration::MAX,
-                ..crate::limits::ExecutionLimits::default()
-            },
-            Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        );
-        let parser = Parser::with_limits("", max_depth, max_fuel)
-            .with_execution_budget(budget.clone())
-            .with_strict_substitution_bodies();
+        let (parser, budget) = Self::lazy_substitution_parser(max_depth, max_fuel);
         let mut chars = WordChars::new(input, &[]);
         if chars.next() != Some('$') || chars.next() != Some('(') {
             return Err(parser.error("expected command substitution token"));
@@ -524,17 +636,7 @@ impl<'a> Parser<'a> {
         max_depth: usize,
         max_fuel: usize,
     ) -> Result<WordPart> {
-        let budget = crate::limits::ExecutionBudget::new(
-            &crate::limits::ExecutionLimits {
-                max_work_units: u64::try_from(max_fuel).unwrap_or(u64::MAX),
-                timeout: Duration::MAX,
-                ..crate::limits::ExecutionLimits::default()
-            },
-            Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        );
-        let parser = Parser::with_limits("", max_depth, max_fuel)
-            .with_execution_budget(budget.clone())
-            .with_strict_substitution_bodies();
+        let (parser, budget) = Self::lazy_substitution_parser(max_depth, max_fuel);
         let part = match parser.parse_substitution_body(body) {
             Ok(script) => file_substitution::part(script, Some(body)),
             Err(error @ Error::ResourceLimit(_)) => return Err(error),
@@ -684,9 +786,18 @@ impl<'a> Parser<'a> {
         let unfinished = message.starts_with("syntax error: empty ")
             || (message.starts_with("expected '") && !message.ends_with("function definition"))
             || message.starts_with("expected command after");
+        // A missing word (`echo >`, `case ;`) is the token found instead,
+        // and an unterminated one the delimiter still open. Only the text
+        // changes: the error stays a plain syntax error.
+        if message == "expected word"
+            && let Some(tokens::Token::Error(msg)) = &self.current_token
+        {
+            return self.unterminated_close(msg).map(|close| self.unexpected_eof(close));
+        }
         if !unfinished
             && !message.starts_with("unexpected token")
             && !message.starts_with("expected '")
+            && message != "expected word"
         {
             return None;
         }
@@ -751,24 +862,9 @@ impl<'a> Parser<'a> {
     }
 
     /// Consume one unit of fuel, returning an error if exhausted
+    #[inline]
     fn tick(&self) -> Result<()> {
-        if let Some(budget) = &self.execution_budget {
-            budget.consume_work(1)?;
-        }
-        if let Some(timeout) = self.timeout
-            && self.started_at.elapsed() > timeout
-        {
-            return Err(Error::ResourceLimit(LimitExceeded::ParserTimeout(timeout)));
-        }
-        if self.fuel.get() == 0 {
-            let used = self.max_fuel;
-            return Err(self.limit_error(LimitExceeded::ParserFuel {
-                used,
-                limit: self.max_fuel,
-            }));
-        }
-        self.fuel.set(self.fuel.get() - 1);
-        Ok(())
+        self.tick_units(1)
     }
 
     /// Consume multiple parser fuel units for lexer work that can scale with input size.
@@ -821,22 +917,37 @@ impl<'a> Parser<'a> {
         }
         if let Some(tokens::Token::Error(msg)) = &self.current_token {
             self.classify_unterminated_token(msg == "unterminated command substitution")?;
-            // bash: `unexpected EOF while looking for matching `"'`.
-            let close = match msg.as_str() {
-                "unterminated double quote" => Some('"'),
-                "unterminated single quote" => Some('\''),
-                "unterminated subscript" => Some(']'),
-                "unterminated command substitution" => Some(')'),
-                _ => None,
-            };
-            if let Some(close) = close {
-                return Err(self.error(format!(
-                    "unexpected EOF while looking for matching `{close}'"
-                )));
+            if let Some(close) = self.unterminated_close(msg) {
+                return Err(self.unexpected_eof(close));
             }
             return Err(self.error(format!("syntax error: {}", msg)));
         }
         Ok(())
+    }
+
+    /// The delimiter bash names in `unexpected EOF while looking for
+    /// matching` for the lexer error `msg`: the innermost one still open at
+    /// the end of input.
+    fn unterminated_close(&self, msg: &str) -> Option<char> {
+        self.lexer.eof_close().or(match msg {
+            "unterminated double quote" => Some('"'),
+            "unterminated single quote" => Some('\''),
+            "unterminated subscript" => Some(']'),
+            "unterminated command substitution" => Some(')'),
+            "unterminated parameter expansion" => Some('}'),
+            "unterminated backtick substitution" => Some('`'),
+            _ => None,
+        })
+    }
+
+    /// Bash's end-of-input error for an open `close` delimiter.
+    fn unexpected_eof(&self, close: char) -> Error {
+        self.error(format!("{UNEXPECTED_EOF}`{close}'"))
+    }
+
+    /// [`Self::unexpected_eof`] for the delimiter the lexer was still inside.
+    fn lexer_eof(&self) -> Error {
+        self.unexpected_eof(self.lexer.eof_close().unwrap_or(')'))
     }
 
     /// Before an end-of-input error: bash has parsed the substitutions this
@@ -1328,213 +1439,8 @@ impl<'a> Parser<'a> {
         let mut redirects = Vec::new();
         loop {
             match &self.current_token {
-                Some(tokens::Token::RedirectOut) | Some(tokens::Token::Clobber) => {
-                    let kind = if matches!(&self.current_token, Some(tokens::Token::Clobber)) {
-                        RedirectKind::Clobber
-                    } else {
-                        RedirectKind::Output
-                    };
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: None,
-                            fd_var: None,
-                            kind,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::RedirectAppend) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: None,
-                            fd_var: None,
-                            kind: RedirectKind::Append,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::RedirectIn) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: None,
-                            fd_var: None,
-                            kind: RedirectKind::Input,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::RedirectBoth) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: None,
-                            fd_var: None,
-                            kind: RedirectKind::OutputBoth,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
                 Some(tokens::Token::RedirectBothAppend) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        Self::push_append_both(&mut redirects, None, target);
-                    }
-                }
-                Some(tokens::Token::DupOutput) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: Some(1),
-                            fd_var: None,
-                            kind: RedirectKind::DupOutput,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::RedirectFd(fd)) => {
-                    let fd = *fd;
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: Some(fd),
-                            fd_var: None,
-                            kind: RedirectKind::Output,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::RedirectFdAppend(fd)) => {
-                    let fd = *fd;
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: Some(fd),
-                            fd_var: None,
-                            kind: RedirectKind::Append,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::DupFd(src_fd, dst_fd)) => {
-                    let src_fd = *src_fd;
-                    let dst_fd = *dst_fd;
-                    self.advance();
-                    redirects.push(Redirect {
-                        expansion_line: None,
-                        fd: Some(src_fd),
-                        fd_var: None,
-                        kind: RedirectKind::DupOutput,
-                        target: Word::literal(dst_fd.to_string()),
-                        heredoc_delim: None,
-                    });
-                }
-                Some(tokens::Token::DupFdCloseOut(fd)) => {
-                    let fd = *fd;
-                    self.advance();
-                    redirects.push(Redirect {
-                        expansion_line: None,
-                        fd: Some(fd),
-                        fd_var: None,
-                        kind: RedirectKind::DupOutput,
-                        target: Word::literal("-"),
-                        heredoc_delim: None,
-                    });
-                }
-                Some(tokens::Token::DupFdWord(fd)) => {
-                    let fd = *fd;
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: Some(fd),
-                            fd_var: None,
-                            kind: RedirectKind::DupOutput,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::DupInput) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: Some(0),
-                            fd_var: None,
-                            kind: RedirectKind::DupInput,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::DupFdIn(src_fd, dst_fd)) => {
-                    let src_fd = *src_fd;
-                    let dst_fd = *dst_fd;
-                    self.advance();
-                    redirects.push(Redirect {
-                        expansion_line: None,
-                        fd: Some(src_fd),
-                        fd_var: None,
-                        kind: RedirectKind::DupInput,
-                        target: Word::literal(dst_fd.to_string()),
-                        heredoc_delim: None,
-                    });
-                }
-                Some(tokens::Token::DupFdClose(fd)) => {
-                    let fd = *fd;
-                    self.advance();
-                    redirects.push(Redirect {
-                        expansion_line: None,
-                        fd: Some(fd),
-                        fd_var: None,
-                        kind: RedirectKind::DupInput,
-                        target: Word::literal("-"),
-                        heredoc_delim: None,
-                    });
-                }
-                Some(tokens::Token::RedirectFdIn(fd)) => {
-                    let fd = *fd;
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: Some(fd),
-                            fd_var: None,
-                            kind: RedirectKind::Input,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
-                }
-                Some(tokens::Token::HereString) => {
-                    self.advance();
-                    if let Ok(target) = self.expect_word() {
-                        redirects.push(Redirect {
-                            expansion_line: None,
-                            fd: None,
-                            fd_var: None,
-                            kind: RedirectKind::HereString,
-                            target,
-                            heredoc_delim: None,
-                        });
-                    }
+                    self.parse_append_both(&mut Vec::new(), &mut redirects, TargetErrors::Drop)?;
                 }
                 Some(tokens::Token::HereDoc)
                 | Some(tokens::Token::HereDocStrip)
@@ -1542,13 +1448,6 @@ impl<'a> Parser<'a> {
                     // Rest-of-line tokens are re-injected by the lexer: more
                     // redirects may follow (`done <<A 3<<B`, `} <<A >out`).
                     self.parse_heredoc_redirect(&mut redirects, None)?;
-                }
-                Some(
-                    tokens::Token::RedirectReadWrite
-                    | tokens::Token::RedirectFdReadWrite(_)
-                    | tokens::Token::HereStringFd(_),
-                ) => {
-                    self.parse_simple_redirect(&mut Vec::new(), &mut redirects)?;
                 }
                 // `} {fd}>file`: a `{name}` word followed by a redirect
                 // operator names the fd variable.
@@ -1579,10 +1478,14 @@ impl<'a> Parser<'a> {
                             self.parse_heredoc_redirect(&mut redirects, fd_var)?;
                         }
                         Some(tokens::Token::RedirectBothAppend) => {
-                            self.parse_append_both(&mut words, &mut redirects)?;
+                            self.parse_append_both(&mut words, &mut redirects, TargetErrors::Fail)?;
                         }
-                        _ => self.parse_simple_redirect(&mut words, &mut redirects)?,
+                        _ => self.parse_simple_redirect(&mut words, &mut redirects, TargetErrors::Fail)?,
                     }
+                }
+                Some(token) if RedirectOperator::of(token).is_some() => {
+                    let targets = TargetErrors::in_compound_suffix(token);
+                    self.parse_simple_redirect(&mut Vec::new(), &mut redirects, targets)?;
                 }
                 _ => break,
             }
@@ -1671,10 +1574,7 @@ impl<'a> Parser<'a> {
             return false;
         };
         let lhs = word[..eq].strip_suffix('+').unwrap_or(&word[..eq]);
-        let name = lhs.split('[').next().unwrap_or(lhs);
-        !name.is_empty()
-            && !name.starts_with(|c: char| c.is_ascii_digit())
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        is_name(lhs.split('[').next().unwrap_or(lhs))
     }
 
     /// Parse a single command (simple or compound)
@@ -1862,73 +1762,15 @@ impl<'a> Parser<'a> {
             return result;
         }
 
-        // Expect variable name
-        let variable = match &self.current_token {
-            Some(tokens::Token::Word(w))
-            | Some(tokens::Token::LiteralWord(w))
-            | Some(tokens::Token::QuotedWord(w))
-            | Some(tokens::Token::QuotedGlobWord(w)) => w.clone(),
-            _ => {
-                self.pop_depth();
-                return Err(Error::parse(
-                    "expected variable name in for loop".to_string(),
-                ));
-            }
-        };
-        self.advance();
+        let variable = self.expect_loop_variable("expected variable name in for loop")?;
         // `for i` NL `in a b`: newlines may come before `in` (not a `;`).
         self.skip_newlines()?;
 
         // Check for 'in' keyword
         let words = if self.is_keyword("in") {
             self.advance(); // consume 'in'
-
-            // Parse word list until a list terminator (newline/;)
             let mut words = Vec::new();
-            loop {
-                match &self.current_token {
-                    // `do`/`done` are reserved words only in command position.
-                    // Inside the `in` list they are ordinary words until a list
-                    // terminator (`;`/newline), matching bash: `for a in do; do
-                    // echo $a; done` iterates over the single word `do`.
-                    Some(tokens::Token::Word(w))
-                    | Some(tokens::Token::QuotedWord(w))
-                    | Some(tokens::Token::QuotedGlobWord(w)) => {
-                        let is_quoted = matches!(
-                            &self.current_token,
-                            Some(tokens::Token::QuotedWord(_))
-                                | Some(tokens::Token::QuotedGlobWord(_))
-                        );
-                        let mut word = self.parse_current_word(w.clone());
-                        if is_quoted {
-                            word.quoted = true;
-                        }
-                        if matches!(&self.current_token, Some(tokens::Token::QuotedGlobWord(_))) {
-                            word.has_unquoted_glob = true;
-                        }
-                        words.push(self.with_raw(word));
-                        self.advance();
-                    }
-                    Some(tokens::Token::LiteralWord(w)) => {
-                        words.push(Word {
-                            parts: vec![WordPart::Literal(w.clone())],
-                            quoted: true,
-                            has_unquoted_glob: false,
-                            part_quoted: Vec::new(),
-                            raw: self.current_raw.clone(),
-                        });
-                        self.advance();
-                    }
-                    Some(tokens::Token::ProcessSubIn | tokens::Token::ProcessSubOut) => {
-                        words.push(self.expect_word()?);
-                    }
-                    Some(tokens::Token::Newline) | Some(tokens::Token::Semicolon) => {
-                        self.advance();
-                        break;
-                    }
-                    _ => break,
-                }
-            }
+            self.parse_in_list(&mut words, true)?;
             Some(words)
         } else {
             // for var; do ... (iterates over positional params)
@@ -1939,17 +1781,7 @@ impl<'a> Parser<'a> {
             None
         };
 
-        self.skip_newlines()?;
-
-        let body = match self.parse_for_body() {
-            Ok(body) => body,
-            Err(e) => {
-                self.pop_depth();
-                return Err(e);
-            }
-        };
-
-        self.pop_depth();
+        let body = self.parse_list_loop_body()?;
         Ok(CompoundCommand::For(ForCommand {
             variable,
             words,
@@ -1984,18 +1816,7 @@ impl<'a> Parser<'a> {
         // Bash requires the next word on the same line (`select` then a newline
         // is "unexpected token `newline'").
 
-        // Expect variable name
-        let variable = match &self.current_token {
-            Some(tokens::Token::Word(w))
-            | Some(tokens::Token::LiteralWord(w))
-            | Some(tokens::Token::QuotedWord(w))
-            | Some(tokens::Token::QuotedGlobWord(w)) => w.clone(),
-            _ => {
-                self.pop_depth();
-                return Err(Error::parse("expected variable name in select".to_string()));
-            }
-        };
-        self.advance();
+        let variable = self.expect_loop_variable("expected variable name in select")?;
         // Bash's grammar matches `for`: newlines may come before `in`, and
         // without `in` the list is `"$@"` (`select i; do`, `select i NL do`).
         self.skip_newlines()?;
@@ -2013,20 +1834,10 @@ impl<'a> Parser<'a> {
             });
         } else {
             self.advance(); // consume 'in'
-            self.parse_select_words(&mut words)?;
+            self.parse_in_list(&mut words, false)?;
         }
 
-        self.skip_newlines()?;
-
-        let body = match self.parse_for_body() {
-            Ok(body) => body,
-            Err(e) => {
-                self.pop_depth();
-                return Err(e);
-            }
-        };
-
-        self.pop_depth();
+        let body = self.parse_list_loop_body()?;
         Ok(CompoundCommand::Select(SelectCommand {
             variable,
             words,
@@ -2035,27 +1846,51 @@ impl<'a> Parser<'a> {
         }))
     }
 
-    /// The `in` word list of a `select`, through its list terminator.
-    fn parse_select_words(&mut self, words: &mut Vec<Word>) -> Result<()> {
+    /// The loop variable after `for` or `select`; `message` is the error
+    /// when no word follows.
+    fn expect_loop_variable(&mut self, message: &str) -> Result<String> {
+        let variable = match &self.current_token {
+            Some(tokens::Token::Word(w))
+            | Some(tokens::Token::LiteralWord(w))
+            | Some(tokens::Token::QuotedWord(w))
+            | Some(tokens::Token::QuotedGlobWord(w)) => w.clone(),
+            _ => {
+                self.pop_depth();
+                return Err(Error::parse(message.to_string()));
+            }
+        };
+        self.advance();
+        Ok(variable)
+    }
+
+    /// The `do ... done` (or `{ ... }`) body of `for` and `select`, ending
+    /// the loop's depth frame.
+    fn parse_list_loop_body(&mut self) -> Result<Vec<Command>> {
+        self.skip_newlines()?;
+        let body = self.parse_for_body();
+        self.pop_depth();
+        body
+    }
+
+    /// The `in` word list of `for` or `select`, through its list terminator.
+    /// Only `for` lists admit process substitutions.
+    fn parse_in_list(&mut self, words: &mut Vec<Word>, process_substitutions: bool) -> Result<()> {
         loop {
             match &self.current_token {
                 // `do`/`done` are reserved words only in command position.
                 // Inside the `in` list they are ordinary words until a list
-                // terminator (`;`/newline), matching bash.
+                // terminator (`;`/newline), matching bash: `for a in do; do
+                // echo $a; done` iterates over the single word `do`.
                 Some(tokens::Token::Word(w))
                 | Some(tokens::Token::QuotedWord(w))
                 | Some(tokens::Token::QuotedGlobWord(w)) => {
-                    let is_quoted = matches!(
-                        &self.current_token,
-                        Some(tokens::Token::QuotedWord(_)) | Some(tokens::Token::QuotedGlobWord(_))
-                    );
+                    let quoted_glob =
+                        matches!(&self.current_token, Some(tokens::Token::QuotedGlobWord(_)));
+                    let is_quoted =
+                        quoted_glob || matches!(&self.current_token, Some(tokens::Token::QuotedWord(_)));
                     let mut word = self.parse_current_word(w.clone());
-                    if is_quoted {
-                        word.quoted = true;
-                    }
-                    if matches!(&self.current_token, Some(tokens::Token::QuotedGlobWord(_))) {
-                        word.has_unquoted_glob = true;
-                    }
+                    word.quoted |= is_quoted;
+                    word.has_unquoted_glob |= quoted_glob;
                     words.push(self.with_raw(word));
                     self.advance();
                 }
@@ -2068,6 +1903,11 @@ impl<'a> Parser<'a> {
                         raw: self.current_raw.clone(),
                     });
                     self.advance();
+                }
+                Some(tokens::Token::ProcessSubIn | tokens::Token::ProcessSubOut)
+                    if process_substitutions =>
+                {
+                    words.push(self.expect_word()?);
                 }
                 Some(tokens::Token::Newline) | Some(tokens::Token::Semicolon) => {
                     self.advance();
@@ -2139,10 +1979,7 @@ impl<'a> Parser<'a> {
                     }
                     self.advance();
                 }
-                Some(tokens::Token::Word(w))
-                | Some(tokens::Token::LiteralWord(w))
-                | Some(tokens::Token::QuotedWord(w))
-                | Some(tokens::Token::QuotedGlobWord(w)) => {
+                Some(token) if let Some(w) = token.word_text() => {
                     // Don't add space when joining operator pairs like < + =3 → <=3
                     let skip_space = current_expr.ends_with('<')
                         || current_expr.ends_with('>')
@@ -2226,34 +2063,7 @@ impl<'a> Parser<'a> {
     /// Parse a while loop
     fn parse_while(&mut self) -> Result<CompoundCommand> {
         let start_span = self.current_span;
-        self.push_depth()?;
-        self.advance(); // consume 'while'
-        self.skip_newlines()?;
-
-        // Parse condition
-        let condition = self.parse_compound_list("do")?;
-        if condition.is_empty() {
-            self.pop_depth();
-            return Err(self.error("syntax error: empty while condition"));
-        }
-
-        // Expect 'do'
-        self.expect_keyword("do")?;
-        self.skip_newlines()?;
-
-        // Parse body
-        let body = self.parse_compound_list("done")?;
-
-        // Bash requires at least one command in loop body
-        if body.is_empty() {
-            self.pop_depth();
-            return Err(self.error("syntax error: empty while loop body"));
-        }
-
-        // Expect 'done'
-        self.expect_keyword("done")?;
-
-        self.pop_depth();
+        let (condition, body) = self.parse_condition_loop("while")?;
         Ok(CompoundCommand::While(WhileCommand {
             condition,
             body,
@@ -2264,15 +2074,26 @@ impl<'a> Parser<'a> {
     /// Parse an until loop
     fn parse_until(&mut self) -> Result<CompoundCommand> {
         let start_span = self.current_span;
+        let (condition, body) = self.parse_condition_loop("until")?;
+        Ok(CompoundCommand::Until(UntilCommand {
+            condition,
+            body,
+            span: start_span.merge(self.current_span),
+        }))
+    }
+
+    /// `while` and `until` share Bash's grammar: `keyword list; do list; done`.
+    /// `keyword` names the loop in the empty-condition and empty-body errors.
+    fn parse_condition_loop(&mut self, keyword: &str) -> Result<(Vec<Command>, Vec<Command>)> {
         self.push_depth()?;
-        self.advance(); // consume 'until'
+        self.advance(); // consume the keyword
         self.skip_newlines()?;
 
         // Parse condition
         let condition = self.parse_compound_list("do")?;
         if condition.is_empty() {
             self.pop_depth();
-            return Err(self.error("syntax error: empty until condition"));
+            return Err(self.error(format!("syntax error: empty {keyword} condition")));
         }
 
         // Expect 'do'
@@ -2285,18 +2106,14 @@ impl<'a> Parser<'a> {
         // Bash requires at least one command in loop body
         if body.is_empty() {
             self.pop_depth();
-            return Err(self.error("syntax error: empty until loop body"));
+            return Err(self.error(format!("syntax error: empty {keyword} loop body")));
         }
 
         // Expect 'done'
         self.expect_keyword("done")?;
 
         self.pop_depth();
-        Ok(CompoundCommand::Until(UntilCommand {
-            condition,
-            body,
-            span: start_span.merge(self.current_span),
-        }))
+        Ok((condition, body))
     }
 
     /// Parse a case statement: case WORD in pattern) commands ;; ... esac
@@ -2330,13 +2147,7 @@ impl<'a> Parser<'a> {
             }
 
             let mut patterns = Vec::new();
-            while matches!(
-                &self.current_token,
-                Some(tokens::Token::Word(_))
-                    | Some(tokens::Token::LiteralWord(_))
-                    | Some(tokens::Token::QuotedWord(_))
-                    | Some(tokens::Token::QuotedGlobWord(_))
-            ) {
+            while self.current_word_text().is_some() {
                 let pattern = match &self.current_token {
                     Some(tokens::Token::LiteralWord(w)) => Word {
                         // LiteralWord already decoded lexer-only sentinels and must not
@@ -2654,11 +2465,8 @@ impl<'a> Parser<'a> {
                     self.advance(); // consume ']]'
                     break;
                 }
-                Some(tokens::Token::Word(w))
-                | Some(tokens::Token::LiteralWord(w))
-                | Some(tokens::Token::QuotedWord(w))
-                | Some(tokens::Token::QuotedGlobWord(w)) => {
-                    let w_clone = w.clone();
+                Some(token) if let Some(w) = token.word_text() => {
+                    let w_clone = w.to_string();
                     let is_quoted = matches!(
                         self.current_token,
                         Some(tokens::Token::QuotedWord(_)) | Some(tokens::Token::QuotedGlobWord(_))
@@ -2897,10 +2705,7 @@ impl<'a> Parser<'a> {
                     pattern.push(')');
                     self.advance();
                 }
-                Some(tokens::Token::Word(w))
-                | Some(tokens::Token::LiteralWord(w))
-                | Some(tokens::Token::QuotedWord(w))
-                | Some(tokens::Token::QuotedGlobWord(w)) => {
+                Some(token) if let Some(w) = token.word_text() => {
                     pattern.push_str(w);
                     self.advance();
                 }
@@ -2977,10 +2782,7 @@ impl<'a> Parser<'a> {
                     expr.push(')');
                     self.advance();
                 }
-                Some(tokens::Token::Word(w))
-                | Some(tokens::Token::LiteralWord(w))
-                | Some(tokens::Token::QuotedWord(w))
-                | Some(tokens::Token::QuotedGlobWord(w)) => {
+                Some(token) if let Some(w) = token.word_text() => {
                     if !expr.is_empty() && !expr.ends_with(' ') && !expr.ends_with('(') {
                         expr.push(' ');
                     }
@@ -3108,15 +2910,7 @@ impl<'a> Parser<'a> {
         };
         let name = self.current_raw.clone().unwrap_or_else(|| w.clone());
         let body = self.parse_function_keyword_rest();
-        let body = body?;
-        let end_offset = self.current_command_end_offset();
-
-        Ok(Command::Function(FunctionDef {
-            name,
-            body: Box::new(body),
-            source: self.source_slice(start_span.start.offset, end_offset),
-            span: start_span.merge(self.current_span),
-        }))
+        self.finish_function(name, start_span, body)
     }
 
     /// Parse POSIX-style function definition: name() { body }
@@ -3139,9 +2933,18 @@ impl<'a> Parser<'a> {
             return Err(self.error("expected ')' in function definition"));
         }
         let body = self.parse_function_posix_rest();
+        self.finish_function(name, start_span, body)
+    }
+
+    /// A function definition from `start_span` whose body has been parsed.
+    fn finish_function(
+        &mut self,
+        name: String,
+        start_span: Span,
+        body: Result<Command>,
+    ) -> Result<Command> {
         let body = body?;
         let end_offset = self.current_command_end_offset();
-
         Ok(Command::Function(FunctionDef {
             name,
             body: Box::new(body),
@@ -3369,45 +3172,16 @@ impl<'a> Parser<'a> {
         let value = &word[eq_pos + 1..];
 
         // Check for array subscript: name[index]
-        if let Some(bracket_pos) = lhs.find('[') {
-            let name = &lhs[..bracket_pos];
-            // Validate name
-            if name.is_empty() {
-                return None;
-            }
-            let mut chars = name.chars();
-            let first = chars.next().unwrap();
-            if !first.is_ascii_alphabetic() && first != '_' {
-                return None;
-            }
-            for c in chars {
-                if !c.is_ascii_alphanumeric() && c != '_' {
-                    return None;
-                }
-            }
-            // Extract index (everything between [ and ])
-            if lhs.ends_with(']') {
-                let index = &lhs[bracket_pos + 1..lhs.len() - 1];
-                return Some((name, Some(index), value, is_append));
-            }
-        } else {
-            // Name must be valid identifier: starts with letter or _, followed by alnum or _
-            if lhs.is_empty() {
-                return None;
-            }
-            let mut chars = lhs.chars();
-            let first = chars.next().unwrap();
-            if !first.is_ascii_alphabetic() && first != '_' {
-                return None;
-            }
-            for c in chars {
-                if !c.is_ascii_alphanumeric() && c != '_' {
-                    return None;
-                }
-            }
-            return Some((lhs, None, value, is_append));
+        let Some(bracket_pos) = lhs.find('[') else {
+            return is_name(lhs).then_some((lhs, None, value, is_append));
+        };
+        let name = &lhs[..bracket_pos];
+        if !is_name(name) || !lhs.ends_with(']') {
+            return None;
         }
-        None
+        // Extract index (everything between [ and ])
+        let index = &lhs[bracket_pos + 1..lhs.len() - 1];
+        Some((name, Some(index), value, is_append))
     }
 
     /// Parse a simple command with redirections
@@ -3632,12 +3406,7 @@ impl<'a> Parser<'a> {
             None => (lhs, false),
         };
         let base = name.split('[').next().unwrap_or(name);
-        let valid = base
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            && base.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-        if !valid {
+        if !is_name(base) {
             return None;
         }
         let name = name.to_string();
@@ -3769,11 +3538,13 @@ impl<'a> Parser<'a> {
         &mut self,
         words: &mut Vec<Word>,
         redirects: &mut Vec<Redirect>,
+        targets: TargetErrors,
     ) -> Result<()> {
         let fd_var = Self::pop_fd_var(words);
         self.advance();
-        let target = self.expect_word()?;
-        Self::push_append_both(redirects, fd_var, target);
+        if let Some(target) = self.redirect_target(targets)? {
+            Self::push_append_both(redirects, fd_var, target);
+        }
         Ok(())
     }
 
@@ -3933,10 +3704,10 @@ impl<'a> Parser<'a> {
                 | tokens::Token::RedirectFdReadWrite(_)
                 | tokens::Token::HereStringFd(_),
             ) => {
-                self.parse_simple_redirect(&mut parts.words, &mut parts.redirects)?;
+                self.parse_simple_redirect(&mut parts.words, &mut parts.redirects, TargetErrors::Fail)?;
             }
             Some(tokens::Token::RedirectBothAppend) => {
-                self.parse_append_both(&mut parts.words, &mut parts.redirects)?;
+                self.parse_append_both(&mut parts.words, &mut parts.redirects, TargetErrors::Fail)?;
             }
             // {, } and ]] as arguments (not in command position) are literal words
             Some(
@@ -4222,246 +3993,55 @@ impl<'a> Parser<'a> {
         true
     }
 
-    /// One redirection of a simple command (outlined, see `parse_simple_word`).
+    /// One redirection of a simple command or compound-command suffix
+    /// (outlined, see `parse_simple_word`). A preceding `{name}` word in
+    /// `words` names the descriptor for operators that accept one.
     #[inline(never)]
     fn parse_simple_redirect(
         &mut self,
         words: &mut Vec<Word>,
         redirects: &mut Vec<Redirect>,
+        targets: TargetErrors,
     ) -> Result<()> {
-        match &self.current_token {
-            Some(tokens::Token::RedirectOut) | Some(tokens::Token::Clobber) => {
-                let kind = if matches!(&self.current_token, Some(tokens::Token::Clobber)) {
-                    RedirectKind::Clobber
-                } else {
-                    RedirectKind::Output
-                };
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: None,
-                    fd_var,
-                    kind,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectAppend) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: None,
-                    fd_var,
-                    kind: RedirectKind::Append,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectIn) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: None,
-                    fd_var,
-                    kind: RedirectKind::Input,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::HereString) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: None,
-                    fd_var,
-                    kind: RedirectKind::HereString,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectBoth) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: None,
-                    fd_var,
-                    kind: RedirectKind::OutputBoth,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupOutput) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: if fd_var.is_some() { None } else { Some(1) },
-                    fd_var,
-                    kind: RedirectKind::DupOutput,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectFd(fd)) => {
-                let fd = *fd;
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind: RedirectKind::Output,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectFdAppend(fd)) => {
-                let fd = *fd;
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind: RedirectKind::Append,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupFd(src_fd, dst_fd)) => {
-                let src_fd = *src_fd;
-                let dst_fd = *dst_fd;
-                self.advance();
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(src_fd),
-                    fd_var: None,
-                    kind: RedirectKind::DupOutput,
-                    target: Word::literal(dst_fd.to_string()),
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupFdCloseOut(fd)) => {
-                let fd = *fd;
-                self.advance();
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind: RedirectKind::DupOutput,
-                    target: Word::literal("-"),
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupFdWord(fd)) => {
-                let fd = *fd;
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind: RedirectKind::DupOutput,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupInput) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: if fd_var.is_some() { None } else { Some(0) },
-                    fd_var,
-                    kind: RedirectKind::DupInput,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupFdIn(src_fd, dst_fd)) => {
-                let src_fd = *src_fd;
-                let dst_fd = *dst_fd;
-                self.advance();
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(src_fd),
-                    fd_var: None,
-                    kind: RedirectKind::DupInput,
-                    target: Word::literal(dst_fd.to_string()),
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::DupFdClose(fd)) => {
-                let fd = *fd;
-                self.advance();
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind: RedirectKind::DupInput,
-                    target: Word::literal("-"),
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectFdIn(fd)) => {
-                let fd = *fd;
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind: RedirectKind::Input,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectReadWrite) => {
-                let fd_var = Self::pop_fd_var(words);
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: None,
-                    fd_var,
-                    kind: RedirectKind::ReadWrite,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            Some(tokens::Token::RedirectFdReadWrite(fd) | tokens::Token::HereStringFd(fd)) => {
-                let fd = *fd;
-                let kind = if matches!(self.current_token, Some(tokens::Token::HereStringFd(_))) {
-                    RedirectKind::HereString
-                } else {
-                    RedirectKind::ReadWrite
-                };
-                self.advance();
-                let target = self.expect_word()?;
-                redirects.push(Redirect {
-                    expansion_line: None,
-                    fd: Some(fd),
-                    fd_var: None,
-                    kind,
-                    target,
-                    heredoc_delim: None,
-                });
-            }
-            _ => {}
-        }
+        let Some(operator) = self.current_token.as_ref().and_then(RedirectOperator::of) else {
+            return Ok(());
+        };
+        let fd_var = if operator.names_fd {
+            Self::pop_fd_var(words)
+        } else {
+            None
+        };
+        self.advance();
+        let target = match operator.target {
+            RedirectTarget::Word => match self.redirect_target(targets)? {
+                Some(target) => target,
+                None => return Ok(()),
+            },
+            RedirectTarget::Fd(fd) => Word::literal(fd.to_string()),
+            RedirectTarget::Close => Word::literal("-"),
+        };
+        redirects.push(Redirect {
+            expansion_line: None,
+            // A `{name}` descriptor replaces the operator's default fd.
+            fd: if fd_var.is_some() { None } else { operator.fd },
+            fd_var,
+            kind: operator.kind,
+            target,
+            heredoc_delim: None,
+        });
         Ok(())
+    }
+
+    /// A redirection's target word, or `None` when `targets` drops a target
+    /// that fails to parse. Resource limits always fail.
+    fn redirect_target(&mut self, targets: TargetErrors) -> Result<Option<Word>> {
+        match (self.expect_word(), targets) {
+            (Ok(word), _) => Ok(Some(word)),
+            (Err(error @ Error::ResourceLimit(_)), _) | (Err(error), TargetErrors::Fail) => {
+                Err(error)
+            }
+            (Err(_), TargetErrors::Drop) => Ok(None),
+        }
     }
 
     /// Expect a word token and return it as a Word
@@ -4519,7 +4099,7 @@ impl<'a> Parser<'a> {
                     // Same end-of-input rules as an unterminated `$(`.
                     self.classify_unterminated_token(true)?;
                     self.current_token = None;
-                    return Err(self.error("unexpected EOF while looking for matching `)'"));
+                    return Err(self.lexer_eof());
                 }
                 // A fused `<((` span is raw text until it expands (bash).
                 let fused = scanned && self.lexer.last_substitution_fused();
@@ -4688,47 +4268,9 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // Helper methods for word handling - kept for potential future use
-    #[allow(dead_code)]
-    /// Convert current word token to Word (handles Word, LiteralWord, QuotedWord)
-    fn current_word_to_word(&self) -> Option<Word> {
-        match &self.current_token {
-            Some(tokens::Token::Word(w))
-            | Some(tokens::Token::QuotedWord(w))
-            | Some(tokens::Token::QuotedGlobWord(w)) => Some(self.parse_current_word(w.clone())),
-            Some(tokens::Token::LiteralWord(w)) => Some(Word {
-                parts: vec![WordPart::Literal(w.clone())],
-                quoted: true,
-                has_unquoted_glob: false,
-                part_quoted: Vec::new(),
-                raw: None,
-            }),
-            _ => None,
-        }
-    }
-
-    #[allow(dead_code)]
-    /// Check if current token is a word (Word, LiteralWord, or QuotedWord)
-    fn is_current_word(&self) -> bool {
-        matches!(
-            &self.current_token,
-            Some(tokens::Token::Word(_))
-                | Some(tokens::Token::LiteralWord(_))
-                | Some(tokens::Token::QuotedWord(_))
-                | Some(tokens::Token::QuotedGlobWord(_))
-        )
-    }
-
-    #[allow(dead_code)]
-    /// Get the string content if current token is a word
-    fn current_word_str(&self) -> Option<String> {
-        match &self.current_token {
-            Some(tokens::Token::Word(w))
-            | Some(tokens::Token::LiteralWord(w))
-            | Some(tokens::Token::QuotedWord(w))
-            | Some(tokens::Token::QuotedGlobWord(w)) => Some(w.clone()),
-            _ => None,
-        }
+    /// The text of the current token when it is a word, whatever its quoting.
+    fn current_word_text(&self) -> Option<&str> {
+        self.current_token.as_ref().and_then(tokens::Token::word_text)
     }
 
     /// Parser for a `$(...)` body, on the heap: one lives per nesting level
@@ -4816,15 +4358,7 @@ impl<'a> Parser<'a> {
             }
             // Check for array length ${#arr[@]} or ${#arr[*]}
             if chars.peek() == Some(&'[') {
-                chars.next(); // consume '['
-                let mut index = String::new();
-                while let Some(&c) = chars.peek() {
-                    if c == ']' {
-                        chars.next();
-                        break;
-                    }
-                    index.push(chars.next().unwrap());
-                }
+                let index = read_plain_subscript(chars);
                 // Consume closing }
                 if chars.peek() == Some(&'}') {
                     chars.next();
@@ -4874,15 +4408,7 @@ impl<'a> Parser<'a> {
             }
             // Check for array indices ${!arr[@]} or ${!arr[*]}
             if chars.peek() == Some(&'[') {
-                chars.next(); // consume '['
-                let mut index = String::new();
-                while let Some(&c) = chars.peek() {
-                    if c == ']' {
-                        chars.next();
-                        break;
-                    }
-                    index.push(chars.next().unwrap());
-                }
+                let index = read_plain_subscript(chars);
                 if chars.peek() == Some(&'}') {
                     chars.next();
                     if index == "@" || index == "*" {
@@ -4924,16 +4450,8 @@ impl<'a> Parser<'a> {
                     Some(&'-') | Some(&'=') | Some(&'+') | Some(&'?')
                 ) {
                     chars.next(); // consume ':'
-                    let op_char = chars.next().unwrap();
-                    let operand =
-                        self.read_brace_operand(chars, in_quoted_segment, pattern_context);
-                    let operator = match op_char {
-                        '-' => ParameterOp::UseDefault,
-                        '=' => ParameterOp::AssignDefault,
-                        '+' => ParameterOp::UseReplacement,
-                        '?' => ParameterOp::Error,
-                        _ => unreachable!(),
-                    };
+                    let (operator, operand) =
+                self.read_test_operator(chars, in_quoted_segment, pattern_context);
                     push_part!(WordPart::IndirectExpansion {
                         name: var_name,
                         operator: Some(operator),
@@ -4953,15 +4471,8 @@ impl<'a> Parser<'a> {
                 Some(&'-') | Some(&'=') | Some(&'+') | Some(&'?')
             ) {
                 // ${!var-op} - indirect expansion with non-colon operator
-                let op_char = chars.next().unwrap();
-                let operand = self.read_brace_operand(chars, in_quoted_segment, pattern_context);
-                let operator = match op_char {
-                    '-' => ParameterOp::UseDefault,
-                    '=' => ParameterOp::AssignDefault,
-                    '+' => ParameterOp::UseReplacement,
-                    '?' => ParameterOp::Error,
-                    _ => unreachable!(),
-                };
+                let (operator, operand) =
+                self.read_test_operator(chars, in_quoted_segment, pattern_context);
                 push_part!(WordPart::IndirectExpansion {
                     name: var_name,
                     operator: Some(operator),
@@ -4993,15 +4504,7 @@ impl<'a> Parser<'a> {
                 }
             }
         } else {
-            // Read variable name
-            let mut var_name = String::new();
-            while let Some(&c) = chars.peek() {
-                if c.is_ascii_alphanumeric() || c == '_' {
-                    var_name.push(chars.next().unwrap());
-                } else {
-                    break;
-                }
-            }
+            let mut var_name = read_name_run(chars);
 
             // Handle special parameters: ${@...}, ${*...}, ${-...},
             // ${?...}, ${$...}
@@ -5069,16 +4572,8 @@ impl<'a> Parser<'a> {
                         if is_param_op {
                             chars.next(); // consume ':'
                             let arr_name = format!("{}[{}]", var_name, index);
-                            let op_char = chars.next().unwrap();
-                            let operand =
-                                self.read_brace_operand(chars, in_quoted_segment, pattern_context);
-                            let operator = match op_char {
-                                '-' => ParameterOp::UseDefault,
-                                '=' => ParameterOp::AssignDefault,
-                                '+' => ParameterOp::UseReplacement,
-                                '?' => ParameterOp::Error,
-                                _ => unreachable!(),
-                            };
+                            let (operator, operand) =
+                self.read_test_operator(chars, in_quoted_segment, pattern_context);
                             push_part!(WordPart::ParameterExpansion {
                                 name: arr_name,
                                 operator,
@@ -5118,16 +4613,8 @@ impl<'a> Parser<'a> {
                     } else if matches!(next_c, '-' | '+' | '=' | '?') {
                         // Non-colon operators on array: ${arr[@]-default}
                         let arr_name = format!("{}[{}]", var_name, index);
-                        let op_char = chars.next().unwrap();
-                        let operand =
-                            self.read_brace_operand(chars, in_quoted_segment, pattern_context);
-                        let operator = match op_char {
-                            '-' => ParameterOp::UseDefault,
-                            '=' => ParameterOp::AssignDefault,
-                            '+' => ParameterOp::UseReplacement,
-                            '?' => ParameterOp::Error,
-                            _ => unreachable!(),
-                        };
+                        let (operator, operand) =
+                self.read_test_operator(chars, in_quoted_segment, pattern_context);
                         push_part!(WordPart::ParameterExpansion {
                             name: arr_name,
                             operator,
@@ -5163,19 +4650,8 @@ impl<'a> Parser<'a> {
                         chars.next(); // consume ':'
                         match chars.peek() {
                             Some(&'-') | Some(&'=') | Some(&'+') | Some(&'?') => {
-                                let op_char = chars.next().unwrap();
-                                let operand = self.read_brace_operand(
-                                    chars,
-                                    in_quoted_segment,
-                                    pattern_context,
-                                );
-                                let operator = match op_char {
-                                    '-' => ParameterOp::UseDefault,
-                                    '=' => ParameterOp::AssignDefault,
-                                    '+' => ParameterOp::UseReplacement,
-                                    '?' => ParameterOp::Error,
-                                    _ => unreachable!(),
-                                };
+                                let (operator, operand) =
+                self.read_test_operator(chars, in_quoted_segment, pattern_context);
                                 push_part!(WordPart::ParameterExpansion {
                                     name: var_name,
                                     operator,
@@ -5211,16 +4687,8 @@ impl<'a> Parser<'a> {
                     }
                     // Non-colon test operators: ${var-default}, ${var+alt}, ${var=assign}, ${var?err}
                     '-' | '=' | '+' | '?' => {
-                        let op_char = chars.next().unwrap();
-                        let operand =
-                            self.read_brace_operand(chars, in_quoted_segment, pattern_context);
-                        let operator = match op_char {
-                            '-' => ParameterOp::UseDefault,
-                            '=' => ParameterOp::AssignDefault,
-                            '+' => ParameterOp::UseReplacement,
-                            '?' => ParameterOp::Error,
-                            _ => unreachable!(),
-                        };
+                        let (operator, operand) =
+                self.read_test_operator(chars, in_quoted_segment, pattern_context);
                         push_part!(WordPart::ParameterExpansion {
                             name: var_name,
                             operator,
@@ -5282,13 +4750,26 @@ impl<'a> Parser<'a> {
                         if slash_pattern {
                             chars.next();
                         }
-                        let mut pattern = self.read_replace_operand(chars, true, in_quoted_segment);
+                        // The pattern ends at `/`; the replacement runs to `}`.
+                        let mut pattern = self.read_parameter_operand(
+                            chars,
+                            in_quoted_segment,
+                            true,
+                            true,
+                            false,
+                        );
                         if slash_pattern {
                             pattern.insert(0, '/');
                         }
                         let replacement = if chars.peek() == Some(&'/') {
                             chars.next();
-                            self.read_replace_operand(chars, false, in_quoted_segment)
+                            self.read_parameter_operand(
+                                chars,
+                                in_quoted_segment,
+                                true,
+                                false,
+                                false,
+                            )
                         } else {
                             String::new()
                         };
@@ -5588,14 +5069,7 @@ impl<'a> Parser<'a> {
                         push_part!(WordPart::Variable(chars.next().unwrap().to_string()));
                     } else {
                         // $VAR format
-                        let mut var_name = String::new();
-                        while let Some(&c) = chars.peek() {
-                            if c.is_ascii_alphanumeric() || c == '_' {
-                                var_name.push(chars.next().unwrap());
-                            } else {
-                                break;
-                            }
-                        }
+                        let var_name = read_name_run(&mut chars);
                         if !var_name.is_empty() {
                             push_part!(WordPart::Variable(var_name));
                         } else {
@@ -5715,15 +5189,21 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Both direct replacement parsing and lazy scalar reparsing consume the
-    /// same quote/operator state machine as the lexer and engine token scanner.
-    fn read_replace_operand(
+    /// Read a `-`, `=`, `+` or `?` test operator and its operand.
+    fn read_test_operator(
         &self,
         chars: &mut WordChars<'_>,
-        pattern: bool,
         outer_quoted: bool,
-    ) -> String {
-        self.read_parameter_operand(chars, outer_quoted, true, pattern, false)
+        pattern: bool,
+    ) -> (ParameterOp, String) {
+        let operator = match chars.next() {
+            Some('-') => ParameterOp::UseDefault,
+            Some('=') => ParameterOp::AssignDefault,
+            Some('+') => ParameterOp::UseReplacement,
+            Some('?') => ParameterOp::Error,
+            _ => unreachable!("callers peek a test operator first"),
+        };
+        (operator, self.read_brace_operand(chars, outer_quoted, pattern))
     }
 
     fn read_brace_operand(
@@ -5735,6 +5215,10 @@ impl<'a> Parser<'a> {
         self.read_parameter_operand(chars, outer_quoted, pattern, false, true)
     }
 
+    /// Read a `${...}` operand with the same quote/operator state machine as
+    /// the lexer and engine token scanner. `slash_delimiter` ends the operand
+    /// at `/` (a `${x/pattern/...}` pattern); `consume_close` consumes the
+    /// closing `}`.
     fn read_parameter_operand(
         &self,
         chars: &mut WordChars<'_>,
@@ -6777,6 +6261,35 @@ fn split_arith_for_parts(body: &str) -> Vec<String> {
     parts
 }
 
+/// Read a `[...]` subscript through its closing `]` (or the end of the
+/// word), without nesting: `${#a[@]}`, `${!a[*]}`.
+fn read_plain_subscript(chars: &mut WordChars<'_>) -> String {
+    chars.next(); // consume '['
+    let mut index = String::new();
+    // Peek, not take_while: a protected character ends the subscript.
+    while let Some(&c) = chars.peek() {
+        chars.next();
+        if c == ']' {
+            break;
+        }
+        index.push(c);
+    }
+    index
+}
+
+/// Read the run of name characters (ASCII alphanumerics and `_`) after `$`
+/// or `${`; a protected character ends it.
+fn read_name_run(chars: &mut WordChars<'_>) -> String {
+    let mut name = String::new();
+    while let Some(&c) = chars.peek()
+        && (c.is_ascii_alphanumeric() || c == '_')
+    {
+        name.push(c);
+        chars.next();
+    }
+    name
+}
+
 /// Expression text an arithmetic command evaluates: its source with
 /// surrounding blanks trimmed and double quotes removed (bash treats
 /// `(( ... ))` like `let "..."`).
@@ -6883,69 +6396,14 @@ fn heredoc_body_escapes(content: &str) -> String {
         return content.to_string();
     }
     let mut out = String::with_capacity(content.len());
-    let mut chars = content.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => match chars.peek() {
-                Some('$' | '`' | '\\') => {
-                    out.push('\x00');
-                    out.push(chars.next().unwrap_or_default());
-                }
-                Some('\n') => {
-                    chars.next();
-                }
-                _ => out.push('\\'),
-            },
-            // `$'...'` is not ANSI-C quoting in a here-document.
-            '$' if chars.peek() == Some(&'\'') => {
-                out.push('\x00');
-                out.push('$');
-            }
-            '$' if matches!(chars.peek(), Some('(' | '{')) => {
-                out.push('$');
-                let open = chars.next().unwrap_or_default();
-                out.push(open);
-                let close = if open == '(' { ')' } else { '}' };
-                let mut depth = 1usize;
-                while let Some(ch) = chars.next() {
-                    if ch == '\\' && chars.peek() == Some(&'\n') {
-                        chars.next();
-                        continue;
-                    }
-                    out.push(ch);
-                    if ch == '\\' {
-                        if let Some(n) = chars.next() {
-                            out.push(n);
-                        }
-                    } else if ch == open {
-                        depth += 1;
-                    } else if ch == close {
-                        depth -= 1;
-                        if depth == 0 {
-                            break;
-                        }
-                    }
-                }
-            }
-            // `cmd` is command substitution, as `$(cmd)`; inside it `\``,
-            // `\$` and `\\` lose their backslash.
-            '`' => {
+    for piece in heredoc_body_parts(content) {
+        match piece {
+            HeredocPiece::Text(text) => out.push_str(&text),
+            HeredocPiece::Backtick { body, .. } => {
                 out.push_str("$(");
-                while let Some(ch) = chars.next() {
-                    match ch {
-                        '`' => break,
-                        '\\' if matches!(chars.peek(), Some('`' | '$' | '\\')) => {
-                            out.push(chars.next().unwrap_or_default());
-                        }
-                        '\\' if chars.peek() == Some(&'\n') => {
-                            chars.next();
-                        }
-                        _ => out.push(ch),
-                    }
-                }
+                out.push_str(&body);
                 out.push(')');
             }
-            _ => out.push(c),
         }
     }
     out
@@ -6972,7 +6430,7 @@ fn parse_conditional_expression(
 ) -> std::result::Result<TestExpr, ConditionalError> {
     let mut pos = 0;
     let mut words = words.into_iter();
-    let expression = cond_or(toks, &mut pos, &mut words, 0)?;
+    let expression = cond_list(toks, &mut pos, &mut words, 0, CondList::Or)?;
     if pos < toks.len() {
         return Err(ConditionalError::Syntax(format!(
             "syntax error in conditional expression: unexpected token `{}'",
@@ -7015,26 +6473,50 @@ fn cond_word_text(tok: Option<&CondTok>) -> Option<&str> {
     }
 }
 
-fn cond_or(
+/// `[[ ]]` list operators, loosest first.
+#[derive(Clone, Copy)]
+enum CondList {
+    Or,
+    And,
+}
+
+/// A `||` or `&&` list: operands joined by the operator, with newlines
+/// allowed after each operand.
+fn cond_list(
     t: &[CondTok],
     pos: &mut usize,
     words: &mut std::vec::IntoIter<Word>,
     depth: usize,
+    list: CondList,
 ) -> std::result::Result<TestExpr, ConditionalError> {
     if depth > COND_MAX_DEPTH {
         return Err(ConditionalError::Depth);
     }
-    let first = cond_and(t, pos, words, depth)?;
-    if !matches!(t.get(*pos), Some(CondTok::Op("||"))) {
+    let op = match list {
+        CondList::Or => "||",
+        CondList::And => "&&",
+    };
+    let at_op = |pos: &usize| matches!(t.get(*pos), Some(CondTok::Op(o)) if *o == op);
+    let operand = |pos: &mut usize, words: &mut std::vec::IntoIter<Word>| match list {
+        CondList::Or => cond_list(t, pos, words, depth, CondList::And),
+        CondList::And => cond_term(t, pos, words, depth),
+    };
+    let first = operand(pos, words)?;
+    cond_newlines(t, pos);
+    if !at_op(pos) {
         return Ok(first);
     }
     let mut children = vec![first];
-    while matches!(t.get(*pos), Some(CondTok::Op("||"))) {
+    while at_op(pos) {
         *pos += 1;
         cond_take(words)?;
-        children.push(cond_and(t, pos, words, depth)?);
+        children.push(operand(pos, words)?);
+        cond_newlines(t, pos);
     }
-    Ok(TestExpr::Or(children))
+    Ok(match list {
+        CondList::Or => TestExpr::Or(children),
+        CondList::And => TestExpr::And(children),
+    })
 }
 
 // Newline tokens own no Word slot. Keep them in the grammar so a lone word
@@ -7043,27 +6525,6 @@ fn cond_newlines(t: &[CondTok], pos: &mut usize) {
     while matches!(t.get(*pos), Some(CondTok::Op("\n"))) {
         *pos += 1;
     }
-}
-
-fn cond_and(
-    t: &[CondTok],
-    pos: &mut usize,
-    words: &mut std::vec::IntoIter<Word>,
-    depth: usize,
-) -> std::result::Result<TestExpr, ConditionalError> {
-    let first = cond_term(t, pos, words, depth)?;
-    cond_newlines(t, pos);
-    if !matches!(t.get(*pos), Some(CondTok::Op("&&"))) {
-        return Ok(first);
-    }
-    let mut children = vec![first];
-    while matches!(t.get(*pos), Some(CondTok::Op("&&"))) {
-        *pos += 1;
-        cond_take(words)?;
-        children.push(cond_term(t, pos, words, depth)?);
-        cond_newlines(t, pos);
-    }
-    Ok(TestExpr::And(children))
 }
 
 fn cond_term(
@@ -7088,7 +6549,7 @@ fn cond_term(
                     "unexpected token `)' in conditional command".to_string(),
                 ));
             }
-            let expression = cond_or(t, pos, words, depth + 1)?;
+            let expression = cond_list(t, pos, words, depth + 1, CondList::Or)?;
             if !matches!(t.get(*pos), Some(CondTok::Op(")"))) {
                 return Err(ConditionalError::Syntax(format!(
                     "unexpected token `{}', expected `)'",
@@ -7160,20 +6621,49 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
+    /// Parses `source`, which must hold exactly one simple command.
+    fn simple_command(source: &str) -> SimpleCommand {
+        let script = Parser::new(source)
+            .parse()
+            .unwrap_or_else(|error| panic!("{source:?}: {error}"));
+        assert_eq!(script.commands.len(), 1, "{source:?}");
+        match script.commands.into_iter().next() {
+            Some(Command::Simple(command)) => command,
+            other => panic!("expected simple command for {source:?}, got: {other:?}"),
+        }
+    }
+
+    /// Parses `source`, which must be a single assignment.
+    fn only_assignment(source: &str) -> Assignment {
+        let command = simple_command(source);
+        assert_eq!(command.assignments.len(), 1, "{source:?}");
+        command.assignments.into_iter().next().unwrap()
+    }
+
+    /// The scalar value of `assignment`.
+    fn scalar_value(assignment: &Assignment) -> &Word {
+        match &assignment.value {
+            AssignmentValue::Scalar(word) => word,
+            AssignmentValue::Array(_) => panic!("expected scalar assignment: {assignment:?}"),
+        }
+    }
+
+    #[test]
+    fn names_are_ascii_identifiers() {
+        for name in ["a", "_", "_a1", "A_B9"] {
+            assert!(is_name(name), "{name:?}");
+        }
+        for text in ["", "1a", "a-b", "a b", "é", "aé", "a[1]", "!", "$a"] {
+            assert!(!is_name(text), "{text:?}");
+        }
+    }
+
     #[test]
     fn test_parse_simple_command() {
-        let parser = Parser::new("echo hello");
-        let script = parser.parse().unwrap();
-
-        assert_eq!(script.commands.len(), 1);
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.name.to_string(), "echo");
-            assert_eq!(cmd.args.len(), 1);
-            assert_eq!(cmd.args[0].to_string(), "hello");
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo hello");
+        assert_eq!(cmd.name.to_string(), "echo");
+        assert_eq!(cmd.args.len(), 1);
+        assert_eq!(cmd.args[0].to_string(), "hello");
     }
 
     #[test]
@@ -7189,31 +6679,19 @@ mod tests {
 
     #[test]
     fn test_parse_multiple_args() {
-        let parser = Parser::new("echo hello world");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.name.to_string(), "echo");
-            assert_eq!(cmd.args.len(), 2);
-            assert_eq!(cmd.args[0].to_string(), "hello");
-            assert_eq!(cmd.args[1].to_string(), "world");
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo hello world");
+        assert_eq!(cmd.name.to_string(), "echo");
+        assert_eq!(cmd.args.len(), 2);
+        assert_eq!(cmd.args[0].to_string(), "hello");
+        assert_eq!(cmd.args[1].to_string(), "world");
     }
 
     #[test]
     fn test_parse_variable() {
-        let parser = Parser::new("echo $HOME");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.args.len(), 1);
-            assert_eq!(cmd.args[0].parts.len(), 1);
-            assert!(matches!(&cmd.args[0].parts[0], WordPart::Variable(v) if v == "HOME"));
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo $HOME");
+        assert_eq!(cmd.args.len(), 1);
+        assert_eq!(cmd.args[0].parts.len(), 1);
+        assert!(matches!(&cmd.args[0].parts[0], WordPart::Variable(v) if v == "HOME"));
     }
 
     #[test]
@@ -7231,42 +6709,24 @@ mod tests {
 
     #[test]
     fn test_parse_redirect_out() {
-        let parser = Parser::new("echo hello > /tmp/out");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.redirects.len(), 1);
-            assert_eq!(cmd.redirects[0].kind, RedirectKind::Output);
-            assert_eq!(cmd.redirects[0].target.to_string(), "/tmp/out");
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo hello > /tmp/out");
+        assert_eq!(cmd.redirects.len(), 1);
+        assert_eq!(cmd.redirects[0].kind, RedirectKind::Output);
+        assert_eq!(cmd.redirects[0].target.to_string(), "/tmp/out");
     }
 
     #[test]
     fn test_parse_redirect_append() {
-        let parser = Parser::new("echo hello >> /tmp/out");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.redirects.len(), 1);
-            assert_eq!(cmd.redirects[0].kind, RedirectKind::Append);
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo hello >> /tmp/out");
+        assert_eq!(cmd.redirects.len(), 1);
+        assert_eq!(cmd.redirects[0].kind, RedirectKind::Append);
     }
 
     #[test]
     fn test_parse_redirect_in() {
-        let parser = Parser::new("cat < /tmp/in");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.redirects.len(), 1);
-            assert_eq!(cmd.redirects[0].kind, RedirectKind::Input);
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("cat < /tmp/in");
+        assert_eq!(cmd.redirects.len(), 1);
+        assert_eq!(cmd.redirects[0].kind, RedirectKind::Input);
     }
 
     #[test]
@@ -7417,29 +6877,23 @@ mod tests {
     fn test_nested_expansion_in_array_subscript() {
         // ${arr[$RANDOM % ${#arr[@]}]} must parse without error.
         // The subscript contains ${#arr[@]} which has its own [ and ].
-        let parser = Parser::new("echo ${arr[$RANDOM % ${#arr[@]}]}");
-        let script = parser.parse().unwrap();
-        assert_eq!(script.commands.len(), 1);
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.name.to_string(), "echo");
-            assert_eq!(cmd.args.len(), 1);
-            // The arg should contain an ArrayAccess with the full nested index
-            let arg = &cmd.args[0];
-            let has_array_access = arg.parts.iter().any(|p| {
-                matches!(
-                    p,
-                    WordPart::ArrayAccess { name, index }
-                    if name == "arr" && index.contains("${#arr[@]}")
-                )
-            });
-            assert!(
-                has_array_access,
-                "expected ArrayAccess with nested index, got: {:?}",
-                arg.parts
-            );
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo ${arr[$RANDOM % ${#arr[@]}]}");
+        assert_eq!(cmd.name.to_string(), "echo");
+        assert_eq!(cmd.args.len(), 1);
+        // The arg should contain an ArrayAccess with the full nested index
+        let arg = &cmd.args[0];
+        let has_array_access = arg.parts.iter().any(|p| {
+            matches!(
+                p,
+                WordPart::ArrayAccess { name, index }
+                if name == "arr" && index.contains("${#arr[@]}")
+            )
+        });
+        assert!(
+            has_array_access,
+            "expected ArrayAccess with nested index, got: {:?}",
+            arg.parts
+        );
     }
 
     /// Assignment with nested subscript must parse (previously caused fuel exhaustion).
@@ -7454,23 +6908,18 @@ mod tests {
 
     #[test]
     fn test_ansi_c_quoted_dollar_is_literal_and_quoted() {
-        let parser = Parser::new("echo $'$(printf pwned)'");
-        let script = parser.parse().unwrap();
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.args.len(), 1);
-            let arg = &cmd.args[0];
-            assert!(arg.quoted, "ANSI-C quoted argument must be quoted");
-            assert!(
-                arg.parts
-                    .iter()
-                    .all(|part| matches!(part, WordPart::Literal(_))),
-                "ANSI-C quoted argument must remain literal, got {:?}",
-                arg.parts
-            );
-            assert_eq!(arg.to_string(), "$(printf pwned)");
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo $'$(printf pwned)'");
+        assert_eq!(cmd.args.len(), 1);
+        let arg = &cmd.args[0];
+        assert!(arg.quoted, "ANSI-C quoted argument must be quoted");
+        assert!(
+            arg.parts
+                .iter()
+                .all(|part| matches!(part, WordPart::Literal(_))),
+            "ANSI-C quoted argument must remain literal, got {:?}",
+            arg.parts
+        );
+        assert_eq!(arg.to_string(), "$(printf pwned)");
     }
 
     #[test]
@@ -7481,65 +6930,49 @@ mod tests {
             "echo $'\\u0000${SECRET}'",
             "echo $'\\U00000000${SECRET}'",
         ] {
-            let parser = Parser::new(input);
-            let script = parser.parse().unwrap();
-            if let Command::Simple(cmd) = &script.commands[0] {
-                assert_eq!(cmd.args.len(), 1);
-                let arg = &cmd.args[0];
-                assert!(arg.quoted, "ANSI-C quoted argument must be quoted: {input}");
-                assert!(
-                    arg.parts
-                        .iter()
-                        .all(|part| matches!(part, WordPart::Literal(_))),
-                    "ANSI-C quoted NUL must not expose expansions for {input}: {:?}",
-                    arg.parts
-                );
-                // bash strings end at a NUL: nothing after it survives.
-                assert!(
-                    arg.to_string().is_empty(),
-                    "decoded ANSI-C NUL should end the string for {input}"
-                );
-            } else {
-                panic!("expected simple command");
-            }
+            let cmd = simple_command(input);
+            assert_eq!(cmd.args.len(), 1);
+            let arg = &cmd.args[0];
+            assert!(arg.quoted, "ANSI-C quoted argument must be quoted: {input}");
+            assert!(
+                arg.parts
+                    .iter()
+                    .all(|part| matches!(part, WordPart::Literal(_))),
+                "ANSI-C quoted NUL must not expose expansions for {input}: {:?}",
+                arg.parts
+            );
+            // bash strings end at a NUL: nothing after it survives.
+            assert!(
+                arg.to_string().is_empty(),
+                "decoded ANSI-C NUL should end the string for {input}"
+            );
         }
     }
 
     #[test]
     fn test_single_quoted_segment_concatenation_stays_literal() {
-        let parser = Parser::new("echo foo'$(id)'");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.args.len(), 1);
-            assert_eq!(cmd.args[0].to_string(), "foo$(id)");
-            assert!(
-                cmd.args[0]
-                    .parts
-                    .iter()
-                    .all(|p| matches!(p, WordPart::Literal(_))),
-                "single-quoted segment should not produce expansions: {:?}",
-                cmd.args[0].parts
-            );
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo foo'$(id)'");
+        assert_eq!(cmd.args.len(), 1);
+        assert_eq!(cmd.args[0].to_string(), "foo$(id)");
+        assert!(
+            cmd.args[0]
+                .parts
+                .iter()
+                .all(|p| matches!(p, WordPart::Literal(_))),
+            "single-quoted segment should not produce expansions: {:?}",
+            cmd.args[0].parts
+        );
     }
 
     #[test]
     fn test_locale_quote_marks_word_as_quoted_without_expansion() {
-        let parser = Parser::new("echo $\"*.txt\"");
-        let script = parser.parse().unwrap();
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.args.len(), 1);
-            assert!(
-                cmd.args[0].quoted,
-                "locale-quoted argument must be marked quoted"
-            );
-            assert_eq!(cmd.args[0].to_string(), "*.txt");
-        } else {
-            panic!("expected simple command");
-        }
+        let cmd = simple_command("echo $\"*.txt\"");
+        assert_eq!(cmd.args.len(), 1);
+        assert!(
+            cmd.args[0].quoted,
+            "locale-quoted argument must be marked quoted"
+        );
+        assert_eq!(cmd.args[0].to_string(), "*.txt");
     }
 
     #[test]
@@ -7566,79 +6999,41 @@ mod tests {
 
     #[test]
     fn test_single_quoted_assignment_value_stays_literal() {
-        let parser = Parser::new("VAR='$(id)'");
-        let script = parser.parse().unwrap();
-
-        if let Command::Simple(cmd) = &script.commands[0] {
-            assert_eq!(cmd.assignments.len(), 1);
-            assert_eq!(cmd.assignments[0].name, "VAR");
-            match &cmd.assignments[0].value {
-                AssignmentValue::Scalar(word) => {
-                    assert_eq!(word.to_string(), "$(id)");
-                    assert!(
-                        word.parts.iter().all(|p| matches!(p, WordPart::Literal(_))),
-                        "single-quoted assignment should remain literal: {:?}",
-                        word.parts
-                    );
-                }
-                AssignmentValue::Array(_) => panic!("expected scalar assignment"),
-            }
-        } else {
-            panic!("expected simple command");
-        }
+        let assignment = only_assignment("VAR='$(id)'");
+        assert_eq!(assignment.name, "VAR");
+        let word = scalar_value(&assignment);
+        assert_eq!(word.to_string(), "$(id)");
+        assert!(
+            word.parts.iter().all(|p| matches!(p, WordPart::Literal(_))),
+            "single-quoted assignment should remain literal: {:?}",
+            word.parts
+        );
     }
 
     #[test]
     fn test_assignment_with_plus_equal_in_value_parses_as_assignment() {
-        let parser = Parser::new("VAR=a+=b");
-        let script = parser.parse().expect("script should parse");
-        let cmd = match &script.commands[0] {
-            Command::Simple(cmd) => cmd,
-            other => panic!("expected simple command, got: {other:?}"),
-        };
-        assert_eq!(cmd.assignments.len(), 1);
-        assert_eq!(cmd.assignments[0].name, "VAR");
-        assert!(!cmd.assignments[0].append);
-        match &cmd.assignments[0].value {
-            AssignmentValue::Scalar(word) => assert_eq!(word.to_string(), "a+=b"),
-            AssignmentValue::Array(_) => panic!("expected scalar assignment"),
-        }
+        let assignment = only_assignment("VAR=a+=b");
+        assert_eq!(assignment.name, "VAR");
+        assert!(!assignment.append);
+        assert_eq!(scalar_value(&assignment).to_string(), "a+=b");
     }
 
     #[test]
     fn test_array_append_assignment_with_equal_in_subscript_parses_as_assignment() {
-        let parser = Parser::new("arr[i=0]+=x");
-        let script = parser.parse().expect("script should parse");
-        let cmd = match &script.commands[0] {
-            Command::Simple(cmd) => cmd,
-            other => panic!("expected simple command, got: {other:?}"),
-        };
-        assert_eq!(cmd.assignments.len(), 1);
-        assert_eq!(cmd.assignments[0].name, "arr");
-        assert_eq!(cmd.assignments[0].index.as_deref(), Some("i=0"));
-        assert!(cmd.assignments[0].append);
-        match &cmd.assignments[0].value {
-            AssignmentValue::Scalar(word) => assert_eq!(word.to_string(), "x"),
-            AssignmentValue::Array(_) => panic!("expected scalar assignment"),
-        }
+        let assignment = only_assignment("arr[i=0]+=x");
+        assert_eq!(assignment.name, "arr");
+        assert_eq!(assignment.index.as_deref(), Some("i=0"));
+        assert!(assignment.append);
+        assert_eq!(scalar_value(&assignment).to_string(), "x");
     }
 
     #[test]
     fn test_assoc_append_assignment_with_equal_in_subscript_parses_as_assignment() {
-        let parser = Parser::new("assoc[key=value]+=x");
-        let script = parser.parse().expect("script should parse");
-        let cmd = match &script.commands[0] {
-            Command::Simple(cmd) => cmd,
-            other => panic!("expected simple command, got: {other:?}"),
-        };
-        assert_eq!(cmd.assignments.len(), 1);
-        assert_eq!(cmd.assignments[0].name, "assoc");
-        assert_eq!(cmd.assignments[0].index.as_deref(), Some("key=value"));
-        assert!(cmd.assignments[0].append);
-        match &cmd.assignments[0].value {
-            AssignmentValue::Scalar(word) => assert_eq!(word.to_string(), "x"),
-            AssignmentValue::Array(_) => panic!("expected scalar assignment"),
-        }
+        let assignment = only_assignment("assoc[key=value]+=x");
+        assert_eq!(assignment.name, "assoc");
+        assert_eq!(assignment.index.as_deref(), Some("key=value"));
+        assert!(assignment.append);
+        assert_eq!(scalar_value(&assignment).to_string(), "x");
     }
 
     fn nested_command_substitution(levels: usize) -> String {

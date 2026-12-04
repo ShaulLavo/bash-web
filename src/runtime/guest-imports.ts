@@ -32,7 +32,7 @@ export function shellTerminalImports(
       const bridge = new SharedBridge(buffer);
       if (bridge.closed() || (phase !== 1 && phase !== 2)) return;
       if (phase === 1) return bridge.publishPrompt(status);
-      if (Atomics.exchange(bridge.state, control.phase, phase) !== phase) bridge.signal();
+      bridge.enterRunning();
     },
   };
 }

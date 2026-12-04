@@ -14,14 +14,7 @@ import { ExecutableRegistry } from "@waffle-os/runtime/adapter/host";
 import { ProcessTable } from "@waffle-os/runtime/adapter/host";
 import type { ChildExitEvent, ProcessContext } from "@waffle-os/runtime/adapter/host";
 import type { ShellWorkerRequest } from "./worker";
-import {
-  connectFilesystemIdentity,
-  createFilesystemIdentity,
-  waitForFilesystemQuiescence,
-  revokeFilesystem,
-  reapFilesystem,
-  type FilesystemIdentity,
-} from "@waffle-os/runtime/adapter/host";
+import { revokeFilesystem, type FilesystemIdentity } from "@waffle-os/runtime/adapter/host";
 import { ProcessIdentityAllocator } from "@waffle-os/runtime/adapter/host";
 import { DescriptorTable } from "@waffle-os/runtime/adapter/worker";
 import { claimOutcome } from "@waffle-os/runtime/adapter/host";
@@ -32,6 +25,11 @@ import {
   type WorkerProcessTransport,
 } from "@waffle-os/runtime/adapter/host";
 import { WorkerProcessClient } from "@waffle-os/runtime/adapter/worker";
+import {
+  connectTestFilesystemIdentity,
+  createTestFilesystemIdentity,
+  quiesceTestFilesystem,
+} from "../../tests/helpers/filesystem-identity";
 import { createFixtureBroker } from "../../tests/helpers/runtime-owner";
 import { createShell } from "../shell";
 import { runtimeSnapshot } from "./diagnostics";
@@ -39,10 +37,6 @@ import { registerShell } from "./shell-host";
 import { createStartupDiagnostics } from "./startup-diagnostics";
 import { launchTerminalWorker } from "./worker-launcher";
 
-function quiesceFilesystem(identity: FilesystemIdentity): Promise<void> {
-  revokeFilesystem(identity);
-  return waitForFilesystemQuiescence(identity);
-}
 async function fixture(
   context: TestContext,
   failConstructor = false,
@@ -52,7 +46,7 @@ async function fixture(
 ) {
   const previousWorker = globalThis.Worker;
   const previousFetch = globalThis.fetch;
-  const ports: ReturnType<typeof connectFilesystemIdentity>[] = [];
+  const ports: ReturnType<typeof connectTestFilesystemIdentity>[] = [];
   const consumers = new Set<RuntimeConsumer>();
   const adapters = new Map<string, Parameters<Runtime["registerAdapter"]>[1]>();
   const roots = new Map<
@@ -95,13 +89,13 @@ async function fixture(
     registry: new ExecutableRegistry(),
     filesystem: {
       connect(identity) {
-        const connection = connectFilesystemIdentity(identity);
+        const connection = connectTestFilesystemIdentity(identity);
         ports.push(connection);
         return connection.client;
       },
       revoke: revokeFilesystem,
-      reap: reapFilesystem,
-      quiesce: quiesceFilesystem,
+      reap: revokeFilesystem,
+      quiesce: quiesceTestFilesystem,
     },
     launch() {
       throw new Error("No descendant launch in the facade fixture");
@@ -173,9 +167,7 @@ async function fixture(
       },
       fork() {
         live();
-        const connection = connectFilesystemIdentity(
-          createFilesystemIdentity(undefined, 1024 * 1024),
-        );
+        const connection = connectTestFilesystemIdentity(createTestFilesystemIdentity());
         ports.push(connection);
         const close = connection.client.port.close.bind(connection.client.port);
         connection.client.port.close = () => {
@@ -187,11 +179,11 @@ async function fixture(
       reap(identity: FilesystemIdentity) {
         live();
         reaped.push(identity);
-        reapFilesystem(identity);
+        revokeFilesystem(identity);
       },
       async quiesce(identity: FilesystemIdentity) {
         live();
-        await quiesceFilesystem(identity);
+        await quiesceTestFilesystem(identity);
       },
     },
     registerAdapter(name: string, adapter: Parameters<Runtime["registerAdapter"]>[1]) {
@@ -226,7 +218,7 @@ async function fixture(
       ownerDisposals++;
       for (const consumer of consumers) consumer.revoke();
       await Promise.all(
-        Array.from(consumers, (consumer) => quiesceFilesystem(consumer.filesystem)),
+        Array.from(consumers, (consumer) => quiesceTestFilesystem(consumer.filesystem)),
       );
       events.push("owner-fenced");
       await Promise.all(Array.from(consumers, (consumer) => consumer.stop()));
@@ -569,7 +561,7 @@ for (const mode of ["host-policy", "host-default", "post-start", "exit126", "exi
           identity: host.runtime.identities.buffer,
           capacity: 4,
         });
-        transport.data = { filesystem: createFilesystemIdentity(undefined, 1024 * 1024) };
+        transport.data = { filesystem: createTestFilesystemIdentity() };
         const service = {
           transportFor: () => transport,
           registerController(pid: number, controller: ProcessController) {
@@ -687,7 +679,7 @@ test("the shell adapter forwards source admission instrumentation to the worker 
       identity: host.runtime.identities.buffer,
       capacity: 4,
     });
-    transport.data = { filesystem: createFilesystemIdentity(undefined, 1024 * 1024) };
+    transport.data = { filesystem: createTestFilesystemIdentity() };
     const launches: WorkerLaunchOptions<ShellWorkerRequest>[] = [];
     const service = {
       transportFor() {
@@ -877,7 +869,7 @@ test("direct terminal child gets owned output and cleanup stays behind its fence
       fds: [],
     };
     const pid = client.spawn(shell.process.pid, request);
-    const childFilesystem = createFilesystemIdentity(undefined, 1024 * 1024);
+    const childFilesystem = createTestFilesystemIdentity();
     const metadata = rootTransport.data;
     assert.ok(
       metadata &&

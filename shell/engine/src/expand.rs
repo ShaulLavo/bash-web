@@ -1858,8 +1858,9 @@ impl Expansion<'_> {
         }
         // These operators read their source value, unlike the four lazy
         // presence-testing operators below. Check before operand side effects.
-        if trim_mode(operator).is_some()
-            || case_mode(operator).is_some()
+        // Classify again after the await: a classification held across it
+        // would grow every charged expansion frame.
+        if parameter_transform(operator).is_some()
             || matches!(
                 operator,
                 ParameterOp::ReplaceFirst { .. } | ParameterOp::ReplaceAll { .. }
@@ -1893,7 +1894,8 @@ impl Expansion<'_> {
                 )
                 .await;
         }
-        if let Some((prefix, longest)) = trim_mode(operator) {
+        let transform = parameter_transform(operator);
+        if let Some(Transform::Trim { prefix, longest }) = transform {
             return self
                 .trim(
                     name,
@@ -1908,7 +1910,7 @@ impl Expansion<'_> {
                 )
                 .await;
         }
-        if let Some((upper, all)) = case_mode(operator) {
+        if let Some(Transform::Case { upper, all }) = transform {
             if name == "PIPESTATUS" {
                 return Err(2.into());
             }
@@ -2504,24 +2506,49 @@ enum ListSource {
     Array,
 }
 
-fn case_mode(operator: &ParameterOp) -> Option<(bool, bool)> {
-    match operator {
-        ParameterOp::UpperFirst => Some((true, false)),
-        ParameterOp::UpperAll => Some((true, true)),
-        ParameterOp::LowerFirst => Some((false, false)),
-        ParameterOp::LowerAll => Some((false, true)),
-        _ => None,
-    }
+/// A pattern trim (`#`, `##`, `%`, `%%`) or case change (`^`, `^^`, `,`, `,,`).
+enum Transform {
+    Trim { prefix: bool, longest: bool },
+    Case { upper: bool, all: bool },
 }
 
-fn trim_mode(operator: &ParameterOp) -> Option<(bool, bool)> {
-    match operator {
-        ParameterOp::RemovePrefixShort => Some((true, false)),
-        ParameterOp::RemovePrefixLong => Some((true, true)),
-        ParameterOp::RemoveSuffixShort => Some((false, false)),
-        ParameterOp::RemoveSuffixLong => Some((false, true)),
-        _ => None,
-    }
+fn parameter_transform(operator: &ParameterOp) -> Option<Transform> {
+    let transform = match operator {
+        ParameterOp::RemovePrefixShort => Transform::Trim {
+            prefix: true,
+            longest: false,
+        },
+        ParameterOp::RemovePrefixLong => Transform::Trim {
+            prefix: true,
+            longest: true,
+        },
+        ParameterOp::RemoveSuffixShort => Transform::Trim {
+            prefix: false,
+            longest: false,
+        },
+        ParameterOp::RemoveSuffixLong => Transform::Trim {
+            prefix: false,
+            longest: true,
+        },
+        ParameterOp::UpperFirst => Transform::Case {
+            upper: true,
+            all: false,
+        },
+        ParameterOp::UpperAll => Transform::Case {
+            upper: true,
+            all: true,
+        },
+        ParameterOp::LowerFirst => Transform::Case {
+            upper: false,
+            all: false,
+        },
+        ParameterOp::LowerAll => Transform::Case {
+            upper: false,
+            all: true,
+        },
+        _ => return None,
+    };
+    Some(transform)
 }
 
 fn utf8_locale(locale: &str) -> bool {

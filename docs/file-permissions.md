@@ -46,15 +46,10 @@ to check masks, bounds, flags, rights, invalid paths and unchanged error buffers
 Native decoder/predicate fixtures are explicitly labelled as fixtures, not runtime
 evidence. Disposal checks require zero live Node workers.
 
-## Storage selector migration
+## Storage selection
 
-The selected dependency replaces `persistence: false` with public `mode: "memory"`.
-The frozen runner still creates a fresh nonpersistent memory filesystem for each
-case. Its fixture provisioning and disposal are unchanged.
+The frozen runner creates a fresh nonpersistent filesystem for each case with public
+`storage: "memory"`. Its fixture provisioning and disposal are unchanged.
 
-Public default FAST uses IndexedDB. Existing OPFS conformance tests must not silently
-switch to that backend. Only `src/browser/storage.test.ts` and `tests/browser-main.ts`
-import the exact pinned source's `fs/vfs-internal.ts` helper. The latter selects OPFS
-only under the existing `test=1` query. The helper and runtime share the same module
-and Symbol identity; descriptor and worker-field assertions require `opfs-memory`.
-Non-test composition stays on public default FAST.
+The demo's default storage is IndexedDB. `tests/browser-main.ts` selects OPFS only under
+the `test=1` query, and only `storage: "opfs"` reaches the runtime there.

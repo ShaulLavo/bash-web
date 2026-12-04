@@ -23,6 +23,7 @@ import {
   startupDemo,
   type StartupDemo,
 } from "./startup-diagnostics-assets";
+import { databaseWorkspace, workspaceDatabase } from "../helpers/workspace-database";
 import type { StartupRequest } from "./startup-diagnostics-page";
 
 interface OriginalCase {
@@ -89,8 +90,9 @@ export class StartupPage {
 return {workspace:query.get("workspace"),test:query.get("test"),renderer:query.get("renderer")};`);
     if (!record(binding) || binding.test !== "1" || binding.renderer !== "canvas")
       throw new Error("Startup query was not bound before demo evaluation");
-    const acknowledged = await this.host.allocateDatabase(this.prefix);
-    expect(acknowledged).toBe(binding.workspace);
+    // The ledger records the database Waffle creates, so teardown deletes that one.
+    const acknowledged = await this.host.allocateDatabase(workspaceDatabase(this.prefix));
+    expect(databaseWorkspace(acknowledged)).toBe(binding.workspace);
     this.evidence.push({ kind: "workspace", acknowledged });
     this.navigated = true;
     await this.host.task(demoTask(this.demo));
@@ -222,7 +224,7 @@ export async function createStartupAdapter(
         if (
           running.length !== 1 ||
           entry.kind !== "indexeddb" ||
-          entry.name !== `startup-${running[0]}-${run}`
+          entry.name !== workspaceDatabase(`startup-${running[0]}-${run}`)
         )
           throw new Error("Startup allocation is not the exact current-case workspace");
       },

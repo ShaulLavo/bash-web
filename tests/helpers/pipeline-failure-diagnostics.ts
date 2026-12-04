@@ -33,7 +33,13 @@ export interface PipelineWorkerRetirementBaseline {
 
 export type PipelineWorkerRetirementCheck =
   | { status: "retired" }
-  | { status: "pending"; retirementOnly: boolean; observation: PipelineWorkerObservation }
+  | {
+      status: "pending";
+      retirementOnly: boolean;
+      /** Why the baseline has not recovered yet, reported if the deadline passes. */
+      reason?: string;
+      observation: PipelineWorkerObservation;
+    }
   | { status: "failed"; reason: string; observation: PipelineWorkerObservation };
 
 export interface WaitForPipelineWorkerRetirementOptions {
@@ -170,19 +176,30 @@ function checkWorkerRoles(
   const poolCapacity = baseline.idlePools.reduce((total, pool) => total + pool.capacity, 0);
   const poolUrl = lastProcessWorkerUrl(observation.diagnostics.workers);
   const active = rows.filter((worker) => worker.terminationRequestedAt === null);
-  const unexpected = active.filter(
-    (worker) => !persistent.has(worker.name) && (worker.launch !== null || worker.url !== poolUrl),
-  );
-  if (unexpected.length > 0) {
+  const transient = active.filter((worker) => !persistent.has(worker.name));
+  const foreign = transient.filter((worker) => worker.launch === null && worker.url !== poolUrl);
+  if (foreign.length > 0) {
     return {
       status: "failed",
-      reason: `unexpected live worker(s) had no termination request: ${formatWorkers(unexpected)}`,
+      reason: `unexpected live worker(s) had no termination request: ${formatWorkers(foreign)}`,
       observation,
     };
   }
-  const idleCount = active.filter((worker) => !persistent.has(worker.name)).length;
+  const idleCount = transient.filter((worker) => worker.launch === null).length;
   if (idleCount > poolCapacity) {
     return { status: "failed", reason: "unrequested idle worker pool grew", observation };
+  }
+  // The broker reaps a signaled stage before it physically stops the worker: it first allows
+  // a bounded guest unwind. A launched stage may therefore outlive the prompt unrequested;
+  // it fails only if termination is still unrequested at the deadline.
+  const unrequested = transient.filter((worker) => worker.launch !== null);
+  if (unrequested.length > 0) {
+    return {
+      status: "pending",
+      retirementOnly: false,
+      reason: `launched worker(s) had no termination request: ${formatWorkers(unrequested)}`,
+      observation,
+    };
   }
   const activeNames = new Set(active.map((worker) => worker.name));
   const baselineRecovered =
@@ -231,8 +248,9 @@ export async function waitForPipelineWorkerRetirement(
     }
     const remainingMs = (check.retirementOnly ? (retirementDeadline ?? deadline) : deadline) - at;
     if (remainingMs <= 0) {
+      const reason = check.reason ? `; ${check.reason}` : "";
       throw new Error(
-        `pipeline worker retirement timed out with ${check.observation.listedWorkers.length} listed worker(s) after ${at - (deadline - timeoutMs)} ms: ${formatWorkers(check.observation.listedWorkers)}`,
+        `pipeline worker retirement timed out with ${check.observation.listedWorkers.length} listed worker(s) after ${at - (deadline - timeoutMs)} ms: ${formatWorkers(check.observation.listedWorkers)}${reason}`,
       );
     }
     await sleep(Math.min(pollIntervalMs, remainingMs));

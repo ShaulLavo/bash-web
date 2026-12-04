@@ -171,8 +171,7 @@ fn transformation_unsupported_forms_fail_closed() {
     ] {
         let rig = Rig::new(Limits::default());
         let source = format!("{setup}; args {form}");
-        assert_eq!(rig.run(&source), 2, "{source}");
-        assert!(rig.calls.borrow().is_empty(), "{source}");
+        rig.assert_rejected(&source, 2);
     }
 }
 
@@ -189,8 +188,7 @@ fn transformation_locale_namerefs_fail_closed() {
     ] {
         let rig = Rig::new(Limits::default());
         rig.variable("LANG", "C.UTF-8");
-        assert_eq!(rig.run(source), 2, "{source}");
-        assert!(rig.calls.borrow().is_empty(), "{source}");
+        rig.assert_rejected(source, 2);
     }
 }
 

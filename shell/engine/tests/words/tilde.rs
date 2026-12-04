@@ -39,7 +39,7 @@ fn tilde_prefix_and_value_walks_are_cancellable() {
     let rig = Rig::new(Limits::default());
     rig.variable("HOME", &"h".repeat(100_000));
     let job = rig.shell.start("args ~/suffix").unwrap();
-    rig.interrupt_after_counting_yields(job);
+    rig.interrupt_after_yield(job);
     assert_eq!(rig.run("args recovered"), 0);
 }
 
@@ -48,7 +48,7 @@ fn tilde_literal_search_is_cancellable() {
     let rig = Rig::new(Limits::default());
     let source = format!("args x={}:~", "a".repeat(100_000));
     let job = rig.shell.start(&source).unwrap();
-    rig.interrupt_after_counting_yields(job);
+    rig.interrupt_after_yield(job);
 }
 
 #[test]
@@ -92,7 +92,7 @@ fn tilde_brace_generated_prefixes_are_cancellable() {
     let rig = Rig::new(Limits::default());
     rig.variable("HOME", &"h".repeat(100_000));
     let job = rig.shell.start("args {~,~/suffix} x={~,~/suffix}").unwrap();
-    rig.interrupt_after_counting_yields(job);
+    rig.interrupt_after_yield(job);
     assert_eq!(rig.run("args recovered"), 0);
 }
 
@@ -161,6 +161,6 @@ fn tilde_home_operand_value_walk_is_cancellable() {
     let rig = Rig::new(Limits::default());
     rig.variable("HOME", &"h".repeat(100_000));
     let job = rig.shell.start("args ${u:-~/suffix}").unwrap();
-    rig.interrupt_after_counting_yields(job);
+    rig.interrupt_after_yield(job);
     assert_eq!(rig.run("args recovered"), 0);
 }

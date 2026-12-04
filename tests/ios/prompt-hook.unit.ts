@@ -34,7 +34,7 @@ test("complete original helpers, H01, H02, compilation and assertions retain byt
   const fixture = await readFile("tests/helpers/prompt-hook-fixture.ts", "utf8");
   assert.equal(
     digest(between(fixture, "const helpers = `", "\n\nexport const promptHookBody")),
-    "d94fc2368b7569dfa086765c0de728c050c7bcf11fd85e08c8c72f1579cc4c2e",
+    "0099008b476ea2329686a41397e66c53857be6e8226657c31471fa3c8cbb503d",
   );
   const functional = between(fixture, "export const promptHookBody = ", ";\n\nexport type").slice(
     "export const promptHookBody = ".length,
@@ -51,7 +51,7 @@ test("complete original helpers, H01, H02, compilation and assertions retain byt
   assert.equal(costs.split("${name}").length, 2);
   assert.equal(
     digest(costs.replace("${name}", '"prompt-costs-" + Date.now()')),
-    "9dd01330260420676c1a3a33c5ef3d3ab1b10173632d637425b8e59014a5ddca",
+    "1abd6e21088dae257400d116dc81f9305f6a01034a2061432eb69a1c2a8cd62b",
   );
   const build = between(
     fixture,
@@ -77,7 +77,7 @@ test("only one typed name site changes, retaining dynamic original naming", () =
   const owned = promptHookCostsBody({ kind: "owned", name });
   assert.equal(original.split('"prompt-costs-" + Date.now()').length, 2);
   assert.equal(owned, original.replace('"prompt-costs-" + Date.now()', JSON.stringify(name)));
-  assert.equal(owned.includes('mode:"fast"'), true);
+  assert.equal(owned.includes('storage:"indexeddb"'), true);
 });
 
 function adapter(path = join(tmpdir(), "prompt-hook-unit-result.json")) {
@@ -136,16 +136,20 @@ test("hosted inventory is exactly H01/H02 and requires the flag before resources
   assert.deepEqual(suite.page, { path: "/prompt-hook-fixture", script: "/prompt-hook-page.js" });
   const allocation = suite.policy.allocation;
   assert.ok(allocation);
-  allocation({ kind: "indexeddb", name: "prompt-costs-run" }, ["H02"], "run");
+  // The ledger names the database Waffle creates for the workspace, never the bare workspace.
+  allocation({ kind: "indexeddb", name: "waffle-diskfs-prompt-costs-run" }, ["H02"], "run");
+  assert.throws(() => allocation({ kind: "indexeddb", name: "prompt-costs-run" }, ["H02"], "run"));
   assert.throws(() =>
-    allocation({ kind: "indexeddb", name: "prompt-costs-timestamp" }, ["H02"], "run"),
+    allocation({ kind: "indexeddb", name: "waffle-diskfs-prompt-costs-timestamp" }, ["H02"], "run"),
   );
-  assert.throws(() => allocation({ kind: "indexeddb", name: "prompt-costs-run" }, [], "run"));
+  assert.throws(() =>
+    allocation({ kind: "indexeddb", name: "waffle-diskfs-prompt-costs-run" }, [], "run"),
+  );
 });
 
 const costs = {
   lookupMemory: { median: 1, p95: 2, samples: 200 },
-  lookupFast: { median: 3, p95: 4, samples: 200 },
+  lookupIndexedDb: { median: 3, p95: 4, samples: 200 },
   enterToPromptWithout: { median: 5, p95: 6, samples: 50 },
   enterToPromptWith: { median: 7, p95: 8, samples: 50 },
   addedByHook: 2,
@@ -162,7 +166,7 @@ test("H02 waits for actual allocation before in-case compile and real task resul
   const driving = drivePromptHook(
     host({
       allocateDatabase: async (prefix) => {
-        assert.equal(prefix, "prompt-costs");
+        assert.equal(prefix, "waffle-diskfs-prompt-costs");
         events.push("allocate");
         return allocation.promise;
       },
@@ -194,7 +198,7 @@ test("H02 waits for actual allocation before in-case compile and real task resul
     },
   );
   assert.deepEqual(events, ["case-start", "allocate"]);
-  allocation.resolve("prompt-costs-real-run");
+  allocation.resolve("waffle-diskfs-prompt-costs-real-run");
   await delay(0);
   assert.deepEqual(events, ["case-start", "allocate", "compile"]);
   compiling.resolve("compiled");
@@ -334,7 +338,7 @@ test("measurement console and actual host container preserve exact original atta
   assert.ok(entry.drive);
   await entry.drive(
     host({
-      allocateDatabase: async () => "prompt-costs-run",
+      allocateDatabase: async () => "waffle-diskfs-prompt-costs-run",
       task: async () => {},
       script: async () => costs,
     }),
@@ -383,7 +387,7 @@ test("asset bootstrap reuses diagnostics and exact-ledger cleanup without compil
     page,
     /import \{ promptStatusDiagnostics \} from "\.\/prompt-status-diagnostics.ts"/,
   );
-  assert.match(page, /finish: \(ledger\) => cleanupStorage\(ledger\)/);
+  assert.match(page, /finish: \(ledger\) => cleanupWorkspaceDatabases\(ledger\)/);
 });
 
 test("public CLI without a native target exits before native allocation", async (t) => {

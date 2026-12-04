@@ -201,9 +201,8 @@ async function rescoreUnderCandidateInstrument(candidate: Oracle): Promise<Score
     await run(process.execPath, ["scripts/build-node-harness.ts"], root);
     const binaryHash = bytesDigest(await readFile(wasm));
     const output = resolve(scratch, "target-under-candidate-instrument.json");
-    await run(process.execPath, ["scripts/compat/bash-compat.ts"], root, {
-      BASH_COMPAT_MODE: "frozen",
-      BASH_COMPAT_ENGINES: "own-shell",
+    await run(process.execPath, ["--run", "compat:shell:prebuilt"], root, {
+      BASH_COMPAT_NODE: process.execPath,
       BASH_COMPAT_JOBS: process.env.BASH_COMPAT_JOBS ?? "4",
       BASH_COMPAT_TIMEOUT_MS: String(candidate.environment.timeoutMs),
       BASH_COMPAT_SKIP_BUILD: "1",

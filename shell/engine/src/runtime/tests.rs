@@ -900,14 +900,14 @@ fn finish_group_and_check_idle(
 ) {
     assert_eq!(runtime.wait_group(group).now_or_never(), Some(Ok(())));
     assert!(runtime.0.groups.borrow().is_empty());
-    assert!(runtime.0.waits.borrow().is_empty());
+    assert!(runtime.0.waits.is_empty());
     assert_no_runtime_waiters(executor, runtime, fake);
 }
 /// No child record, group, wait drain or readiness waiter remains.
 fn assert_runtime_released(runtime: &Runtime) {
     assert_eq!(runtime.retained_count(), 0);
     assert!(runtime.0.groups.borrow().is_empty());
-    assert!(runtime.0.waits.borrow().is_empty());
+    assert!(runtime.0.waits.is_empty());
     assert_eq!(runtime.0.support.waiter_count(), 0);
 }
 fn assert_no_runtime_waiters(executor: &Executor, runtime: &Runtime, fake: &Fake) {
@@ -1358,6 +1358,45 @@ fn typed_start_failure_keeps_redirected_stderr_until_diagnostic() {
             finish(&executor, &runtime, session.start("true").unwrap()),
             0
         );
+        shutdown_session(&executor, &runtime, &fake, session);
+    }
+}
+
+/// Bash's PATH search stats each candidate and skips one the filesystem cannot resolve, while an
+/// explicit path reaches execve, which reports the errno.
+#[test]
+fn unresolvable_names_are_skipped_on_path_and_reported_when_explicit() {
+    for (errno, message) in [
+        (37, "File name too long"),
+        (32, "Too many levels of symbolic links"),
+    ] {
+        let (executor, fake, runtime) = setup();
+        for path in ["/one/tool", "/explicit/tool"] {
+            fake.access_results
+                .borrow_mut()
+                .insert(path.into(), Some(Err(errno)));
+        }
+        let session = runtime_session(&executor, &runtime);
+        let script = "PATH=/one; tool 2>/path-failure; echo path:$?; \
+                      /explicit/tool 2>/explicit-failure; echo explicit:$?";
+        let code = finish(&executor, &runtime, session.start(script).unwrap());
+        assert_eq!(code, 0, "errno {errno}");
+        assert_eq!(
+            fake.output.bytes(),
+            b"path:127\nexplicit:126\n",
+            "errno {errno}"
+        );
+        assert_eq!(
+            fake.fs.read_file("/path-failure").unwrap(),
+            b"/usr/bin/bash: tool: command not found\n",
+            "errno {errno}"
+        );
+        assert_eq!(
+            fake.fs.read_file("/explicit-failure").unwrap(),
+            format!("/usr/bin/bash: /explicit/tool: {message}\n").as_bytes(),
+            "errno {errno}"
+        );
+        assert!(fake.requests.borrow().is_empty(), "errno {errno}");
         shutdown_session(&executor, &runtime, &fake, session);
     }
 }
@@ -2078,7 +2117,7 @@ fn dropping_wait_observers_does_not_retain_runtime_or_readiness() {
         assert!(fake.fds.borrow().keys().all(|fd| *fd < 3));
         for unobserved in 100..116 {
             drop(runtime.wait_group(unobserved));
-            assert_eq!(runtime.0.waits.borrow().len(), 1);
+            assert_eq!(runtime.0.waits.len(), 1);
         }
         let weak = Rc::downgrade(&runtime.0);
         drop(runtime);
@@ -3433,7 +3472,7 @@ fn detaching_empty_runtime_group_returns_ready_without_a_reaper_task() {
     assert_eq!(done.now_or_never(), Some(Ok(())));
     assert_eq!(executor.drive(64).polls, 0);
     assert!(runtime.0.groups.borrow().is_empty());
-    assert!(runtime.0.waits.borrow().is_empty());
+    assert!(runtime.0.waits.is_empty());
     assert_eq!(runtime.0.support.waiter_count(), 0);
     assert!(fake.polls.borrow().is_empty());
 }
@@ -3551,7 +3590,7 @@ fn healed_wait_errors_keep_logical_cleanup_bounded_until_successful_retry() {
     assert_eq!(fake.reaped_jobs.borrow().len(), MAX_RETAINED_PROCESSES);
     assert_eq!(runtime.0.groups.borrow().len(), MAX_RETAINED_PROCESSES);
     assert_eq!(runtime.retained_slots(), MAX_RETAINED_PROCESSES);
-    assert!(runtime.0.waits.borrow().is_empty());
+    assert!(runtime.0.waits.is_empty());
     for group in failed {
         assert_eq!(runtime.wait_group(group).now_or_never(), Some(Ok(())));
     }
@@ -3639,7 +3678,7 @@ fn runtime_job_retention_is_bounded_and_empty_jobs_do_not_accumulate() {
     assert_eq!(runtime.wait_group(group).now_or_never(), Some(Ok(())));
     assert_eq!(runtime.retained_count(), 0);
     assert!(runtime.0.groups.borrow().is_empty());
-    assert!(runtime.0.waits.borrow().is_empty());
+    assert!(runtime.0.waits.is_empty());
     assert_host_idle(&executor, &fake);
 }
 

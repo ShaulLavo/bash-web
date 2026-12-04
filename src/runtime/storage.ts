@@ -13,34 +13,12 @@ type Observation = {
 };
 const observations = new WeakMap<Runtime, Observation>();
 
-/** Separate from the shell guard; opening and active recovery each have their own budget. */
+/** Separate from the shell guard: storage opening has its own budget. */
 export const STORAGE_READY_TIMEOUT_MS = 60000;
-
-/** Attach before runtime creation so a fast lock grant cannot precede its consumer's wait. */
-export function createStorageStartup() {
-  let acquiredAt: number | undefined;
-  const listeners = new Set<(at: number) => void>();
-  const observe: StartupObserver = (stage) => {
-    if (stage !== "filesystem-lock-acquired" || acquiredAt !== undefined) return;
-    // Budget from receipt in this realm, not a worker clock or the duration of a queued wait.
-    acquiredAt = performance.now();
-    for (const listener of Array.from(listeners)) listener(acquiredAt);
-  };
-  return {
-    observe,
-    onLockAcquired(listener: (at: number) => void): () => void {
-      listeners.add(listener);
-      if (acquiredAt !== undefined) listener(acquiredAt);
-      return () => listeners.delete(listener);
-    },
-  };
-}
-export type StorageStartup = ReturnType<typeof createStorageStartup>;
 
 type StorageWaitOptions = {
   onState?: Listener;
   onStartupStage?: StartupObserver;
-  startup?: StorageStartup;
 };
 
 function createObservation(runtime: Runtime): Observation {
@@ -83,43 +61,21 @@ function startStorageWait(
   reject: (error: unknown) => void,
 ): void {
   let settled = false;
-  let waitedForOwnership = false;
-  let recovering = false;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let unobserve = () => {};
-  let unobserveLock = () => {};
-  const clearGuard = () => {
-    clearTimeout(timeout);
-    timeout = undefined;
-  };
   const finish = (...failure: [] | [unknown]) => {
     if (settled) return;
     settled = true;
-    clearGuard();
+    clearTimeout(timeout);
     signal.removeEventListener("abort", abort);
     unobserve();
-    unobserveLock();
     if (failure.length) return reject(failure[0]);
     markStartup(options.onStartupStage, "storage-wait-resolved");
     resolve();
   };
   const abort = () => finish(signal.reason);
-  const acquired = (at: number) => {
-    if (settled || recovering || !waitedForOwnership) return;
-    recovering = true;
-    clearGuard();
-    timeout = setTimeout(
-      () => finish(new Error("Browser storage recovery did not finish within 60 seconds.")),
-      Math.max(0, STORAGE_READY_TIMEOUT_MS - (performance.now() - at)),
-    );
-  };
   const receive = (state: SharedFilesystemState) => {
     if (settled) return;
-    // Waffle stays typed waiting during recovery; only the actual grant starts that budget.
-    if (state.status === "waiting" && !recovering) {
-      waitedForOwnership = true;
-      clearGuard();
-    }
     try {
       options.onState?.(state);
     } catch (error) {
@@ -136,18 +92,18 @@ function startStorageWait(
   if (runtime.disposed) return finish(new Error("Runtime is disposed"));
   unobserve = observeStorage(runtime, receive);
   signal.addEventListener("abort", abort, { once: true });
-  const initial = runtime.filesystem.state;
-  if (initial.status === "opening") {
-    timeout = setTimeout(
-      () => finish(new Error("Browser storage did not become ready within 60 seconds.")),
-      STORAGE_READY_TIMEOUT_MS,
-    );
-  }
-  receive(initial);
-  if (!settled && options.startup) unobserveLock = options.startup.onLockAcquired(acquired);
+  timeout = setTimeout(
+    () => finish(new Error("Browser storage did not become ready within 60 seconds.")),
+    STORAGE_READY_TIMEOUT_MS,
+  );
+  receive(runtime.filesystem.state);
 }
 
-/** Genuine pre-lock ownership waiting is indefinite; active recovery is not shell startup. */
+/**
+ * Waits until the runtime's filesystem is ready. Waffle reports only opening, ready, failed and
+ * disposed, so a workspace held by another tab either fails busy (`onBusy: "error"`) or stays
+ * opening; both end within the opening budget.
+ */
 export function waitForStorage(
   runtime: Runtime,
   signal: AbortSignal,

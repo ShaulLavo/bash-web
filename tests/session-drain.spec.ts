@@ -151,7 +151,9 @@ for (const kind of ["exit", "fail"]) {
     expect(await page.evaluate(() => window.sessionDrain.output)).toEqual(
       Array.from({ length: 100000 }, (_, i) => 32 + (i % 200)),
     );
-    expect(await page.evaluate(() => window.sessionDrain.states.at(-1))).toMatch(/exited|failed/);
+    await expect
+      .poll(() => page.evaluate(() => window.sessionDrain.states.at(-1)))
+      .toBe(kind === "exit" ? "exited" : "failed");
     expect(await page.evaluate(() => window.sessionDrain.terminalBytes)).toBe(100000);
   });
 }

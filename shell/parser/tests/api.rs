@@ -3,17 +3,44 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use shell_parser::limits::{ExecutionBudget, ExecutionLimits, LimitExceeded};
+use shell_parser::parser::SimpleCommand;
 use shell_parser::{
     AssignmentValue, Command, Error, ParameterOp, ParseOptions, Parser, Script, Word, WordPart,
     parse, parse_with_budget,
 };
 
-fn argument(source: &str) -> Word {
-    let script = Parser::new(source).parse().unwrap();
+include!("support/quoted_heredoc_delimiters.rs");
+
+/// Parses `source` and returns its first command, which must be simple.
+fn simple_command(source: &str) -> SimpleCommand {
+    let script = Parser::new(source)
+        .parse()
+        .unwrap_or_else(|error| panic!("{source:?}: {error}"));
     let Command::Simple(command) = script.commands.into_iter().next().unwrap() else {
-        panic!("expected a simple command: {source}");
+        panic!("expected a simple command: {source:?}");
     };
-    command.args.into_iter().next().unwrap()
+    command
+}
+
+fn argument(source: &str) -> Word {
+    simple_command(source).args.into_iter().next().unwrap()
+}
+
+/// The scalar value of the first assignment in `source`.
+fn scalar_assignment(source: &str) -> Word {
+    let assignment = simple_command(source).assignments.into_iter().next();
+    let Some(AssignmentValue::Scalar(word)) = assignment.map(|assignment| assignment.value) else {
+        panic!("expected a scalar assignment: {source:?}");
+    };
+    word
+}
+
+/// Request limits small enough that a 128-element source exhausts the shared work budget.
+fn tight_work_limits() -> ExecutionLimits {
+    ExecutionLimits {
+        max_work_units: 64,
+        ..ExecutionLimits::default()
+    }
 }
 
 fn literal_characters(word: &Word) -> Vec<(char, bool)> {
@@ -206,13 +233,7 @@ fn lexical_escape_metadata_survives_assignment_slicing_and_token_lookahead() {
         (r#"out=a\:b${IFS:=:}"#, "a:b${IFS:=:}"),
         (r#"out=\(word\)"#, "(word)"),
     ] {
-        let script = Parser::new(source).parse().unwrap();
-        let Command::Simple(command) = &script.commands[0] else {
-            panic!("expected assignment: {source}");
-        };
-        let AssignmentValue::Scalar(word) = &command.assignments[0].value else {
-            panic!("escaped parentheses cannot begin an array: {source}");
-        };
+        let word = scalar_assignment(source);
         assert_eq!(word.to_string(), expected, "{source}");
         assert!(word.part_quoted.contains(&true), "{source}");
     }
@@ -225,10 +246,7 @@ fn lexical_escape_metadata_survives_assignment_slicing_and_token_lookahead() {
         r#"\fi"#,
         r#"\!"#,
     ] {
-        let script = Parser::new(source).parse().unwrap();
-        let Command::Simple(command) = &script.commands[0] else {
-            panic!("escaped spelling must be a command word: {source}");
-        };
+        let command = simple_command(source);
         assert!(command.assignments.is_empty(), "{source}");
     }
     // Parsing a leading plain command looks ahead for `(` before consuming its
@@ -238,10 +256,7 @@ fn lexical_escape_metadata_survives_assignment_slicing_and_token_lookahead() {
         [('a', false), (':', true), ('b', false)]
     );
     for (source, expected) in [(r#"a[1\+1]=value"#, r#"1\+1"#), (r#"a[\1]=value"#, r#"\1"#)] {
-        let script = Parser::new(source).parse().unwrap();
-        let Command::Simple(command) = &script.commands[0] else {
-            panic!("expected an indexed assignment");
-        };
+        let command = simple_command(source);
         assert_eq!(command.assignments[0].index.as_deref(), Some(expected));
     }
 }
@@ -258,12 +273,8 @@ fn line_continuations_do_not_create_literal_protection() {
 fn lexical_escape_work_uses_parser_and_shared_request_limits() {
     let source = format!("echo {}", "\\x".repeat(128));
     assert!(Parser::with_limits(&source, 100, 64).parse().is_err());
-    let limits = ExecutionLimits {
-        max_work_units: 64,
-        ..ExecutionLimits::default()
-    };
     assert!(matches!(
-        parse(&source, &limits),
+        parse(&source, &tight_work_limits()),
         Err(Error::ResourceLimit(LimitExceeded::WorkUnits { .. }))
     ));
 }
@@ -272,12 +283,9 @@ fn lexical_escape_work_uses_parser_and_shared_request_limits() {
 fn public_ast_is_available_without_an_interpreter() {
     let script: Script = parse("echo \"$HOME\" | cat", &ExecutionLimits::default()).unwrap();
     assert!(matches!(&script.commands[0], Command::Pipeline(_)));
-    let script = Parser::new("echo $HOME").parse().unwrap();
-    let Command::Simple(command) = &script.commands[0] else {
-        panic!("expected a simple command");
-    };
-    assert!(matches!(&command.args[0].parts[0], WordPart::Variable(name) if name == "HOME"));
     let _: shell_parser::parser::Span = script.span;
+    let command = simple_command("echo $HOME");
+    assert!(matches!(&command.args[0].parts[0], WordPart::Variable(name) if name == "HOME"));
     let _ = ParseOptions::default();
 }
 
@@ -367,10 +375,7 @@ fn simple_expansion_lines_use_the_first_complete_command_element() {
         ("echo \"one\ntwo\" >${u:?bad}", 1),
         ("\"cmd\n\" >${u:?bad}", 2),
     ] {
-        let script = Parser::new(source).parse().unwrap();
-        let Command::Simple(command) = &script.commands[0] else {
-            panic!("expected simple command: {source}");
-        };
+        let command = simple_command(source);
         assert_eq!(command.expansion_line, Some(line), "{source}");
         assert_eq!(command.redirects[0].expansion_line, Some(line), "{source}");
     }
@@ -438,10 +443,7 @@ fn replacement_operands_keep_bare_braces_and_single_quote_backslashes_bounded() 
         r#"args "${v/b/'${x'}" next"#,
         r#"args "${v/b/'$(x'}" next"#,
     ] {
-        let script = Parser::new(source).parse().unwrap();
-        let Command::Simple(command) = script.commands.into_iter().next().unwrap() else {
-            panic!("expected a simple command: {source}");
-        };
+        let command = simple_command(source);
         assert_eq!(command.args.len(), 2, "{source}");
         assert!(matches!(
             command.args[0].parts.first(),
@@ -480,10 +482,7 @@ fn nested_replacements_keep_enclosing_operand_and_word_boundaries() {
         r#"args "${v/b/${w/y/{}}" next"#,
         r#"args "${v/b/${u:-'$(x'}}" next"#,
     ] {
-        let script = Parser::new(source).parse().unwrap();
-        let Command::Simple(command) = &script.commands[0] else {
-            panic!("{source}");
-        };
+        let command = simple_command(source);
         assert_eq!(command.args.len(), 2, "{source}");
         assert_eq!(
             command.args[0].parts.len(),
@@ -856,13 +855,7 @@ fn mixed_assignment_literals_do_not_decode_source_backslashes_as_glob_escapes() 
         (r#"out="\\"{a,b}"#, r"\{a,b}"),
         (r"out=a\\{b,c}", r"a\{b,c}"),
     ] {
-        let script = Parser::new(source).parse().unwrap();
-        let Command::Simple(command) = &script.commands[0] else {
-            panic!("expected assignment: {source}");
-        };
-        let AssignmentValue::Scalar(word) = &command.assignments[0].value else {
-            panic!("expected scalar: {source}");
-        };
+        let word = scalar_assignment(source);
         assert_eq!(word.to_string(), expected, "{source}: {word:?}");
     }
 }
@@ -1246,12 +1239,7 @@ fn arithmetic_command_spans_preserve_utf8_and_later_tokens() {
         "$( (printf é # (\n) )",
         "\"$( (printf é # (\n) )\"",
     ] {
-        let script = Parser::new(&format!("args é {source} suffix"))
-            .parse()
-            .unwrap();
-        let Command::Simple(command) = &script.commands[0] else {
-            panic!("{script:?}");
-        };
+        let command = simple_command(&format!("args é {source} suffix"));
         assert_eq!(command.args.len(), 3, "{source}: {command:?}");
         assert_eq!(command.args[0].raw.as_deref(), Some("é"));
         assert_eq!(command.args[1].raw.as_deref(), Some(source));
@@ -1302,10 +1290,7 @@ fn substitution_boundary_scanning_is_charged_to_parser_fuel() {
         ),
         "{error:?}"
     );
-    let limits = ExecutionLimits {
-        max_work_units: 64,
-        ..ExecutionLimits::default()
-    };
+    let limits = tight_work_limits();
     assert!(matches!(
         parse(&source, &limits),
         Err(Error::ResourceLimit(LimitExceeded::WorkUnits { .. }))
@@ -1462,15 +1447,7 @@ fn trailing_simple_command(script: &Script) -> &shell_parser::parser::SimpleComm
 fn quoted_heredoc_delimiters_preserve_substitution_and_operand_boundaries() {
     // Bash 5.3.15 accepts the continuation and escaped-quote controls with
     // status 0, including an unselected default containing the process body.
-    for (delimiter, eof) in [
-        ("\"EO\\\nF\"", "EOF"),
-        ("\"E\\\"OF\"", "E\"OF"),
-        ("\"E\\\\OF\"", "E\\OF"),
-        ("\"E\\$OF\"", "E$OF"),
-        ("\"E\\`OF\"", "E`OF"),
-        ("\"E\\qOF\"", "E\\qOF"),
-        ("'E\\\"OF'", "E\\\"OF"),
-    ] {
+    for (delimiter, eof) in QUOTED_HEREDOC_DELIMITERS {
         let body = format!(": <<{delimiter}\nbody\n{eof}\n");
         for source in [
             format!("args \"$({body})\" suffix"),
@@ -1497,12 +1474,7 @@ fn heredoc_backticks_keep_typed_deferred_substitutions() {
         ("fi", "deferred"),
     ] {
         let source = format!("cat <<EOF\n`{body}`\nEOF\n");
-        let script = Parser::new(&source)
-            .parse()
-            .unwrap_or_else(|error| panic!("{source:?}: {error}"));
-        let Command::Simple(command) = &script.commands[0] else {
-            panic!("expected simple heredoc command: {source:?}");
-        };
+        let command = simple_command(&source);
         let target = &command.redirects[0].target;
         match (expected, target.parts.first()) {
             ("command", Some(WordPart::CommandSubstitution(_))) => {}
@@ -1587,4 +1559,191 @@ fn empty_quotes_next_to_unquoted_tilde_keep_quote_provenance() {
     let word = argument("args ''~");
     assert!(word.quoted, "{word:?}");
     assert!(matches!(&word.parts[..], [WordPart::Literal(text)] if text == "~"));
+}
+
+#[test]
+fn redirections_without_a_target_name_the_token_found() {
+    // GNU Bash 5.3 `bash -n -c SOURCE` names the token found instead of a
+    // target.
+    for (source, token) in [
+        ("{ :; } {fd}>", "newline"),
+        ("echo >", "newline"),
+        ("echo > |", "|"),
+        ("case ;", ";"),
+    ] {
+        let expected = format!("syntax error near unexpected token `{token}'");
+        assert_eq!(parse_error_message(source), expected, "{source:?}");
+    }
+    // A compound command's suffix keeps the previous parser's tolerance and
+    // drops a missing target, unlike bash; plans/010-compound-redirect-targets.md.
+    for source in [
+        "{ :; } >",
+        "{ :; } > ;",
+        "( : ) >>",
+        "f() { :; } 2>",
+        "while :; do :; done <",
+        "{ :; } >&",
+        "{ :; } &>>",
+        // An unclosed process substitution is dropped whole, not read again
+        // as the next command.
+        "{ :; } < <(printf \"",
+        "{ :; } > <(`a",
+    ] {
+        assert!(Parser::new(source).parse().is_ok(), "{source:?}");
+    }
+    // Inside an open `$(`, that end of input is the plain EOF error (status
+    // 2), as in Bash, not a command-substitution syntax error.
+    for source in ["x=$({ :; } < <(`", "echo $({ :; } > <(`a"] {
+        let result = Parser::new(source)
+            .with_strict_substitution_bodies()
+            .parse();
+        assert!(
+            matches!(result, Err(Error::Parse { .. })),
+            "{source:?}: {result:?}"
+        );
+    }
+    let script = Parser::new("{ :; } >out 2>&1 <in {fd}>log 3>&- &>>all")
+        .parse()
+        .unwrap();
+    let Command::Compound(_, redirects) = &script.commands[0] else {
+        panic!("expected a compound command");
+    };
+    let shapes: Vec<_> = redirects
+        .iter()
+        .map(|r| (r.fd, r.fd_var.as_deref(), r.kind, r.target.to_string()))
+        .collect();
+    use shell_parser::parser::RedirectKind::*;
+    assert_eq!(
+        shapes,
+        [
+            (None, None, Output, "out".to_string()),
+            (Some(2), None, DupOutput, "1".to_string()),
+            (None, None, Input, "in".to_string()),
+            (None, Some("fd"), Output, "log".to_string()),
+            (Some(3), None, DupOutput, "-".to_string()),
+            (None, None, Append, "all".to_string()),
+            (Some(2), None, DupOutput, "1".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn unterminated_targets_name_the_innermost_open_delimiter() {
+    // GNU Bash 5.3 `bash -n -c SOURCE` reports `unexpected EOF while looking
+    // for matching` with the innermost delimiter still open at the end.
+    for (source, close) in [
+        ("echo 1> \"$T", '"'),
+        ("{ :; } > \"$T", '"'),
+        ("case \"$", '"'),
+        // A quote inside a process-substitution target.
+        ("cat < <(printf \"", '"'),
+        ("cat < <(echo $(printf \"", '"'),
+        ("echo $(echo \"$(printf '", '\''),
+        // An unclosed `${`.
+        ("echo >&${name", '}'),
+        ("{ :; } >&${name", '}'),
+        ("{ :; } > ${x", '}'),
+        ("echo \"${x", '}'),
+        ("echo $(echo ${x", '}'),
+        ("echo ${x:-\"", '"'),
+        ("echo ${a[", '}'),
+        // An unclosed backtick: bash reads its body raw, so it names the
+        // backtick whatever is open inside.
+        ("echo > `foo", '`'),
+        ("{ :; } > `foo", '`'),
+        ("echo > \"`foo", '`'),
+        ("echo `echo ${x", '`'),
+        ("echo $(echo `foo", '`'),
+        ("echo ${x:-`a", '`'),
+    ] {
+        let expected = format!("unexpected EOF while looking for matching `{close}'");
+        assert_eq!(parse_error_message(source), expected, "{source:?}");
+    }
+}
+
+/// The message of the plain syntax error (status 2) `source` fails with.
+fn parse_error_message(source: &str) -> String {
+    match Parser::new(source).parse() {
+        Err(Error::Parse { message, .. }) => message,
+        other => panic!("{source:?}: {other:?}"),
+    }
+}
+
+#[test]
+fn open_substitution_targets_keep_body_syntax_errors() {
+    // GNU Bash 5.3 reports these as `syntax error near unexpected token ...
+    // while looking for matching `)'` with status 127: a command body stops
+    // at a token before the input ends.
+    for source in [
+        "echo $(echo ;;",
+        "echo $( (( $(echo ;;",
+        "echo $(for (( i=$(echo ;;",
+    ] {
+        let result = Parser::new(source).parse();
+        assert!(
+            matches!(result, Err(Error::ShellWord { .. })),
+            "{source:?}: {result:?}"
+        );
+    }
+}
+
+#[test]
+fn unclosed_arithmetic_commands_end_in_a_plain_syntax_error() {
+    // GNU Bash 5.3 exits 2 on these. Bash exits 127 on `(( $(echo ;;` and
+    // `for (( i=$(echo ;;`, which parse the open body first; the parser keeps
+    // the plain error there too (plans/010-compound-redirect-targets.md).
+    for source in [
+        "((",
+        "(( $(echo ;;",
+        "for (( i=$(echo ;;",
+        "(( $(cat <<EOF\n$(echo ;;\nEOF\n",
+        "for (( i=$(cat <<EOF\n$(echo ;;\nEOF\n",
+        "{ :; } > <( for (( `a\n)",
+    ] {
+        let result = Parser::new(source).parse();
+        assert!(
+            matches!(result, Err(Error::Parse { .. })),
+            "{source:?}: {result:?}"
+        );
+    }
+}
+
+#[test]
+fn malformed_redirection_targets_stay_plain_syntax_errors() {
+    // GNU Bash 5.3 exits 2 on these, as the previous parser did: a target
+    // that fails to parse is not classified as a command substitution's
+    // syntax error (127), whichever redirection reads it.
+    for source in [
+        "echo > $(cat <<EOF\n$(echo ;;\nEOF\n",
+        "{ :; } {fd}&>> $(echo ;;",
+        "{ :; } {fd}&>> ${x",
+        "{ :; } {fd}&>> $((1",
+    ] {
+        for strict in [false, true] {
+            let parser = Parser::new(source);
+            let parser = if strict {
+                parser.with_strict_substitution_bodies()
+            } else {
+                parser
+            };
+            let result = parser.parse();
+            assert!(
+                matches!(result, Err(Error::Parse { .. })),
+                "{source:?} strict={strict}: {result:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn compound_redirection_targets_charge_parser_fuel() {
+    // The process-substitution target used to be dropped when it ran out of
+    // fuel, leaving a loop without its input redirection.
+    let source =
+        "while IFS= read -r line; do echo \"$line\"; done < <({ echo \"a\"; echo \"b\"; } | cat)\n";
+    assert!(Parser::new(source).parse().is_ok());
+    assert!(matches!(
+        Parser::with_limits(source, 8, 64).parse(),
+        Err(Error::ResourceLimit(LimitExceeded::ParserFuel { .. }))
+    ));
 }

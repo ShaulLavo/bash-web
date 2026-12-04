@@ -54,13 +54,30 @@ export class SharedBridge {
     if (receipt === 0n) return;
     return { generation: receipt >> 8n, status: Number(receipt & 255n) };
   }
-  /** The interactive guest is the only writer of prompt receipts. */
+  /**
+   * The interactive guest is the only writer of prompt receipts. A prompt the guest was already
+   * publishing when the host ended the shell is dropped: phase 3 and 4 are final.
+   */
   publishPrompt(status: number): void {
     const generation = (Atomics.load(this.promptState, 0) >> 8n) + 1n;
+    if (this.enterLivePhase(1) >= 3) return;
     Atomics.store(this.state, control.status, status);
-    Atomics.store(this.state, control.phase, 1);
     Atomics.store(this.promptState, 0, (generation << 8n) | BigInt(status & 255));
     this.signal();
+  }
+  /** The guest started a foreground command. Dropped once the host ended the shell. */
+  enterRunning(): void {
+    const previous = this.enterLivePhase(2);
+    if (previous !== 2 && previous < 3) this.signal();
+  }
+  /** Moves a live shell to phase 1 or 2 and returns the phase it left; 3 and 4 are final. */
+  private enterLivePhase(next: 1 | 2): number {
+    for (;;) {
+      const current = Atomics.load(this.state, control.phase);
+      if (current >= 3) return current;
+      if (Atomics.compareExchange(this.state, control.phase, current, next) === current)
+        return current;
+    }
   }
   signal() {
     Atomics.add(this.state, control.wake, 1);

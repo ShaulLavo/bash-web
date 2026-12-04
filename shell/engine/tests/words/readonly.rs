@@ -105,10 +105,7 @@ fn cancelled_expansion_restores_local_attributes_and_preserves_global_readonly()
     );
     let job = rig.shell.start(&source).unwrap();
     rig.drive_until_variable("TEMP", "inside");
-    assert!(!job.is_finished());
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
+    rig.interrupt_without_calls(job);
     assert_eq!(
         rig.run(r#"scope=after; ((kept=9)); args "$?" "$scope" "$kept" "${TEMP+set}" "$#""#),
         0

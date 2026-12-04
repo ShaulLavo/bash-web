@@ -72,12 +72,22 @@ export const trapRegistrationRetirements: readonly string[] = [
   "oils:builtin-trap:565",
   "oils:builtin-trap:582",
 ];
+// These passes matched the oracle's sandbox rather than Linux. The shell now matches the case's
+// own expected output and a real Linux system, so the recorded Bash observation disagrees.
+export const oracleEnvironmentCorrections: readonly FloorCorrection[] = [
+  {
+    id: "oils:builtin-bracket:280",
+    reason:
+      "false pass: the oracle sandbox's /tmp lacks the sticky bit; Waffle 0.0.169 and later mount /tmp 1777 like Linux, matching the oils expectation",
+  },
+];
 const approvedCorrections = falsePassCorrections.concat(
   trapRegistrationRetirements.map((id) => ({
     id,
     reason:
       "explicit trap containment rejects unsupported registrations pending GNU Bash on Waffle fork()",
   })),
+  oracleEnvironmentCorrections,
 );
 function assertFloorCorrections(value: unknown): asserts value is FloorCorrection[] {
   assert.ok(Array.isArray(value), "invalid floor corrections");

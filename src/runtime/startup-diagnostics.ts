@@ -1,24 +1,16 @@
-import type { RuntimeStartupStage } from "@waffle-os/runtime";
+import type { RuntimeStartupObserver, RuntimeStartupStage } from "@waffle-os/runtime";
 
-// Keep runtime transport milestones distinct from the awaits they actually complete.
+type FilesystemStartupStage = `filesystem-${RuntimeStartupStage}`;
+
+// Waffle reports its filesystem startup without a clock; this realm stamps each stage on receipt.
 const runtimeStartupStages = [
-  "filesystem-worker-created",
-  "filesystem-connect-requested",
-  "filesystem-connected",
-  "indexeddb-open-requested",
-  "indexeddb-open-resolved",
-  "filesystem-lock-requested",
+  "filesystem-opening",
   "filesystem-lock-acquired",
-  "filesystem-epoch-requested",
-  "filesystem-epoch-resolved",
+  "filesystem-storage-ready",
   "filesystem-ready",
-] as const satisfies readonly RuntimeStartupStage[];
-const runtimeStartupAwaits = [
-  ["filesystem-connect-requested", "filesystem-connected"],
-  ["indexeddb-open-requested", "indexeddb-open-resolved"],
-  ["filesystem-lock-requested", "filesystem-lock-acquired"],
-  ["filesystem-epoch-requested", "filesystem-epoch-resolved"],
-] as const satisfies readonly (readonly [RuntimeStartupStage, RuntimeStartupStage])[];
+  "filesystem-failed",
+] as const satisfies readonly FilesystemStartupStage[];
+const runtimeStartupAwaits = [["filesystem-opening", "filesystem-ready"]] as const;
 
 const startupOperations = [
   "previous-stop",
@@ -59,7 +51,9 @@ const startupOperations = [
   "shell-worker-start",
 ] as const;
 type StartupOperation = (typeof startupOperations)[number];
-export type StartupStage = `${StartupOperation}-${"requested" | "resolved"}` | RuntimeStartupStage;
+export type StartupStage =
+  | `${StartupOperation}-${"requested" | "resolved"}`
+  | FilesystemStartupStage;
 export type StartupObserver = (stage: StartupStage, timestamp: number) => void | PromiseLike<void>;
 
 const startupAwaits: readonly (readonly [StartupStage, StartupStage])[] = startupOperations
@@ -81,6 +75,14 @@ export function markStartup(observer: StartupObserver | undefined, stage: Startu
     const result = observer(stage, performance.timeOrigin + performance.now());
     if (result !== undefined) void Promise.resolve(result).catch(() => {});
   } catch {}
+}
+
+/** Forwards Waffle's filesystem startup stages to a bash-web observer under `filesystem-`. */
+export function runtimeStartupObserver(
+  observer: StartupObserver | undefined,
+): RuntimeStartupObserver | undefined {
+  if (!observer) return undefined;
+  return (stage) => markStartup(observer, `filesystem-${stage}`);
 }
 
 export type StartupSnapshot = {

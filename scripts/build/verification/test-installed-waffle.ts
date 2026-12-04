@@ -69,7 +69,7 @@ test("Bun-prepared Waffle resolves and shares its real Node exports", async () =
   const workspaces = await import("@waffle-os/runtime/workspaces");
   assert.equal(typeof node.createRuntime, "function");
   assert.equal(node.VfsError, workspaces.VfsError);
-  assert.equal(node.getVfsDescriptor("fast").mode, "fast");
+  assert.equal(node.getVfsDescriptor("indexeddb").storage, "indexeddb");
+  assert.equal(node.getVfsDescriptor("indexeddb").persistent, true);
   assert.equal(node.getVfsDescriptor("memory").persistent, false);
-  assert.throws(() => node.getVfsDescriptor("safe"), { code: "UNSUPPORTED_VFS" });
 });

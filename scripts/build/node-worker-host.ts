@@ -140,28 +140,18 @@ function filterTransfers(transfer: readonly unknown[]): (ArrayBuffer | MessagePo
 export function isDirtyCompletionMessage(data: unknown): boolean {
   if (!data || typeof data !== "object") return false;
   const record = data as { type?: unknown; error?: unknown; cleanupErrors?: unknown };
-  if (
-    record.type === "error" ||
-    record.type === "filesystem-error" ||
-    record.type === "filesystem-ownership-lost"
-  ) {
-    return true;
-  }
-  if (record.type === "exit") {
-    return (
-      record.error !== undefined ||
-      (Array.isArray(record.cleanupErrors) && record.cleanupErrors.length > 0)
-    );
-  }
-  return record.type === "filesystem-disposed" && typeof record.error === "string";
+  // "owner-lost" is the filesystem kernel's unsolicited loss notice.
+  if (record.type === "error" || record.type === "owner-lost") return true;
+  if (record.type !== "exit") return false;
+  return (
+    record.error !== undefined ||
+    (Array.isArray(record.cleanupErrors) && record.cleanupErrors.length > 0)
+  );
 }
 
-export function isCleanCompletionMessage(data: unknown, kind: "standard" | "filesystem"): boolean {
+export function isCleanCompletionMessage(data: unknown): boolean {
   if (!data || typeof data !== "object") return false;
   const record = data as { type?: unknown; error?: unknown; cleanupErrors?: unknown };
-  if (kind === "filesystem") {
-    return record.type === "filesystem-disposed" && typeof record.error !== "string";
-  }
   return (
     record.type === "exit" &&
     record.error === undefined &&
@@ -258,9 +248,7 @@ class NodeWorker extends EventTarget {
     hostPort.on("message", (data) => {
       if (isDirtyCompletionMessage(data)) {
         this.errored = true;
-      } else if (
-        isCleanCompletionMessage(data, this.isFilesystemWorker ? "filesystem" : "standard")
-      ) {
+      } else if (isCleanCompletionMessage(data)) {
         this.cleanCompletions += 1;
       }
       this.emitMessage(data);
