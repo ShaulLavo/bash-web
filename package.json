@@ -109,7 +109,7 @@
     "check:unused": "knip --config .knip.jsonc --treat-config-hints-as-errors",
     "check:duplicates": "node scripts/ci/check-duplicates.ts",
     "check:javascript": "node scripts/ci/check-javascript.ts",
-    "check:rust": "node scripts/ci/check-rust-quality.ts",
+    "check:rust": "mise exec -- node scripts/ci/check-rust-quality.ts",
     "test:quality-gates": "node --test scripts/ci/test-quality-gates.ts",
     "test:family-routes": "node scripts/build-node-harness.ts && node --test scripts/build/verification/test-family-routes.ts",
     "quality": "npm run sources:browser && npm run build:worker && npm run quality:js && npm run check:rust && cargo test --locked --manifest-path shell/Cargo.toml --workspace -j2 --no-fail-fast",

@@ -1,11 +1,11 @@
 # Code quality gates
 
-Use Node 26.12.1, the checked-in Rust 1.98.1 toolchain, and locked dependencies:
+Use Node 26.12.1, the checked-in Rust 1.98.1 toolchain, [mise](https://mise.jdx.dev/), and locked dependencies:
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts
 export CARGO_TARGET_DIR="$PWD/.build/quality"
-cargo install cargo-machete --version 0.9.2 --locked --root .build/quality-tools
+mise install
 npm run quality
 ```
 

@@ -310,14 +310,10 @@ jobs:
           cache-all-crates: true
           cache-workspace-crates: true
           cache-directories: .build/wasi-libc
-      - uses: actions/cache@v4
-        id: machete
+      - uses: jdx/mise-action@v3
         with:
-          path: .build/quality-tools
-          key: cargo-machete-${{ runner.os }}-${{ runner.arch }}-0.9.2
-      - name: Install pinned Rust dependency checker
-        if: steps.machete.outputs.cache-hit != 'true'
-        run: cargo install cargo-machete --version 0.9.2 --locked --root .build/quality-tools
+          add_shims_to_path: false
+          env: false
       - uses: ./.github/actions/native
       - name: Cache exact artifact size baseline
         uses: actions/cache@v4
