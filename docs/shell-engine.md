@@ -225,9 +225,21 @@ including nested slices in unused default values. Earlier complete lines still r
 Process-substitution lookalikes are checked as shell grammar without executing them.
 Arithmetic parsing,
 recursive evaluation, snapshots and character scans share the command's bounded
-storage/work accounting and cancellation checkpoints. Arrays, subscript arithmetic,
-and indexed references remain outside this scalar arithmetic subset; command substitutions in
+storage/work accounting and cancellation checkpoints. Command substitutions in
 arithmetic text run like any other (see below).
+Arithmetic reads `name[subscript]` as one operand, like Bash. The subscript is an
+arithmetic expression evaluated only on selected branches; a failing subscript
+discards the command even inside `((...))` and `let`. Negative subscripts count
+back from an indexed array's last element. Empty, `@`, `*` and out-of-range
+negative subscripts print Bash's bad-subscript diagnostic and read as 0. Element
+text is evaluated recursively, with cycle detection per resolved element. Under
+`set -u` a read of a missing array fails before its subscript runs. Element 0
+of an existing indexed array is written like its scalar value. Other element
+writes (`a[i]=v`, `a[i]+=v`, `a[i]++`) still return unsupported status 2 until
+state has a durable element-write operation. `$@` joins positional parameters
+with spaces and `$*` with the first IFS character, as quoted scalar words; the
+joined values are data. `$"..."` reads as `"..."` and `$'...'` as literal
+`'...'`. Arithmetic `for` clauses are expanded as written, like `((...))`.
 Nested scalar operands have an explicit depth limit of 16, exercised through the
 deepest accepted level in both native and WASI tests.
 Command substitution (`$(...)`, backticks, non-arithmetic `$((...))`) runs the

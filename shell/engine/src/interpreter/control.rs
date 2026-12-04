@@ -363,13 +363,28 @@ pub(super) fn run_arithmetic_for(
     )
 }
 
+/// Clauses as written, which Bash expands like `((...))` source: quotes are
+/// removed by expansion, not deleted. Commands without source text keep the
+/// parsed clauses.
+fn arithmetic_for_clauses(command: &ArithmeticForCommand) -> [&str; 3] {
+    match command.raw.as_deref() {
+        Some([init, condition, step]) => [init.as_str(), condition.as_str(), step.as_str()],
+        _ => [
+            command.init.as_str(),
+            command.condition.as_str(),
+            command.step.as_str(),
+        ],
+    }
+}
+
 async fn arithmetic_for_body(
     command: ArithmeticForCommand,
     state: SharedState,
     fds: Descriptors,
     context: Context,
 ) -> Outcome {
-    if let Err(outcome) = arithmetic_clause(&command.init, &state, &fds, &context).await {
+    let [init, condition, step] = arithmetic_for_clauses(&command);
+    if let Err(outcome) = arithmetic_clause(init, &state, &fds, &context).await {
         return outcome;
     }
     let context = context.loop_body();
@@ -379,8 +394,8 @@ async fn arithmetic_for_body(
         if let Err(outcome) = loop_checkpoint(&mut budget, &context).await {
             return outcome;
         }
-        if !command.condition.trim().is_empty() {
-            match arithmetic_clause(&command.condition, &state, &fds, &context).await {
+        if !condition.trim().is_empty() {
+            match arithmetic_clause(condition, &state, &fds, &context).await {
                 Ok(0) => return result,
                 Ok(_) => {}
                 Err(outcome) => return outcome,
@@ -392,7 +407,7 @@ async fn arithmetic_for_body(
             LoopStep::Continue => result = Outcome::status(0),
             LoopStep::Stop(outcome) => return outcome,
         }
-        if let Err(outcome) = arithmetic_clause(&command.step, &state, &fds, &context).await {
+        if let Err(outcome) = arithmetic_clause(step, &state, &fds, &context).await {
             return outcome;
         }
     }

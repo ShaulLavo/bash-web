@@ -6,7 +6,7 @@ use crate::{
     exec::{ResultFuture, fault},
     executor::Cancel,
     expand::{self, Error, Work},
-    state::{SharedState, State},
+    state::{Binding, SharedState, State},
 };
 use futures::{
     FutureExt,
@@ -38,6 +38,8 @@ const OPS: &[&str] = &[
 enum Token<'a> {
     Number(&'a str),
     Ident(&'a str),
+    /// `name[subscript]`, which Bash reads as one operand token.
+    Element(&'a str),
     Op(&'static str),
     Open,
     Close,
@@ -65,6 +67,7 @@ impl<'a> Parser<'a> {
         };
         parser.current = parser.lex(work, cancel).await?;
         parser.next = parser.lex(work, cancel).await?;
+        invalid(Token::End, parser.current, parser.next, work)?;
         Ok(parser)
     }
     async fn lex(&mut self, work: &mut Work, cancel: &Cancel) -> Result<Token<'a>, Error> {
@@ -97,11 +100,13 @@ impl<'a> Parser<'a> {
                 self.cursor += 1;
             }
             let text = &self.source[start..self.cursor];
-            return Ok(if number {
-                Token::Number(text)
-            } else {
-                Token::Ident(text)
-            });
+            if number {
+                return Ok(Token::Number(text));
+            }
+            if bytes.get(self.cursor) != Some(&b'[') {
+                return Ok(Token::Ident(text));
+            }
+            return self.element(start, work, cancel).await;
         }
         if !ch.is_ascii() {
             self.cursor += self.source[start..].chars().next().ok_or(2)?.len_utf8();
@@ -111,7 +116,7 @@ impl<'a> Parser<'a> {
         match ch {
             b'(' => Ok(Token::Open),
             b')' => Ok(Token::Close),
-            b'[' | b']' | b'`' => Ok(Token::Unsupported),
+            b'`' => Ok(Token::Unsupported),
             _ => {
                 for &op in OPS {
                     if self.source[start..].starts_with(op) {
@@ -123,6 +128,30 @@ impl<'a> Parser<'a> {
             }
         }
     }
+    /// Matches nested brackets up to the subscript's closing `]`, as Bash's
+    /// expr_skipsubscript does. The cursor starts on the opening `[`.
+    async fn element(
+        &mut self,
+        start: usize,
+        work: &mut Work,
+        cancel: &Cancel,
+    ) -> Result<Token<'a>, Error> {
+        let bytes = self.source.as_bytes();
+        let mut depth = 0usize;
+        while let Some(&byte) = bytes.get(self.cursor) {
+            work.checkpoint(cancel).await?;
+            self.cursor += 1;
+            match byte {
+                b'[' => depth += 1,
+                b']' => depth -= 1,
+                _ => continue,
+            }
+            if depth == 0 {
+                return Ok(Token::Element(&self.source[start..self.cursor]));
+            }
+        }
+        fault("bad array subscript", work)
+    }
     async fn advance(&mut self, work: &mut Work, cancel: &Cancel) -> Result<(), Error> {
         if let Some(tokens) = &self.cached {
             self.current = self.next;
@@ -133,10 +162,39 @@ impl<'a> Parser<'a> {
                 .unwrap_or(Token::End);
             return Ok(());
         }
+        let previous = self.current;
         self.current = self.next;
         self.next = self.lex(work, cancel).await?;
-        Ok(())
+        invalid(previous, self.current, self.next, work)
     }
+}
+
+/// Bash rejects a character that starts no token as soon as it reads it as
+/// the current token, so a postfix write before it lands and enclosing
+/// operators do not. Reading a variable also peeks at the token after it.
+fn invalid(
+    previous: Token<'_>,
+    current: Token<'_>,
+    next: Token<'_>,
+    work: &mut Work,
+) -> Result<(), Error> {
+    let peeked = matches!(current, Token::Ident(_) | Token::Element(_)) && next == Token::Invalid;
+    if current != Token::Invalid && !peeked {
+        return Ok(());
+    }
+    let operand = peeked
+        || matches!(
+            previous,
+            Token::Number(_) | Token::Ident(_) | Token::Element(_) | Token::Close
+        );
+    fault(
+        if operand {
+            "syntax error: invalid arithmetic operator"
+        } else {
+            "syntax error: operand expected"
+        },
+        work,
+    )
 }
 
 pub(crate) struct Program<'a> {
@@ -171,8 +229,11 @@ impl<'a> Program<'a> {
             cached_index: 0,
         };
         let mut tokens = Vec::new();
+        let mut previous = Token::End;
         loop {
             let token = lexer.lex(work, cancel).await?;
+            invalid(previous, token, Token::End, work)?;
+            previous = token;
             tokens.push(token);
             if token == Token::End {
                 break;
@@ -346,23 +407,36 @@ fn parse<'a, 's: 'a>(
         // Capture compound-assignment's old value before the RHS mutates it.
         // Plain '=' never recursively evaluates its unused old value.
         let mut value = if min <= 1
-            && let (Token::Ident(name), Token::Op(op)) = (p.current, p.next)
+            && let Some(operand) = Operand::of(p.current)
+            && let Token::Op(op) = p.next
             && assignment(op)
         {
             p.advance(work, cancel).await?;
             p.advance(work, cancel).await?;
-            let old = if op == "=" {
-                0
+            // Bash reads a compound target, resolving its subscript, before the
+            // right side. Plain '=' resolves its subscript after the right side.
+            let target = if op == "=" {
+                None
             } else {
-                read(name, active, state, cancel, max, work, depth + 1).await?
+                Some(slot(operand, true, active, state, cancel, max, work).await?)
+            };
+            let old = if let Some(target) = target {
+                fetch(target, state, cancel, max, work, depth + 1).await?
+            } else {
+                0
             };
             let rhs = parse(p, (1, active), state, cancel, max, work, depth + 1).await?;
+            let target = if let Some(target) = target {
+                target
+            } else {
+                slot(operand, false, active, state, cancel, max, work).await?
+            };
             let result = if op == "=" {
                 rhs
             } else {
                 binary(&op[..op.len() - 1], old, rhs, active, work)?
             };
-            store(name, result, active, state, cancel, max, work).await?;
+            put(target, result, state, cancel, max, work).await?;
             result
         } else {
             unary(p, active, state, cancel, max, work, depth + 1).await?
@@ -449,16 +523,17 @@ fn unary<'a, 's: 'a>(
         }
         work.checkpoint(cancel).await?;
         if let Token::Op(op @ ("++" | "--")) = p.current {
-            if let Token::Ident(name) = p.next {
+            if let Some(operand) = Operand::of(p.next) {
                 p.advance(work, cancel).await?;
-                p.advance(work, cancel).await?;
-                let old = read(name, active, state, cancel, max, work, depth + 1).await?;
+                let target = slot(operand, true, active, state, cancel, max, work).await?;
+                let old = fetch(target, state, cancel, max, work, depth + 1).await?;
                 let value = if op == "++" {
                     old.wrapping_add(1)
                 } else {
                     old.wrapping_sub(1)
                 };
-                store(name, value, active, state, cancel, max, work).await?;
+                put(target, value, state, cancel, max, work).await?;
+                p.advance(work, cancel).await?;
                 return Ok(value);
             }
             // Two unary signs when there is no identifier after the token.
@@ -480,32 +555,26 @@ fn unary<'a, 's: 'a>(
                 _ => value,
             });
         }
+        // A postfix write lands before the token after it is read.
+        if let Some(operand) = Operand::of(p.current) {
+            let target = slot(operand, true, active, state, cancel, max, work).await?;
+            let value = fetch(target, state, cancel, max, work, depth + 1).await?;
+            if let Token::Op(op @ ("++" | "--")) = p.next {
+                p.advance(work, cancel).await?;
+                let next = if op == "++" {
+                    value.wrapping_add(1)
+                } else {
+                    value.wrapping_sub(1)
+                };
+                put(target, next, state, cancel, max, work).await?;
+            }
+            p.advance(work, cancel).await?;
+            return Ok(value);
+        }
         match p.current {
             Token::Number(text) => {
                 let value = number(text, work, cancel).await?;
                 p.advance(work, cancel).await?;
-                Ok(value)
-            }
-            Token::Ident(name) => {
-                p.advance(work, cancel).await?;
-                let value = read(name, active, state, cancel, max, work, depth + 1).await?;
-                if let Token::Op(op @ ("++" | "--")) = p.current {
-                    p.advance(work, cancel).await?;
-                    store(
-                        name,
-                        if op == "++" {
-                            value.wrapping_add(1)
-                        } else {
-                            value.wrapping_sub(1)
-                        },
-                        active,
-                        state,
-                        cancel,
-                        max,
-                        work,
-                    )
-                    .await?;
-                }
                 Ok(value)
             }
             Token::Open => {
@@ -521,6 +590,195 @@ fn unary<'a, 's: 'a>(
             _ => fault("syntax error: operand expected", work),
         }
     })
+}
+
+/// A variable operand: a scalar name or one `name[subscript]` token.
+#[derive(Clone, Copy)]
+struct Operand<'a> {
+    text: &'a str,
+    name: &'a str,
+    subscript: Option<&'a str>,
+}
+impl<'a> Operand<'a> {
+    fn of(token: Token<'a>) -> Option<Self> {
+        match token {
+            Token::Ident(name) => Some(Self {
+                text: name,
+                name,
+                subscript: None,
+            }),
+            Token::Element(text) => {
+                let (name, rest) = text.split_once('[')?;
+                Some(Self {
+                    text,
+                    name,
+                    subscript: Some(rest.strip_suffix(']')?),
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Where an operand reads and writes once its subscript is evaluated.
+#[derive(Clone, Copy)]
+enum Slot<'a> {
+    /// Unevaluated branches neither read, write nor evaluate subscripts.
+    Skipped,
+    Scalar(&'a str),
+    Element(&'a str, i64),
+    /// A subscript Bash reports by this name; the element reads as 0.
+    Rejected(&'a str),
+}
+
+/// Resolves an operand like Bash's expr_streval and get_array_value. Under
+/// nounset a read of a missing array fails before its subscript is evaluated.
+/// A failing subscript discards the command, even inside `((` or let.
+async fn slot<'a>(
+    operand: Operand<'a>,
+    read: bool,
+    active: bool,
+    state: &SharedState,
+    cancel: &Cancel,
+    max: usize,
+    work: &mut Work,
+) -> Result<Slot<'a>, Error> {
+    let name = operand.name;
+    let Some(subscript) = operand.subscript.filter(|_| active) else {
+        return Ok(if active {
+            Slot::Scalar(name)
+        } else {
+            Slot::Skipped
+        });
+    };
+    State::admit_scalar_access(state, name, cancel, work).await?;
+    if read && unbound_array(name, &state.borrow()) {
+        work.admit_storage(name.len().saturating_add(128))?;
+        return Err(Error::Unbound {
+            name: name.to_owned(),
+            line: None,
+        });
+    }
+    if matches!(subscript, "" | "@" | "*") {
+        return Ok(Slot::Rejected(operand.text));
+    }
+    let index = evaluate(subscript, state, cancel, max, work)
+        .await
+        .map_err(Error::in_expansion)?;
+    if index >= 0 {
+        return Ok(Slot::Element(name, index));
+    }
+    let resolved = negative_index(name, index, &state.borrow());
+    Ok(resolved.map_or(Slot::Rejected(name), |index| Slot::Element(name, index)))
+}
+
+fn indexed(name: &str, state: &State) -> bool {
+    matches!(state.binding(name), Some(Binding::Indexed(_)))
+}
+
+fn unbound_array(name: &str, state: &State) -> bool {
+    state.nounset && name != "PIPESTATUS" && state.binding(name).is_none()
+}
+
+/// Negative subscripts count back from an indexed array's last element.
+/// Bash rejects them for scalars and for counts reaching before the start.
+fn negative_index(name: &str, index: i64, state: &State) -> Option<i64> {
+    if name == "PIPESTATUS" {
+        let count = i64::try_from(state.pipeline_status().len()).ok()?;
+        return count.checked_add(index).filter(|index| *index >= 0);
+    }
+    let binding = state.binding(name)?;
+    match binding {
+        Binding::Indexed(_) => binding.resolve_index(index),
+        Binding::Scalar(_) => None,
+    }
+}
+
+async fn fetch(
+    slot: Slot<'_>,
+    state: &SharedState,
+    cancel: &Cancel,
+    max: usize,
+    work: &mut Work,
+    depth: usize,
+) -> Result<i64, Error> {
+    match slot {
+        Slot::Skipped => Ok(0),
+        Slot::Rejected(name) => {
+            work.diagnose(name, "bad array subscript", cancel).await?;
+            Ok(0)
+        }
+        Slot::Scalar(name) => read(name, true, state, cancel, max, work, depth).await,
+        Slot::Element(name, index) => {
+            read_element(name, index, state, cancel, max, work, depth).await
+        }
+    }
+}
+
+async fn put(
+    slot: Slot<'_>,
+    value: i64,
+    state: &SharedState,
+    cancel: &Cancel,
+    max: usize,
+    work: &mut Work,
+) -> Result<(), Error> {
+    match slot {
+        Slot::Skipped => Ok(()),
+        Slot::Scalar(name) => store(name, value, true, state, cancel, max, work).await,
+        // An indexed array's element 0 is its scalar value, so the durable
+        // scalar write covers it exactly.
+        Slot::Element(name, 0) if indexed(name, &state.borrow()) => {
+            store(name, value, true, state, cancel, max, work).await
+        }
+        // Other element writes wait for a durable State operation that keeps
+        // prefix frames, locals, readonly and the assignment journal consistent.
+        Slot::Element(..) | Slot::Rejected(_) => Err(2.into()),
+    }
+}
+
+/// An element's text is itself an expression, guarded against recursion per
+/// resolved element. Missing and empty elements read as 0 without evaluation.
+async fn read_element(
+    name: &str,
+    index: i64,
+    state: &SharedState,
+    cancel: &Cancel,
+    max: usize,
+    work: &mut Work,
+    depth: usize,
+) -> Result<i64, Error> {
+    let value = {
+        let s = state.borrow();
+        if name == "PIPESTATUS" {
+            work.admit_storage(20)?;
+            usize::try_from(index)
+                .ok()
+                .and_then(|index| s.pipeline_status().get(index))
+                .map(i32::to_string)
+                .unwrap_or_default()
+        } else {
+            let value = s.array_element(name, index).unwrap_or("");
+            if value.len() > max {
+                return Err(2.into());
+            }
+            work.admit_storage(value.len())?;
+            value.to_owned()
+        }
+    };
+    if value.is_empty() {
+        return Ok(0);
+    }
+    let key_bytes = name.len().saturating_add(22);
+    work.admit_storage(key_bytes)?;
+    let key = format!("{name}[{index}]");
+    let entered = work.enter_scalar_arithmetic(&key, cancel).await;
+    drop(key);
+    work.release_storage(key_bytes);
+    entered?;
+    let result = expression(&value, state, cancel, max, work, depth).await;
+    work.leave_scalar_arithmetic();
+    result
 }
 
 async fn read(

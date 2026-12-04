@@ -1,0 +1,557 @@
+{
+  "schema": 1,
+  "bash": "5.3.15(1)-release",
+  "provenance": {
+    "version": "GNU bash, version 5.3.15(1)-release (x86_64-pc-linux-gnu)",
+    "binarySha256": "575e03ac834b739349a4484de481abcd06a6f7193cefc795260a32a1943f20a5",
+    "recordedAt": "2026-10-23T07:48:08.680607+00:00",
+    "base": "04ca4c1489aa349c4e57327684a24ebf8a9f726c",
+    "directIDs": [
+      "oils:arith:339",
+      "oils:arith:519",
+      "oils:arith:534",
+      "oils:arith:629",
+      "oils:arith:681",
+      "oils:arith:932",
+      "oils:arith:958",
+      "oils:arith:980",
+      "oils:arith:1002",
+      "oils:arith-context:12",
+      "oils:arith-context:46",
+      "oils:arith-context:115",
+      "oils:dparen:28",
+      "oils:for-expr:96",
+      "oils:bugs:263",
+      "oils:bugs:392",
+      "brush-suite:arithmetic:26",
+      "brush-suite:arithmetic:33",
+      "brush-suite:arithmetic:36",
+      "bashkit-suite:arith-dynamic:46",
+      "bashkit-suite:arith-dynamic:55",
+      "bashkit-suite:bashbox-arithmetic-array:32",
+      "bashkit-suite:arith-array-lvalue:63"
+    ],
+    "scope": "Frozen builtins-only arithmetic candidates, whose recordings match the frozen oracle, plus local GNU Bash controls. Stdout and status only. CI never runs live Bash."
+  },
+  "env": {
+    "PATH": "/usr/bin:/bin",
+    "HOME": "/home/user",
+    "TMP": "/tmp/spec",
+    "PWD": "/tmp/spec",
+    "SH": "bash",
+    "LC_ALL": "C.UTF-8"
+  },
+  "cases": [
+    {
+      "id": "oils:arith:339",
+      "script": "array=(1 2 3 4)\necho $((array[1] + array[2]*3))\n\n",
+      "status": 0,
+      "stdoutHex": "31310a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "oils:arith:519",
+      "script": "(( 1[2] = 3 ))\necho \"status=$?\"\n\n\n\n\n",
+      "status": 0,
+      "stdoutHex": "7374617475733d310a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAoKDogMVsyXSA9IDMgOiBhcml0aG1ldGljIHN5bnRheCBlcnJvcjogaW52YWxpZCBhcml0aG1ldGljIG9wZXJhdG9yIChlcnJvciB0b2tlbiBpcyAiWzJdID0gMyAiKQo="
+    },
+    {
+      "id": "oils:arith:534",
+      "script": "(( a[1][2] = 3 ))\necho \"status=$?\"\n\n",
+      "status": 0,
+      "stdoutHex": "7374617475733d310a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAoKDogYVsxXVsyXSA9IDMgOiBhcml0aG1ldGljIHN5bnRheCBlcnJvcjogaW52YWxpZCBhcml0aG1ldGljIG9wZXJhdG9yIChlcnJvciB0b2tlbiBpcyAiWzJdID0gMyAiKQo="
+    },
+    {
+      "id": "oils:arith:629",
+      "script": "a=(1 2 3)\necho $(( a[1] ))\necho $(( a[1][1] ))\n",
+      "status": 1,
+      "stdoutHex": "320a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAzOiBhWzFdWzFdIDogYXJpdGhtZXRpYyBzeW50YXggZXJyb3I6IGludmFsaWQgYXJpdGhtZXRpYyBvcGVyYXRvciAoZXJyb3IgdG9rZW4gaXMgIlsxXSAiKQo="
+    },
+    {
+      "id": "oils:arith:681",
+      "script": "a=(4 5 6)\n\n\necho $(( a, last = a[2], 42 ))\necho last=$last\n\n",
+      "status": 0,
+      "stdoutHex": "34320a6c6173743d360a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "oils:arith:932",
+      "script": "case $SH in dash) exit ;; esac\n\necho ARITH $(( undef[0] ))\necho status=$?\necho\n\n(( undef[0] ))\necho status=$?\necho\n\necho UNDEF ${undef[0]}\necho status=$?\n\n",
+      "status": 0,
+      "stdoutHex": "415249544820300a7374617475733d300a0a7374617475733d310a0a554e4445460a7374617475733d300a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "oils:arith:958",
+      "script": "case $SH in dash) exit ;; esac\n\nset -o nounset\necho UNSET $(( undef[0] ))\necho status=$?\n\n",
+      "status": 127,
+      "stdoutHex": "",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSA0OiB1bmRlZjogdW5ib3VuZCB2YXJpYWJsZQo="
+    },
+    {
+      "id": "oils:arith:980",
+      "script": "case $SH in dash) exit ;; esac\n\ns='abc'\necho abc $(( s[0] )) $(( s[1] ))\necho status=$?\necho\n\n(( s[0] ))\necho status=$?\necho\n\n",
+      "status": 0,
+      "stdoutHex": "616263203020300a7374617475733d300a0a7374617475733d310a0a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "oils:arith:1002",
+      "script": "case $SH in dash) exit ;; esac\n\ns='42'\necho 42 $(( s[0] )) $(( s[1] ))\necho status=$?\n\n",
+      "status": 0,
+      "stdoutHex": "343220343220300a7374617475733d300a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "oils:arith-context:12",
+      "script": "a=(1 2 3)\necho ${a[a[0]]} ${a[a[a[0]]]}\n\n",
+      "status": 0,
+      "stdoutHex": "3220330a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "oils:arith-context:46",
+      "script": "a=(1 2 3)\na[a[1]]=X\necho ${a[@]}\n\n",
+      "status": 0,
+      "stdoutHex": "31203220580a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "oils:arith-context:115",
+      "script": "a[0]=$[1+3]\nb[0]=$[b[0]]\nc[0]=$[b[0]]\necho ${c[0]}\n\n",
+      "status": 0,
+      "stdoutHex": "300a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "oils:dparen:28",
+      "script": "a=(4 5 6)\n(( sum = a[0] + a[1] + a[2] ))\necho $sum\n\n",
+      "status": 0,
+      "stdoutHex": "31350a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "oils:for-expr:96",
+      "script": "for ((i = '3';  i < '5';  ++i)); do echo $i; done\nfor ((i = \"3\";  i < \"5\";  ++i)); do echo $i; done\nfor ((i = $'3'; i < $'5'; ++i)); do echo $i; done\nfor ((i = $\"3\"; i < $\"5\"; ++i)); do echo $i; done\n\n",
+      "status": 0,
+      "stdoutHex": "330a340a330a340a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAoKDogaSA9ICczJzogYXJpdGhtZXRpYyBzeW50YXggZXJyb3I6IG9wZXJhbmQgZXhwZWN0ZWQgKGVycm9yIHRva2VuIGlzICInMyciKQovdXNyL2Jpbi9iYXNoOiBsaW5lIDM6ICgoOiBpID0gJzMnOiBhcml0aG1ldGljIHN5bnRheCBlcnJvcjogb3BlcmFuZCBleHBlY3RlZCAoZXJyb3IgdG9rZW4gaXMgIiczJyIpCg=="
+    },
+    {
+      "id": "oils:bugs:263",
+      "script": "as_fn_arith ()\n{\n    as_val=$(( $* ))\n}\nas_fn_arith 1 + 1\necho $as_val\n\n",
+      "status": 0,
+      "stdoutHex": "320a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "oils:bugs:392",
+      "script": "as_fn_arith() {\n  as_val=$(( $* ))\n}\n\nas_fn_arith 0 + 1\necho as_val=$as_val\n",
+      "status": 0,
+      "stdoutHex": "61735f76616c3d310a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "brush-suite:arithmetic:26",
+      "script": "arr=(10 20 30)\necho \"Array elem: $[arr[1] + 5]\"\n",
+      "status": 0,
+      "stdoutHex": "417272617920656c656d3a2032350a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "brush-suite:arithmetic:33",
+      "script": "a=(5 6)\necho $[ a[1] + 1 ] $[a[a[0]-4]*2] $[ a[1]*a[0] ]\n",
+      "status": 0,
+      "stdoutHex": "372031322033300a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "brush-suite:arithmetic:36",
+      "script": "a=(1 2)\necho $(( a[ 1 ] )) $(( a[ a[0] ] ))\n",
+      "status": 0,
+      "stdoutHex": "3220320a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "bashkit-suite:arith-dynamic:46",
+      "script": "arr=(10 20 30 40)\ni=2\necho $(( arr[i] ))\n",
+      "status": 0,
+      "stdoutHex": "33300a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "bashkit-suite:arith-dynamic:55",
+      "script": "arr=(10 20 30 40)\necho $(( arr[1+1] ))\n",
+      "status": 0,
+      "stdoutHex": "33300a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "bashkit-suite:bashbox-arithmetic-array:32",
+      "script": "a=(1 2); echo $((a[])) $((a[]+1))\n",
+      "status": 0,
+      "stdoutHex": "3020310a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiBhW106IGJhZCBhcnJheSBzdWJzY3JpcHQKL3Vzci9iaW4vYmFzaDogbGluZSAxOiBhW106IGJhZCBhcnJheSBzdWJzY3JpcHQKL3Vzci9iaW4vYmFzaDogbGluZSAxOiBhW106IGJhZCBhcnJheSBzdWJzY3JpcHQKL3Vzci9iaW4vYmFzaDogbGluZSAxOiBhW106IGJhZCBhcnJheSBzdWJzY3JpcHQK"
+    },
+    {
+      "id": "bashkit-suite:arith-array-lvalue:63",
+      "script": "a=(6 1); ((--a[0])); echo \"${a[0]}\"\n",
+      "status": 0,
+      "stdoutHex": "350a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "read-forms",
+      "script": "a=(5 6 7); i=1; echo $((a[i+1] + a[0])) $((a[a[0]-4])) $(( a[-1] )) $(( a[ 1 ] )) $((a[0x1])) $((a[2#1]))",
+      "status": 0,
+      "stdoutHex": "3132203620372036203620360a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "read-missing",
+      "script": "a=(1 2); echo $((a[5])) $((b[2])) $((a[1]+b[0]))",
+      "status": 0,
+      "stdoutHex": "30203020320a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "read-scalar-element",
+      "script": "s=42; echo $((s[0])) $((s[1])); s=abc; echo $((s[0])) $((s))",
+      "status": 0,
+      "stdoutHex": "343220300a3020300a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "read-element-expression",
+      "script": "a=(x 3); x=a[1]; echo $((a[0])) $((x))",
+      "status": 0,
+      "stdoutHex": "3320330a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "read-nested-parameter-subscript",
+      "script": "a=(1 2 3); echo ${a[a[0]]} ${a[a[a[0]]]}",
+      "status": 0,
+      "stdoutHex": "3220330a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "read-ternary-and-comma",
+      "script": "a=(4 5 6); echo $(( a[1] ? a[0] : 9 )) $(( a, last = a[2], 42 )) $last",
+      "status": 0,
+      "stdoutHex": "3420343220360a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "read-skipped-subscript",
+      "script": "a=(1 2); i=5; echo $(( 0 && a[i++] )) $(( 1 || a[i++] )) $i",
+      "status": 0,
+      "stdoutHex": "30203120350a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "read-negative-out-of-range",
+      "script": "a=(1 2 3); echo $((a[-4]+1)); echo st=$?",
+      "status": 0,
+      "stdoutHex": "310a73743d300a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiBhOiBiYWQgYXJyYXkgc3Vic2NyaXB0Cg=="
+    },
+    {
+      "id": "read-negative-scalar",
+      "script": "s=5; echo $((s[-1])); echo st=$?",
+      "status": 0,
+      "stdoutHex": "300a73743d300a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiBzOiBiYWQgYXJyYXkgc3Vic2NyaXB0Cg=="
+    },
+    {
+      "id": "read-empty-subscript",
+      "script": "a=(1 2); echo $((a[])) $((a[]+1)); echo st=$?",
+      "status": 0,
+      "stdoutHex": "3020310a73743d300a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiBhW106IGJhZCBhcnJheSBzdWJzY3JpcHQKL3Vzci9iaW4vYmFzaDogbGluZSAxOiBhW106IGJhZCBhcnJheSBzdWJzY3JpcHQKL3Vzci9iaW4vYmFzaDogbGluZSAxOiBhW106IGJhZCBhcnJheSBzdWJzY3JpcHQKL3Vzci9iaW4vYmFzaDogbGluZSAxOiBhW106IGJhZCBhcnJheSBzdWJzY3JpcHQK"
+    },
+    {
+      "id": "read-all-subscript",
+      "script": "a=(1 2); echo $((a[@])) $((a[*]+1)); echo st=$?",
+      "status": 0,
+      "stdoutHex": "3020310a73743d300a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiBhW0BdOiBiYWQgYXJyYXkgc3Vic2NyaXB0Ci91c3IvYmluL2Jhc2g6IGxpbmUgMTogYVsqXTogYmFkIGFycmF5IHN1YnNjcmlwdAo="
+    },
+    {
+      "id": "read-pipestatus",
+      "script": "true | false; echo $((PIPESTATUS[1])) $((PIPESTATUS[-1])) $((PIPESTATUS[-2]))",
+      "status": 0,
+      "stdoutHex": "31203120300a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "read-recursion",
+      "script": "a=(\"a[1]\" \"a[0]\"); echo $((a[0])); echo after",
+      "status": 1,
+      "stdoutHex": "",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiBhWzFdOiBleHByZXNzaW9uIHJlY3Vyc2lvbiBsZXZlbCBleGNlZWRlZCAoZXJyb3IgdG9rZW4gaXMgImFbMV0iKQo="
+    },
+    {
+      "id": "read-nounset-missing-array",
+      "script": "set -u; a=(1); echo $((a[5])); echo $((b[0])); echo after",
+      "status": 127,
+      "stdoutHex": "300a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiBiOiB1bmJvdW5kIHZhcmlhYmxlCg=="
+    },
+    {
+      "id": "read-conditional-operands",
+      "script": "a=(1 2); [[ a[1] -eq 2 ]] && echo yes; [[ a[0] -lt a[1] ]] && echo lt",
+      "status": 0,
+      "stdoutHex": "7965730a6c740a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "read-let",
+      "script": "a=(1 2); let \"x=a[1]\" \"y=a[0]+x\"; echo $x $y",
+      "status": 0,
+      "stdoutHex": "3220330a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "read-arithmetic-for",
+      "script": "a=(1 2); for ((i=0; i<2; i++)); do echo $((a[i])); done; for ((i=0; a[i] < 2; i++)); do echo i=$i; done",
+      "status": 0,
+      "stdoutHex": "310a320a693d300a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "read-legacy-brackets",
+      "script": "arr=(10 20 30); echo $[arr[1] + 5] $[ arr[arr[0]/10] ]",
+      "status": 0,
+      "stdoutHex": "32352032300a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "read-dollar-subscript",
+      "script": "a=(9 8); k=1; echo $((a[k]*2)) $((a[$k])) $((a[$((k-1))]))",
+      "status": 0,
+      "stdoutHex": "3136203820390a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "error-unclosed-command",
+      "script": "a=(1 2); (( a[1 )); echo st=$?",
+      "status": 0,
+      "stdoutHex": "73743d310a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAoKDogYVsxIDogYmFkIGFycmF5IHN1YnNjcmlwdCAoZXJyb3IgdG9rZW4gaXMgImFbMSAiKQo="
+    },
+    {
+      "id": "error-unclosed-expansion",
+      "script": "a=(1 2); echo $((a[1)); echo after",
+      "status": 1,
+      "stdoutHex": "",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiBhWzE6IGJhZCBhcnJheSBzdWJzY3JpcHQgKGVycm9yIHRva2VuIGlzICJhWzEiKQo="
+    },
+    {
+      "id": "error-number-subscript",
+      "script": "(( 1[2] = 3 )); echo st=$?",
+      "status": 0,
+      "stdoutHex": "73743d310a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAoKDogMVsyXSA9IDMgOiBhcml0aG1ldGljIHN5bnRheCBlcnJvcjogaW52YWxpZCBhcml0aG1ldGljIG9wZXJhdG9yIChlcnJvciB0b2tlbiBpcyAiWzJdID0gMyAiKQo="
+    },
+    {
+      "id": "error-space-before-subscript",
+      "script": "a=(1 2); (( a [1] )); echo st=$?",
+      "status": 0,
+      "stdoutHex": "73743d310a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAoKDogYSBbMV0gOiBhcml0aG1ldGljIHN5bnRheCBlcnJvcjogaW52YWxpZCBhcml0aG1ldGljIG9wZXJhdG9yIChlcnJvciB0b2tlbiBpcyAiWzFdICIpCg=="
+    },
+    {
+      "id": "error-double-subscript",
+      "script": "a=(1 2 3); echo $(( a[1] )); echo $(( a[1][1] )); echo after",
+      "status": 1,
+      "stdoutHex": "320a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiBhWzFdWzFdIDogYXJpdGhtZXRpYyBzeW50YXggZXJyb3I6IGludmFsaWQgYXJpdGhtZXRpYyBvcGVyYXRvciAoZXJyb3IgdG9rZW4gaXMgIlsxXSAiKQo="
+    },
+    {
+      "id": "error-stray-close",
+      "script": "a=(1 2); (( a[1]] )); echo st=$?",
+      "status": 0,
+      "stdoutHex": "73743d310a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAoKDogYVsxXV0gOiBhcml0aG1ldGljIHN5bnRheCBlcnJvcjogaW52YWxpZCBhcml0aG1ldGljIG9wZXJhdG9yIChlcnJvciB0b2tlbiBpcyAiXSAiKQo="
+    },
+    {
+      "id": "error-subscript-command-fatal",
+      "script": "a=(1 2); (( a[1/0] )); echo st=$?",
+      "status": 1,
+      "stdoutHex": "",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAxLzA6IGRpdmlzaW9uIGJ5IDAgKGVycm9yIHRva2VuIGlzICIwIikK"
+    },
+    {
+      "id": "error-subscript-let-fatal",
+      "script": "let 'x=a[1/0]'; echo st=$?",
+      "status": 1,
+      "stdoutHex": "",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAxLzA6IGRpdmlzaW9uIGJ5IDAgKGVycm9yIHRva2VuIGlzICIwIikK"
+    },
+    {
+      "id": "error-trailing-operand",
+      "script": "a=(1 2 3); echo $((a[1]a)); echo after",
+      "status": 1,
+      "stdoutHex": "",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiBhWzFdYTogYXJpdGhtZXRpYyBzeW50YXggZXJyb3IgaW4gZXhwcmVzc2lvbiAoZXJyb3IgdG9rZW4gaXMgImEiKQo="
+    },
+    {
+      "id": "positional-joins",
+      "script": "set -- 1 + 2; echo $(( $* )) $(( $@ )) $(( ${*} )) $(( ${@} )) $(( \"$*\" ))",
+      "status": 0,
+      "stdoutHex": "3320332033203320330a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "positional-star-ifs",
+      "script": "set -- 1 2; IFS=+; echo $(( $* )); IFS=; echo $(( $* )); unset IFS; echo $(( $* + 0 ))",
+      "status": 1,
+      "stdoutHex": "330a31320a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAxIDIgKyAwIDogYXJpdGhtZXRpYyBzeW50YXggZXJyb3IgaW4gZXhwcmVzc2lvbiAoZXJyb3IgdG9rZW4gaXMgIjIgKyAwICIpCg=="
+    },
+    {
+      "id": "positional-empty",
+      "script": "set --; echo $(( $* )) $(( $@ ))",
+      "status": 0,
+      "stdoutHex": "3020300a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "positional-at-space-error",
+      "script": "set -- 1 2; echo $(( $@ )); echo after",
+      "status": 1,
+      "stdoutHex": "",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAxIDIgOiBhcml0aG1ldGljIHN5bnRheCBlcnJvciBpbiBleHByZXNzaW9uIChlcnJvciB0b2tlbiBpcyAiMiAiKQo="
+    },
+    {
+      "id": "positional-data-not-quote-removed",
+      "script": "set -- '\"3\"'; echo $(( $* )); echo after",
+      "status": 1,
+      "stdoutHex": "",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAiMyIgOiBhcml0aG1ldGljIHN5bnRheCBlcnJvcjogb3BlcmFuZCBleHBlY3RlZCAoZXJyb3IgdG9rZW4gaXMgIiIzIiAiKQo="
+    },
+    {
+      "id": "positional-function",
+      "script": "f() { as_val=$(( $* )); }; f 0 + 1; echo as_val=$as_val",
+      "status": 0,
+      "stdoutHex": "61735f76616c3d310a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "localized-and-ansi-source",
+      "script": "echo $(( $\"3\" + 1 )); (( $'3' )); echo st=$?",
+      "status": 0,
+      "stdoutHex": "340a73743d310a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAoKDogJzMnIDogYXJpdGhtZXRpYyBzeW50YXggZXJyb3I6IG9wZXJhbmQgZXhwZWN0ZWQgKGVycm9yIHRva2VuIGlzICInMycgIikK"
+    },
+    {
+      "id": "for-quoted-clauses",
+      "script": "for ((i = \"1\"; i < \"3\"; i++)); do echo $i; done; x=2; for ((i = 0; i < \"$x\"; i++)); do echo x$i; done",
+      "status": 0,
+      "stdoutHex": "310a320a78300a78310a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "for-localized-clauses",
+      "script": "for ((i = $\"3\"; i < $\"5\"; ++i)); do echo $i; done; echo st=$?",
+      "status": 0,
+      "stdoutHex": "330a340a73743d300a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "for-ansi-clauses",
+      "script": "for ((i = $'3'; i < $'5'; ++i)); do echo $i; done; echo st=$?",
+      "status": 0,
+      "stdoutHex": "73743d310a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAoKDogaSA9ICczJzogYXJpdGhtZXRpYyBzeW50YXggZXJyb3I6IG9wZXJhbmQgZXhwZWN0ZWQgKGVycm9yIHRva2VuIGlzICInMyciKQo="
+    },
+    {
+      "id": "write-element-zero",
+      "script": "a=(4 5); echo $((a[0]++)) ${a[0]}; ((--a[0], a[-2]+=3)); echo $? ${a[@]}",
+      "status": 0,
+      "stdoutHex": "3420350a30203720350a",
+      "stderrBase64": ""
+    },
+    {
+      "id": "write-element-zero-readonly",
+      "script": "a=(1 2); readonly a; (( a[0]=5 )); echo st=$? ${a[0]}",
+      "status": 0,
+      "stdoutHex": "73743d3120310a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiBhOiByZWFkb25seSB2YXJpYWJsZQo="
+    },
+    {
+      "id": "invalid-character-timing",
+      "script": "(( a = 3 + 4 # c\n)); echo \"$?\" \"[$a]\"; (( x=1, y=2 # )); echo \"$?\" \"[$x]\" \"[$y]\"; z=5; (( z++ @ )); echo \"$?\" \"$z\"; (( ++z @ )); echo \"$?\" \"$z\"; (( z += 1 @ )); echo \"$?\" \"$z\"",
+      "status": 0,
+      "stdoutHex": "31205b5d0a31205b315d205b5d0a3120360a3120360a3120360a",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAyOiAoKDogYSA9IDMgKyA0ICMgYwo6IGFyaXRobWV0aWMgc3ludGF4IGVycm9yOiBpbnZhbGlkIGFyaXRobWV0aWMgb3BlcmF0b3IgKGVycm9yIHRva2VuIGlzICIjIGMKIikKL3Vzci9iaW4vYmFzaDogbGluZSAyOiAoKDogeD0xLCB5PTIgIyA6IGFyaXRobWV0aWMgc3ludGF4IGVycm9yOiBpbnZhbGlkIGFyaXRobWV0aWMgb3BlcmF0b3IgKGVycm9yIHRva2VuIGlzICIjICIpCi91c3IvYmluL2Jhc2g6IGxpbmUgMjogKCg6IHorKyBAIDogYXJpdGhtZXRpYyBzeW50YXggZXJyb3I6IGludmFsaWQgYXJpdGhtZXRpYyBvcGVyYXRvciAoZXJyb3IgdG9rZW4gaXMgIkAgIikKL3Vzci9iaW4vYmFzaDogbGluZSAyOiAoKDogKyt6IEAgOiBhcml0aG1ldGljIHN5bnRheCBlcnJvcjogaW52YWxpZCBhcml0aG1ldGljIG9wZXJhdG9yIChlcnJvciB0b2tlbiBpcyAiQCAiKQovdXNyL2Jpbi9iYXNoOiBsaW5lIDI6ICgoOiB6ICs9IDEgQCA6IGFyaXRobWV0aWMgc3ludGF4IGVycm9yOiBpbnZhbGlkIGFyaXRobWV0aWMgb3BlcmF0b3IgKGVycm9yIHRva2VuIGlzICJAICIpCg=="
+    },
+    {
+      "id": "invalid-character-expansion",
+      "script": "echo $((\n1 + 2  # not a comment\n)); echo after",
+      "status": 1,
+      "stdoutHex": "",
+      "stderrBase64": "L3Vzci9iaW4vYmFzaDogbGluZSAxOiAKMSArIDIgICMgbm90IGEgY29tbWVudAo6IGFyaXRobWV0aWMgc3ludGF4IGVycm9yOiBpbnZhbGlkIGFyaXRobWV0aWMgb3BlcmF0b3IgKGVycm9yIHRva2VuIGlzICIjIG5vdCBhIGNvbW1lbnQKIikK"
+    }
+  ],
+  "pending": [
+    {
+      "id": "write-increment",
+      "script": "a=(1 2); ((a[1]++))",
+      "status": 0,
+      "stdoutHex": "",
+      "stderrBase64": "",
+      "engineStatus": 2,
+      "reason": "Arithmetic element writes wait for a durable State element-write operation."
+    },
+    {
+      "id": "write-assignment-expansion",
+      "script": "a=(1 2); : $((a[1]=5))",
+      "status": 0,
+      "stdoutHex": "",
+      "stderrBase64": "",
+      "engineStatus": 2,
+      "reason": "Arithmetic element writes wait for a durable State element-write operation."
+    },
+    {
+      "id": "write-compound",
+      "script": "a=(1 2); i=1; ((a[i]+=5))",
+      "status": 0,
+      "stdoutHex": "",
+      "stderrBase64": "",
+      "engineStatus": 2,
+      "reason": "Arithmetic element writes wait for a durable State element-write operation."
+    },
+    {
+      "id": "write-let",
+      "script": "a=(1 3); let a[1]++",
+      "status": 0,
+      "stdoutHex": "",
+      "stderrBase64": "",
+      "engineStatus": 2,
+      "reason": "Arithmetic element writes wait for a durable State element-write operation."
+    },
+    {
+      "id": "write-missing-array",
+      "script": "((b[0]=7))",
+      "status": 0,
+      "stdoutHex": "",
+      "stderrBase64": "",
+      "engineStatus": 2,
+      "reason": "Creating an indexed array from an arithmetic element write waits for a durable State element-write operation."
+    },
+    {
+      "id": "write-scalar-element",
+      "script": "s=5; ((s[0]=7))",
+      "status": 0,
+      "stdoutHex": "",
+      "stderrBase64": "",
+      "engineStatus": 2,
+      "reason": "Converting a scalar to an indexed array waits for a durable State element-write operation."
+    }
+  ]
+}

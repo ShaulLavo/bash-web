@@ -56,6 +56,11 @@ pub(super) enum Piece<'a> {
         at: bool,
         protected: bool,
     },
+    /// Arithmetic source joins `$@` with spaces and `$*` with IFS, like a
+    /// quoted scalar word; the joined values are data, never quote-removed.
+    ArithmeticPositional {
+        at: bool,
+    },
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Quote {
@@ -273,6 +278,14 @@ impl<'a> Scanner<'a> {
             Some('!') => {
                 self.take();
             }
+            // Bash reads `$"..."` as `"..."` and `$'...'` as a literal `'...'`.
+            Some('\'' | '"') if self.context == Context::Arithmetic => {
+                return Ok(self.text("", true));
+            }
+            Some('@' | '*') if self.context == Context::Arithmetic => {
+                let at = self.take() == Some("@");
+                return Ok(Piece::ArithmeticPositional { at });
+            }
             Some('\'' | '"' | '@' | '*' | '$' | '-') => return Err(2.into()),
             _ => return Ok(self.text("$", self.protected())),
         }
@@ -282,6 +295,11 @@ impl<'a> Scanner<'a> {
             return Ok(Piece::Positional {
                 at: token == "${@}",
                 protected: self.protected(),
+            });
+        }
+        if self.context == Context::Arithmetic && matches!(token, "${@}" | "${*}") {
+            return Ok(Piece::ArithmeticPositional {
+                at: token == "${@}",
             });
         }
         validate_token(token, work)?;

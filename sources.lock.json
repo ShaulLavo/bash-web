@@ -1320,8 +1320,24 @@
       "controls": "Add shared native/WASI controls for protected-dollar syntax errors in unquoted and double-quoted arithmetic expansions, escaped variants, absence of nested assignment effects, no dispatch/output, exact status 1 and next-submission recovery. Positive controls retain active quoted nested arithmetic, completed writes and the existing parameter-operand quote rule. Arithmetic commands retain nonfatal status 1 and execute the following command. Parser API controls require exact original expression source through all three parsing entry points.",
       "verification": "Source-prepared only. Coordinator-owned exact 8dd11b8 CLI brace seed 1/42 reports each contain two status/stdout mismatches for protected double-quoted dollars in arithmetic. No candidate build, native/WASI tests, CLI sweep, browser, score or timing acceptance has run for this repair. Local verification is installed-toolchain rustfmt and static JSON/diff checks only. Generators, fixtures, scripts, plans, limits, timeouts and stack sizes are unchanged by this repair."
     },
+    "elementReads": {
+      "classification": "Original GNU Bash 5.3.15 semantic adapter for arithmetic element operands, positional joins and arithmetic for-clause source. No upstream implementation consulted or copied.",
+      "implementationDestinations": [
+        "shell/engine/src/arithmetic.rs",
+        "shell/engine/src/expand.rs",
+        "shell/engine/src/expand/operand.rs",
+        "shell/engine/src/interpreter/control.rs"
+      ],
+      "testDestinations": [
+        "shell/engine/tests/words/arithmetic.rs",
+        "scripts/test-own-shell-arithmetic-elements.ts",
+        "scripts/fixtures/shell-arithmetic-elements.json"
+      ],
+      "change": "Lex name[subscript] as one operand with nested-bracket matching, as Bash's expr_skipsubscript does; an unclosed subscript is a bad-subscript arithmetic error and stray brackets are invalid operators. Selected element reads admit scalar access, enforce nounset on a missing array before the subscript, evaluate the subscript as arithmetic and discard the command on its failure, count negative subscripts back from indexed arrays, and evaluate element text recursively with cycle detection per resolved element. Empty, @, * and out-of-range negative subscripts write Bash's nonfatal diagnostic and read 0. Writes to element 0 of an existing indexed array use the durable scalar write, which state defines as that element; other element writes stay unsupported status 2 until state owns a durable element-write operation. Arithmetic source joins $@ with spaces and $* with the first IFS character as protected data, reads $\"...\" as a double-quoted string and $'...' as literal quotes. Arithmetic for loops evaluate their clauses as written.",
+      "oracle": "Local GNU Bash 5.3.15(1)-release observations in scripts/fixtures/shell-arithmetic-elements.json. CI replays the recording without invoking host Bash. Production Waffle checks exact stdout bytes and status. Diagnostic bytes are recorded for inspection but are not scored."
+    },
     "excluded": [
-      "arrays and subscripts",
+      "array element writes",
       "command/process substitution execution",
       "integer declarations and namerefs",
       "invalid UTF-8 scalar output",

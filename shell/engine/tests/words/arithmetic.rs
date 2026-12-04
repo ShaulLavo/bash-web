@@ -256,8 +256,165 @@ fn substring_utf8_and_special_scalars() {
 #[test]
 fn arithmetic_unavailable_categories_remain_explicit() {
     let rig = Rig::new(Limits::default());
-    assert_eq!(rig.run("args \"$((a[0]))\""), 2);
+    assert_eq!(rig.run("args \"$((a[0]=1))\""), 2);
     assert_eq!(rig.run("args \"${array[@]:1:2}\""), 2);
+}
+
+// GNU Bash 5.3.15 observations, recorded in scripts/fixtures/shell-arithmetic-elements.json.
+#[test]
+fn indexed_elements_read_like_bash() {
+    check(
+        "a=(5 6 7); i=1; args \"$((a[i+1] + a[0]))\" \"$((a[a[0]-4]))\" \"$(( a[-1] ))\" \"$(( a[ 1 ] ))\"",
+        &[&["12", "6", "7", "6"]],
+    );
+    check(
+        "s=42; args \"$((s[0]))\" \"$((s[1]))\" \"$((u[3]))\"",
+        &[&["42", "0", "0"]],
+    );
+    check(
+        "a=(x 3); x=a[1]; args \"$((a[0]))\" \"$((x))\"",
+        &[&["3", "3"]],
+    );
+    check(
+        "a=(1 2); i=5; args \"$(( 0 && a[i++] ))\" \"$i\"",
+        &[&["0", "5"]],
+    );
+    check(
+        "a=(1 2 3); args \"${a[a[0]]}\"; for ((i=0; a[i] < 2; i++)); do args \"$i\"; done",
+        &[&["2"], &["0"]],
+    );
+    check(
+        "true | false; args \"$((PIPESTATUS[1]))\" \"$((PIPESTATUS[-2]))\"",
+        &[&["1", "0"]],
+    );
+}
+
+#[test]
+fn rejected_element_subscripts_read_zero_and_report() {
+    let rig = Rig::new(Limits::default());
+    assert_eq!(
+        rig.run("a=(1 2); s=5; args \"$((a[]))\" \"$((a[@]+1))\" \"$((a[-5]))\" \"$((s[-1]))\""),
+        0
+    );
+    assert_eq!(*rig.calls.borrow(), [vec!["0", "1", "0", "0"]]);
+    assert_eq!(
+        rig.errors.bytes(),
+        b"/usr/bin/bash: a[]: bad array subscript\n\
+/usr/bin/bash: a[@]: bad array subscript\n\
+/usr/bin/bash: a: bad array subscript\n\
+/usr/bin/bash: s: bad array subscript\n"
+    );
+}
+
+#[test]
+fn element_errors_keep_bash_statuses() {
+    let rig = Rig::new(Limits::default());
+    assert_eq!(
+        rig.run("a=(1 2); (( a[1 )); args \"$?\"; (( 1[2] = 3 )); args \"$?\"; (( a [1] )); args \"$?\"; (( a[1]] )); args \"$?\""),
+        0
+    );
+    assert_eq!(
+        *rig.calls.borrow(),
+        [vec!["1"], vec!["1"], vec!["1"], vec!["1"]]
+    );
+    // A failing subscript discards the command even inside (( )) and let.
+    for source in [
+        "a=(1 2); (( a[1/0] )); args after",
+        "let 'x=a[1/0]'; args after",
+        "a=(\"a[1]\" \"a[0]\"); args \"$((a[0]))\"",
+        "a=(1 2); args \"$((a[1)); args after",
+    ] {
+        let rig = Rig::new(Limits::default());
+        assert_eq!(rig.run(source), 1, "{source}");
+        assert!(rig.calls.borrow().is_empty(), "{source}");
+    }
+    let rig = Rig::new(Limits::default());
+    assert_eq!(
+        rig.run("set -u; a=(1); args \"$((a[5]))\"; args \"$((b[i++]))\"; args after"),
+        127
+    );
+    assert_eq!(*rig.calls.borrow(), [vec!["0"]]);
+}
+
+#[test]
+fn element_writes_wait_for_state_support() {
+    let rig = Rig::new(Limits::default());
+    assert_eq!(
+        rig.run(
+            "a=(1 2); ((a[1]=5)); args \"$?\" \"${a[1]}\"; (( 0 && a[1]++ )); args \"$?\" \"${a[1]}\"; ((b[0]=7)); args \"$?\" \"${b-unset}\""
+        ),
+        0
+    );
+    assert_eq!(
+        *rig.calls.borrow(),
+        [vec!["2", "2"], vec!["1", "2"], vec!["2", "unset"]]
+    );
+}
+
+#[test]
+fn invalid_characters_fail_when_bash_reads_them() {
+    let rig = Rig::new(Limits::default());
+    assert_eq!(
+        rig.run(
+            "(( a = 3 + 4 # c\n)); args \"$?\" \"[$a]\"; (( x=1, y=2 # )); args \"$?\" \"[$x]\" \"[$y]\"; z=5; (( z++ @ )); args \"$?\" \"$z\"; (( ++z @ )); args \"$?\" \"$z\"; (( z += 1 @ )); args \"$?\" \"$z\""
+        ),
+        0
+    );
+    assert_eq!(
+        *rig.calls.borrow(),
+        [
+            vec!["1", "[]"],
+            vec!["1", "[1]", "[]"],
+            vec!["1", "6"],
+            vec!["1", "6"],
+            vec!["1", "6"]
+        ]
+    );
+}
+
+#[test]
+fn indexed_element_zero_writes_are_scalar_writes() {
+    check(
+        "a=(4 5); args \"$((a[0]++))\" \"${a[0]}\"; ((--a[0], a[-2]+=3)); args \"$?\" \"${a[@]}\"",
+        &[&["4", "5"], &["0", "7", "5"]],
+    );
+    let rig = Rig::new(Limits::default());
+    assert_eq!(
+        rig.run("a=(1 2); readonly a; ((a[0]=5)); args \"$?\" \"${a[0]}\""),
+        0
+    );
+    assert_eq!(*rig.calls.borrow(), [vec!["1", "1"]]);
+}
+
+#[test]
+fn positional_joins_and_quoted_sources_follow_bash() {
+    check(
+        "set -- 1 + 2; args \"$(( $* ))\" \"$(( ${@} ))\" \"$(( \"$*\" ))\"; set --; args \"$(( $* ))\"",
+        &[&["3", "3", "3"], &["0"]],
+    );
+    check(
+        "set -- 1 2; IFS=+; args \"$(( $* ))\"; IFS=; args \"$(( $* ))\"",
+        &[&["3"], &["12"]],
+    );
+    check("args \"$(( $\"3\" + 1 ))\"", &[&["4"]]);
+    for source in [
+        "set -- 1 2; args \"$(( $@ ))\"",
+        "set -- '\"3\"'; args \"$(( $* ))\"",
+    ] {
+        let rig = Rig::new(Limits::default());
+        assert_eq!(rig.run(source), 1, "{source}");
+        assert!(rig.calls.borrow().is_empty(), "{source}");
+    }
+    check(
+        "for ((i = \"1\"; i < \"3\"; i++)); do args \"$i\"; done; for ((i = $\"3\"; i < $\"5\"; ++i)); do args \"$i\"; done",
+        &[&["1"], &["2"], &["3"], &["4"]],
+    );
+    let rig = Rig::new(Limits::default());
+    assert_eq!(
+        rig.run("for ((i = $'3'; i < 5; ++i)); do args \"$i\"; done; args \"$?\""),
+        0
+    );
+    assert_eq!(*rig.calls.borrow(), [vec!["1"]]);
 }
 
 #[test]

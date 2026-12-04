@@ -124,6 +124,32 @@ impl Work {
     pub(crate) fn leave_scalar_arithmetic(&mut self) {
         self.arithmetic_names.pop();
     }
+    /// Reports an error Bash prints without failing the command. Work that
+    /// cannot run commands has no descriptors, so it has nowhere to print.
+    pub(crate) async fn diagnose(
+        &mut self,
+        name: &str,
+        message: &str,
+        cancel: &Cancel,
+    ) -> Result<(), Error> {
+        let Some(stderr) = self
+            .substitutions
+            .as_ref()
+            .and_then(|runner| runner.stderr())
+        else {
+            return Ok(());
+        };
+        let bytes = name.len().saturating_add(message.len()).saturating_add(24);
+        self.admit_storage(bytes)?;
+        let diagnostic = format!("/usr/bin/bash: {name}: {message}\n");
+        let _ = stderr.write_all(diagnostic.as_bytes(), cancel).await;
+        drop(diagnostic);
+        self.release_storage(bytes);
+        if cancel.is_cancelled() {
+            return Err(130.into());
+        }
+        Ok(())
+    }
 }
 
 fn admit_string_growth(value: &mut String, bytes: usize, work: &mut Work) -> Result<(), Error> {
@@ -1871,6 +1897,12 @@ impl Expansion<'_> {
             }
             operand::Piece::Positional { at, protected } => {
                 self.case_positionals(state, at, protected).await
+            }
+            operand::Piece::ArithmeticPositional { at } => {
+                self.work.admit_storage(1)?;
+                let name = if at { "@" } else { "*" };
+                self.elements(&WordPart::Variable(name.to_owned()), state, true, true)
+                    .await
             }
         }
     }
