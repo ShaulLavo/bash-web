@@ -1,7 +1,6 @@
 // Shell metadata regressions. Bun guest libc/host-slot internals are tested by bun-wasm.
 import assert from "node:assert/strict";
 import { bootstrap, type RuntimeWorkerMessage } from "@waffle-os/runtime/adapter/worker";
-import { createFilesystemConnection } from "@waffle-os/runtime/adapter/worker";
 import { createWorkerProcessTransport } from "@waffle-os/runtime/adapter/host";
 import { type WorkerProcessTransport } from "@waffle-os/runtime/adapter/worker";
 import { shellExecutor, type ShellWorkerRequest } from "../src/runtime/worker";
@@ -11,6 +10,10 @@ import { SharedBridge, control } from "../src/bridge";
 import { shellTerminalImports } from "../src/runtime/guest-imports";
 import { createTerminalProducer } from "../src/runtime/terminal-producer";
 import { declareModuleMemory, pages } from "@waffle-os/runtime";
+import {
+  connectTestFilesystemIdentity,
+  createTestFilesystemIdentity,
+} from "./helpers/filesystem-identity";
 import { createFixtureRuntime } from "./helpers/runtime-owner";
 function ownTerminal(owner: TestContext, transport: WorkerProcessTransport) {
   const producer = createTerminalProducer({
@@ -176,7 +179,7 @@ test("production worker keeps terminal stdio for an empty root transport but not
   const runtime = createFixtureRuntime(owner);
   const service = await runtime.processes();
   for (const mode of ["root", "child", "redirected"] as const) {
-    const connection = createFilesystemConnection();
+    const connection = connectTestFilesystemIdentity(createTestFilesystemIdentity());
     try {
       const bridge = new SharedBridge();
       const transport = createWorkerProcessTransport({
@@ -313,4 +316,20 @@ test("prompt publication stores shell status before ready and wakes repeated rea
   bridge.close();
   root.phase(1, 0);
   assert.equal(Atomics.load(bridge.state, control.status), 130);
+});
+
+test("a guest racing the host's exit cannot move phase 3 or 4 back to a live phase", () => {
+  for (const final of [3, 4]) {
+    const bridge = new SharedBridge();
+    const root = shellTerminalImports(bridge.buffer);
+    root.phase(1, 0);
+    Atomics.store(bridge.state, control.status, 137);
+    Atomics.store(bridge.state, control.phase, final);
+    const receipt = bridge.readPrompt();
+    root.phase(2, 0);
+    root.phase(1, 7);
+    assert.equal(Atomics.load(bridge.state, control.phase), final);
+    assert.equal(Atomics.load(bridge.state, control.status), 137);
+    assert.deepEqual(bridge.readPrompt(), receipt);
+  }
 });

@@ -13,7 +13,7 @@ bash-web is experimental and pre-1.0. The package version is `0.0.x`, `package.j
 ## Platforms
 
 - **Native engine build and tests** (`npm run test:rust`): run on macOS arm64 (1,657 tests passed at `a745a96`) and Linux (CI, `ubuntu-latest`). Windows is not verified.
-- **WASI guests, size gate, frozen score replay:** run on Linux (CI). macOS and Windows are not verified. Set `WASI_SDK_PATH` to your wasi-sdk 34.0 directory, because the default in `scripts/wasi-build.ts` fits only one Linux layout. The the libc rebuild needs `setsid`, `flock`, and GNU `timeout`.
+- **WASI guests, size reports, frozen score replay:** run on Linux (CI). macOS and Windows are not verified. Set `WASI_SDK_PATH` to your wasi-sdk 34.0 directory, because the default in `scripts/wasi-build.ts` fits only one Linux layout. The the libc rebuild needs `setsid`, `flock`, and GNU `timeout`.
 - **Browser embedding:** Chromium and Firefox through Playwright in CI. Safari is not verified, and Chromium and Firefox results say nothing about it.
 - **Browser requirements:** a secure context, cross-origin isolation because the terminal uses `SharedArrayBuffer`, and WASM served as `application/wasm`.
 - **Demo terminal renderer:** WebGPU, with a Canvas fallback when WebGPU exposes no adapter.
@@ -105,7 +105,7 @@ Defaults from `Limits::default()` in `shell/engine/src/interpreter.rs` and the g
 | Pipe capacity in the browser runtime | 64 KiB |
 | Process directory slots per root | 1,024 |
 
-[Async shell core](shell-engine.md#explicit-bounds) explains each bound. A size gate in CI fails the build if the standalone core exceeds 1,000,000 bytes after brotli-11 compression. `npm run test:shell:wasi` prints the current raw, gzip, and brotli sizes for the core and each utility.
+[Async shell core](shell-engine.md#explicit-bounds) explains each bound. The GitHub Actions job summary compares the WASI core, utilities and prompt bundles with the pull request merge base. The shell measurements omit the Wasm name section because Rust includes checkout-dependent symbol hashes there. `npm run test:shell:wasi` prints local WASI sizes, and `npm run test:prompt:size` measures the prompt bundle.
 
 ## Browser integration gaps
 

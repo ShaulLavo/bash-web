@@ -62,9 +62,7 @@ fn index_names_cancelled_large_enumeration_never_dispatches_partial_fields() {
         rig.calls.borrow().is_empty(),
         "no dispatch before cancellation"
     );
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert!(rig.calls.borrow().is_empty());
+    rig.interrupt_without_calls(job);
     assert_eq!(rig.run("args \"${#a[@]}\" \"${a[8191]}\""), 0);
     assert_eq!(*rig.calls.borrow(), vec![vec!["8192", "8191"]]);
 }

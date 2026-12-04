@@ -3,12 +3,12 @@ import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
-import { rmSync } from "node:fs";
 import { link, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { sealOracle } from "../scoreboard/shell-scoreboard.ts";
+import { ownTestScratch } from "./scratch-teardown.ts";
 
 interface AuditReport {
   originalIdentity: unknown;
@@ -92,21 +92,10 @@ async function readyMarker(scratch: string) {
 test("read-only transport audit preserves input and reports incomplete controls", async (t: TestContext) => {
   const scratch = await mkdtemp(resolve(root, "audit-test-"));
   const children = new Set<ChildProcess>();
-  const exitCleanup = () => {
-    for (const child of children) child.kill("SIGTERM");
-    rmSync(scratch, { recursive: true, force: true });
-  };
-  const onInt = () => process.exit(130);
-  const onTerm = () => process.exit(143);
-  process.once("exit", exitCleanup);
-  process.once("SIGINT", onInt);
-  process.once("SIGTERM", onTerm);
-  t.after(async () => {
-    for (const child of children) child.kill("SIGTERM");
-    await rm(scratch, { recursive: true, force: true });
-    process.off("exit", exitCleanup);
-    process.off("SIGINT", onInt);
-    process.off("SIGTERM", onTerm);
+  ownTestScratch(t, scratch, {
+    stop() {
+      for (const child of children) child.kill("SIGTERM");
+    },
   });
   const input = resolve(scratch, "oracle.json");
   const output = resolve(scratch, "report.json");

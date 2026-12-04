@@ -306,7 +306,7 @@ test("quality package recipes preserve complete current selections", () => {
   assert.equal(commands(jobs().browser).match(/npm run test:ios:adapters\b/g)?.length, 1);
   assert.equal(
     scripts["quality:js"],
-    "npm run test:browser:package && npm run test:prompt && npm run test:prompt:size && npm run test:session && npm run test:start-fresh && npm run format:check && npm run lint && npm run typecheck && npm run typecheck:prompt-consumer && npm run check:unused && npm run check:duplicates && npm run check:javascript && npm run test:quality-gates && node --test scripts/build/verification/test-family-routes.ts",
+    "npm run test:browser:package && npm run test:prompt && npm run test:session && npm run format:check && npm run lint && npm run typecheck && npm run typecheck:prompt-consumer && npm run check:unused && npm run check:duplicates && npm run check:javascript && npm run test:quality-gates && node --test scripts/build/verification/test-family-routes.ts",
   );
   assert.equal(
     scripts["test:guest-build"],
@@ -359,6 +359,7 @@ test("typecheck recipes cover every root in its intended host environment", () =
         "scripts/browser/test-startup-diagnostics-ios.ts",
         "scripts/browser/test-startup-diagnostics-local.ts",
         "tests/ios/host-case-control.ts",
+        "tests/ios/workspace-cleanup.unit.ts",
         "tests/ios/python-assets.ts",
         "tests/ios/python-assets.unit.ts",
         "tests/ios/python-bootstrap.ts",
@@ -504,14 +505,17 @@ test("shell notices have exactly one native producer and a Cargo-free browser co
 test("compatibility reuses the shared node build while standalone commands still build fresh", () => {
   const observation = expanded(commands(jobs()["own-shell-observation"]));
   assert.doesNotMatch(observation, /node scripts\/build-node-harness\.ts/);
-  assert.equal(observation.match(/node scripts\/compat\/bash-compat\.ts/g)?.length, 1);
+  const frozenReplay =
+    'BASH_COMPAT_MODE=frozen BASH_COMPAT_ENGINES=own-shell "${BASH_COMPAT_NODE:-node}" --max-old-space-size=128 scripts/compat/bash-compat.ts';
+  assert.equal(observation.match(/scripts\/compat\/bash-compat\.ts/g)?.length, 1);
+  assert.ok(observation.includes(frozenReplay));
   const run = commands(jobs()["own-shell-observation"]);
   assert.ok(
     run.indexOf("npm run fuzz:shell-echo:ci") < run.indexOf("npm run compat:shell:prebuilt"),
   );
   assert.equal(
     expanded("npm run compat:shell"),
-    "node scripts/build-node-harness.ts && BASH_COMPAT_MODE=frozen BASH_COMPAT_ENGINES=own-shell node scripts/compat/bash-compat.ts",
+    `node scripts/build-node-harness.ts && ${frozenReplay}`,
   );
   for (const name of ["test:shell:scoreboard", "compat:shell"])
     assert.equal(

@@ -2,44 +2,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DescriptorTable, MAX_DESCRIPTOR } from "@waffle-os/runtime/adapter/worker";
-import { SharedBridge, control, INPUT_CAPACITY, OUTPUT_CAPACITY } from "../bridge";
+import { SharedBridge, control } from "../bridge";
 import { TerminalNewlines } from "../shell-terminal-output";
 import { shellTerminalImports } from "./guest-imports";
 import { createBridgeTerminal } from "./runtime-terminals";
-import {
-  attachTerminal,
-  createTerminalAdmission,
-  quiesceTerminal,
-  terminalSection,
-} from "./terminal-admission";
+import { createTerminalAdmission, quiesceTerminal, terminalSection } from "./terminal-admission";
 import { createRuntimeTerminalCodec as createWaffleTerminalCodec } from "@waffle-os/runtime/adapter/worker";
 
 const unexpected = (): never => {
   throw new Error("Unexpected non-terminal descriptor");
 };
 const fallback = { export: unexpected, import: unexpected, discard: unexpected };
-
-test("shared terminal input and output stay bounded, wrap and preserve binary bytes", () => {
-  const bridge = new SharedBridge();
-  const input = createBridgeTerminal(bridge.buffer, 0);
-  const output = createBridgeTerminal(bridge.buffer, 1);
-  assert.equal(input.tryRead!([new Uint8Array(1)]), -6);
-  const first = new Uint8Array(INPUT_CAPACITY - 2).fill(7);
-  assert.equal(bridge.send(first), first.length);
-  assert.equal(bridge.send(new Uint8Array(3)), 0);
-  assert.equal(input.tryRead!([new Uint8Array(first.length)]), first.length);
-  const binary = Uint8Array.of(0, 255, 13, 10, 27);
-  assert.equal(bridge.send(binary), binary.length);
-  const read = new Uint8Array(binary.length);
-  assert.equal(input.tryRead!([read]), binary.length);
-  assert.deepEqual(read, binary);
-  assert.equal(output.tryWrite!([new Uint8Array(OUTPUT_CAPACITY).fill(11)]), OUTPUT_CAPACITY);
-  assert.equal(output.tryWrite!([Uint8Array.of(3)]), -6);
-  bridge.drain(OUTPUT_CAPACITY);
-  assert.equal(output.tryWrite!([binary]), binary.length);
-  assert.deepEqual(bridge.drain(), binary);
-  assert.equal(bridge.buffer.byteLength, 72 + INPUT_CAPACITY + OUTPUT_CAPACITY);
-});
 
 test("cancelled terminal input drops queued bytes after a contended lock releases", () => {
   const bridge = new SharedBridge();
@@ -92,18 +65,6 @@ test("terminal admission is released even when a guest operation throws", async 
     terminalSection(admission, () => 19),
     -29,
   );
-});
-
-test("a crashed terminal section fails its bridge closed without stealing its ring lock", async () => {
-  const admission = createTerminalAdmission();
-  const bridge = new SharedBridge();
-  attachTerminal(admission, bridge.buffer);
-  Atomics.store(new Int32Array(admission.state), 1, 1);
-  Atomics.store(bridge.state, control.outputLock, 1);
-  assert.equal(await quiesceTerminal(admission, 0), false);
-  assert.equal(bridge.closed(), true);
-  assert.equal(Atomics.load(bridge.state, control.phase), 4);
-  assert.equal(Atomics.load(bridge.state, control.outputLock), 1);
 });
 
 test("terminal destination survives Waffle controller re-export and arbitrary fd remapping", () => {

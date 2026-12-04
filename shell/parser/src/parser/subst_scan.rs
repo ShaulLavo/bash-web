@@ -175,6 +175,21 @@ impl SubstScanner {
         self.process(c)
     }
 
+    /// The delimiter bash names when the input ends inside this body: the
+    /// innermost open quote, `}` or `)`, except that anything inside a
+    /// backtick reports the backtick (bash reads its body raw).
+    pub fn open_delimiter(&self) -> char {
+        if self.stack.contains(&Frame::Backtick) {
+            return '`';
+        }
+        match self.stack.last() {
+            Some(Frame::Single | Frame::Ansi) => '\'',
+            Some(Frame::Double) => '"',
+            Some(Frame::Parameter) => '}',
+            _ => ')',
+        }
+    }
+
     /// Byte offset just past the last source scalar.
     pub fn offset(&self) -> usize {
         self.offset
@@ -598,19 +613,10 @@ impl SubstScanner {
         // raw outer span first, without activating command comments/heredocs.
         // Nonadjacent final closes may execute as a command subshell, but do
         // not change that source boundary or allow fallback at source EOF.
+        if self.open_quote(c) {
+            return Step::Body;
+        }
         match c {
-            '\\' => {
-                self.mode = Mode::Escape {
-                    previous: self.prev,
-                }
-            }
-            '\'' => self.stack.push(if self.prev == Some('$') {
-                Frame::Ansi
-            } else {
-                Frame::Single
-            }),
-            '"' => self.stack.push(Frame::Double),
-            '`' => self.stack.push(Frame::Backtick),
             // Bash's arithmetic matcher (`P_ARITH`) nests `$(` but not `${`:
             // braces are plain text there and parentheses inside them count.
             '(' if self.prev == Some('$') => self.push_code(),
@@ -628,6 +634,24 @@ impl SubstScanner {
     }
 
     fn feed_parameter(&mut self, c: char) -> Step {
+        if self.open_quote(c) {
+            return Step::Body;
+        }
+        match c {
+            '{' if self.prev == Some('$') => self.stack.push(Frame::Parameter),
+            '(' if self.prev == Some('$') => self.push_code(),
+            '}' => {
+                self.stack.pop();
+            }
+            _ => {}
+        }
+        Step::Body
+    }
+
+    /// Enter the escape or quoting context that `c` opens in code, arithmetic
+    /// or parameter text: `\\` escapes one character, `'` (or `$'`) and `"`
+    /// open quotes and `` ` `` opens a command. False for any other `c`.
+    fn open_quote(&mut self, c: char) -> bool {
         match c {
             '\\' => {
                 self.mode = Mode::Escape {
@@ -641,14 +665,9 @@ impl SubstScanner {
             }),
             '"' => self.stack.push(Frame::Double),
             '`' => self.stack.push(Frame::Backtick),
-            '{' if self.prev == Some('$') => self.stack.push(Frame::Parameter),
-            '(' if self.prev == Some('$') => self.push_code(),
-            '}' => {
-                self.stack.pop();
-            }
-            _ => {}
+            _ => return false,
         }
-        Step::Body
+        true
     }
 
     /// Mark the current word as quoted (a quote or escape starts in code).
@@ -815,27 +834,9 @@ impl SubstScanner {
             return Step::Body;
         }
         match c {
-            '\\' => {
+            '\\' | '\'' | '"' | '`' => {
                 self.quote_word();
-                self.mode = Mode::Escape {
-                    previous: self.prev,
-                };
-            }
-            '\'' => {
-                self.quote_word();
-                self.stack.push(if self.prev == Some('$') {
-                    Frame::Ansi
-                } else {
-                    Frame::Single
-                });
-            }
-            '"' => {
-                self.quote_word();
-                self.stack.push(Frame::Double);
-            }
-            '`' => {
-                self.quote_word();
-                self.stack.push(Frame::Backtick);
+                self.open_quote(c);
             }
             '\n' => {
                 self.end_word();
@@ -1004,6 +1005,8 @@ fn split_subst_body(s: &str) -> Option<(&str, usize)> {
 mod tests {
     use super::*;
 
+    include!("../../tests/support/quoted_heredoc_delimiters.rs");
+
     fn body(s: &str) -> Option<&str> {
         split_subst_body(s).map(|(b, _)| b)
     }
@@ -1055,15 +1058,7 @@ mod tests {
 
     #[test]
     fn quoted_heredoc_delimiters_remove_only_double_quote_escapes() {
-        for (delimiter, eof) in [
-            ("\"EO\\\nF\"", "EOF"),
-            ("\"E\\\"OF\"", "E\"OF"),
-            ("\"E\\\\OF\"", "E\\OF"),
-            ("\"E\\$OF\"", "E$OF"),
-            ("\"E\\`OF\"", "E`OF"),
-            ("\"E\\qOF\"", "E\\qOF"),
-            ("'E\\\"OF'", "E\\\"OF"),
-        ] {
+        for (delimiter, eof) in QUOTED_HEREDOC_DELIMITERS {
             let command = format!(": <<{delimiter}\nbody\n{eof}\n");
             let source = format!("{command}) suffix");
             assert_eq!(body(&source), Some(command.as_str()), "{source:?}");

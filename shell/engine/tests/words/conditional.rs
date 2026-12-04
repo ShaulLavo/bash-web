@@ -251,28 +251,7 @@ fn conditional_long_work_yields_and_cancellation_does_not_leak() {
     let text = "x".repeat(64 * 1024);
     rig.variable("left", &text);
     rig.variable("right", &text);
-    let job = rig
-        .shell
-        .start("args started; [[ $left < $right ]]; args forbidden")
-        .unwrap();
-    for _ in 0..2000 {
-        rig.ex.drive(1);
-        if !rig.calls.borrow().is_empty() {
-            break;
-        }
-    }
-    assert_eq!(*rig.calls.borrow(), [vec!["started"]]);
-    for _ in 0..10 {
-        rig.ex.drive(1);
-    }
-    assert!(!job.is_finished(), "long scalar comparison must yield");
-    rig.shell.interrupt();
-    assert_eq!(rig.finish(job), 130);
-    assert_eq!(*rig.calls.borrow(), [vec!["started"]]);
-    assert_eq!(rig.host.active_count(), 0);
-    assert_eq!(rig.host.retained_count(), 0);
-    assert_eq!(rig.ex.drive(64).pending, 0);
-    assert_eq!(rig.run("args recovered"), 0);
+    rig.check_interrupted_after_marker("args started; [[ $left < $right ]]; args forbidden");
 }
 
 #[test]
@@ -294,8 +273,7 @@ fn conditional_invalid_multiline_terms_do_not_dispatch() {
         assert_eq!(rig.run(&format!(":\n{source}")), 2, "{source:?}");
         assert!(rig.calls.borrow().is_empty(), "{source:?}");
         assert!(rig.output.bytes().is_empty(), "{source:?}");
-        assert_eq!(rig.run("args recovered"), 0);
-        assert_eq!(*rig.calls.borrow(), [vec!["recovered"]]);
+        rig.assert_recovers();
     }
 }
 

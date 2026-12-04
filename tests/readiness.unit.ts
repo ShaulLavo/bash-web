@@ -15,9 +15,9 @@ function clock(storageReadyAt: number, shellReadyAt: number) {
   let now = 0;
   const polls: { started: number; timeout: number; message: string }[] = [];
   const startup = {
-    stages: { "indexeddb-open-requested": 1234 },
-    pending: ["indexeddb-open-requested"],
-    last: { stage: "indexeddb-open-requested", timestamp: 1234 },
+    stages: { "filesystem-opening": 1234 },
+    pending: ["filesystem-opening"],
+    last: { stage: "filesystem-opening", timestamp: 1234 },
   };
   const read = async (): Promise<ReadinessObservation> => ({
     snapshot: {
@@ -59,9 +59,9 @@ test("shell still fails after exactly five seconds once storage is ready", async
   const fixture = clock(8400, 13500);
   await assert.rejects(waitForStartup(fixture.read, fixture.wait), (error: Error) => {
     assert.match(error.message, /shell phase \(5000 ms\)/);
-    assert.match(error.message, /"stages":\{"indexeddb-open-requested":1234\}/);
-    assert.match(error.message, /"pending":\["indexeddb-open-requested"\]/);
-    assert.match(error.message, /"last":\{"stage":"indexeddb-open-requested","timestamp":1234\}/);
+    assert.match(error.message, /"stages":\{"filesystem-opening":1234\}/);
+    assert.match(error.message, /"pending":\["filesystem-opening"\]/);
+    assert.match(error.message, /"last":\{"stage":"filesystem-opening","timestamp":1234\}/);
     return true;
   });
   assert.equal(fixture.now(), 13400);
@@ -74,7 +74,7 @@ test("hung storage fails in the storage phase under the application's own bound"
     waitForStartup(fixture.read, fixture.wait, () => {
       settled = true;
     }),
-    /storage phase \(60000 ms\).*indexeddb-open-requested/,
+    /storage phase \(60000 ms\).*filesystem-opening/,
   );
   assert.equal(settled, true);
   assert.equal(fixture.now(), STORAGE_READY_TIMEOUT_MS);
@@ -144,7 +144,7 @@ test("browser readiness still reports a genuinely hung shell with its last obser
   const fixture = clock(0, Infinity);
   await assert.rejects(
     waitForShellReady(fixture.read, fixture.wait, OUTCOME_HANG_MS),
-    /shell phase.*indexeddb-open-requested/,
+    /shell phase.*filesystem-opening/,
   );
   assert.equal(fixture.now(), OUTCOME_HANG_MS);
 });

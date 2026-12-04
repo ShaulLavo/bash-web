@@ -25,3 +25,4 @@ export type {
 } from "./session";
 export { runtimeSnapshot } from "./runtime/diagnostics";
 export type { StartupObserver, StartupStage, StartupSnapshot } from "./runtime/startup-diagnostics";
+export { runtimeStartupObserver } from "./runtime/startup-diagnostics";

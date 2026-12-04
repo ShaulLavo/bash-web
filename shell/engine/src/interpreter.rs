@@ -397,7 +397,7 @@ impl Context {
             .map_err(|_| self.cancel_status())?
         {
             Ok(()) => Ok(true),
-            Err(ProcessError::Runtime(2 | 31 | 44 | 54)) => Ok(false),
+            Err(ProcessError::Runtime(2 | 31 | 32 | 37 | 44 | 54)) => Ok(false),
             Err(_) => Err(2),
         }
     }
@@ -3381,21 +3381,7 @@ impl Substitutions {
                     .finish_group(&mut processes, Outcome { code, ..result })
                     .await
             };
-            // The parent's cancellation reaches the body through its own
-            // token; the body still unwinds normally and reports its status.
-            let forward = async {
-                parent.cancelled().await;
-                if link_signal.get().is_none() {
-                    link_signal.set(Some(parent_signal.get().unwrap_or(2)));
-                }
-                link.cancel();
-                futures::future::pending::<()>().await
-            };
-            futures::pin_mut!(body, forward);
-            match futures::future::select(body, forward).await {
-                futures::future::Either::Left((code, _)) => code,
-                futures::future::Either::Right(((), body)) => body.await,
-            }
+            forward_parent_cancel(body, parent, parent_signal, link, link_signal).await
         });
         let core = &self.context.core;
         let id = JobId(core.allocate_id());
@@ -3505,19 +3491,7 @@ impl Substitutions {
                 context.finish_scope(parent_scope).await;
                 context.finish_group(&mut processes, result).await
             };
-            let forward = async {
-                parent.cancelled().await;
-                if link_signal.get().is_none() {
-                    link_signal.set(Some(parent_signal.get().unwrap_or(2)));
-                }
-                link.cancel();
-                futures::future::pending::<()>().await
-            };
-            futures::pin_mut!(body, forward);
-            match futures::future::select(body, forward).await {
-                futures::future::Either::Left((code, _)) => code,
-                futures::future::Either::Right(((), body)) => body.await,
-            }
+            forward_parent_cancel(body, parent, parent_signal, link, link_signal).await
         });
         core.jobs.borrow_mut().insert(
             job,
@@ -3549,6 +3523,32 @@ impl Substitutions {
         &self.context.cancel
     }
 }
+/// Runs a substitution body to completion. A parent cancellation reaches the
+/// body through its own token: the child records the parent's signal (SIGINT
+/// when the parent has none) unless it already has one, then cancels `link`.
+/// The body still unwinds normally and reports its status.
+async fn forward_parent_cancel<T>(
+    body: impl Future<Output = T>,
+    parent: Cancel,
+    parent_signal: Rc<Cell<Option<i32>>>,
+    link: Cancel,
+    link_signal: Rc<Cell<Option<i32>>>,
+) -> T {
+    let forward = async {
+        parent.cancelled().await;
+        if link_signal.get().is_none() {
+            link_signal.set(Some(parent_signal.get().unwrap_or(2)));
+        }
+        link.cancel();
+        futures::future::pending::<()>().await
+    };
+    futures::pin_mut!(body, forward);
+    match futures::future::select(body, forward).await {
+        futures::future::Either::Left((code, _)) => code,
+        futures::future::Either::Right(((), body)) => body.await,
+    }
+}
+
 /// Capture completion follows EOF. The registered join separately owns group
 /// reaping; cancellation/errors drain it before releasing the capture.
 pub(crate) struct SubstitutionTask {

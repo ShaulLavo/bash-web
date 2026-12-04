@@ -18,6 +18,7 @@ import {
   promptHookBody,
   promptHookCostsBody,
 } from "../helpers/prompt-hook-fixture.ts";
+import { databaseWorkspace, workspaceDatabase } from "../helpers/workspace-database.ts";
 import { appendHostAttachments } from "./host-diagnostic-delivery.ts";
 import {
   promptHookCases,
@@ -51,10 +52,14 @@ export async function drivePromptHook(
   attach: PromptHookAttach,
   compile = compilePromptHookProof,
 ): Promise<unknown> {
+  // The ledger records the database Waffle creates, so teardown deletes that one.
   const body =
     caseId === "H01"
       ? promptHookBody
-      : promptHookCostsBody({ kind: "owned", name: await host.allocateDatabase("prompt-costs") });
+      : promptHookCostsBody({
+          kind: "owned",
+          name: databaseWorkspace(await host.allocateDatabase(workspaceDatabase("prompt-costs"))),
+        });
   const compiled = await compile(body);
   host.signal.throwIfAborted();
   await host.task(promptHookModuleTask(compiled));
@@ -131,7 +136,7 @@ export function createPromptHookAdapter(resultPath: string): SuiteAdapter<Prompt
       run: 420_000,
     }),
     policy: {
-      allocation: ownedDatabase("prompt-costs"),
+      allocation: ownedDatabase(workspaceDatabase("prompt-costs")),
       requireResult: true,
       listIds(value) {
         expect(value).toEqual(promptHookCases);

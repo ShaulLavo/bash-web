@@ -67,8 +67,10 @@ source roots. The parser is included in both scans, not treated as untouched ven
 code. Baselines are in `quality/duplicates-*.json`.
 
 Every baseline fingerprint has a nonempty one-line reason. Reasons identify
-upstream code, generated code, a fixture, or a deferred production clone with an
-exact Approved removal item. Missing reasons, unknown categories, and missing
+upstream code, generated code, a fixture, a deferred production clone with an
+exact Approved removal item, or, in the structural baseline only, independent code
+that only matches the detector's shape (unrelated types or data with nothing to
+share). An exact clone can never be independent. Missing reasons, unknown categories, and missing
 plan items fail before detection. Production duplicates are not fixture exceptions.
 The current inventory has 138 exact fixture occurrences and 172 exact plus 12
 structural production occurrences awaiting their grouped removal items.

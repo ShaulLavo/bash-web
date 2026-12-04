@@ -112,6 +112,16 @@ impl<const N: usize> ParameterScan<N> {
         self.frames[self.depth - 1].quote == Some('\'')
     }
 
+    /// The delimiter bash names when the input ends inside this parameter:
+    /// the innermost open quote or `}`, or the backtick around any of it.
+    pub(crate) fn open_delimiter(&self) -> char {
+        let open = &self.frames[..self.depth];
+        if open.iter().any(|frame| frame.backtick) {
+            return '`';
+        }
+        open.last().and_then(|frame| frame.quote).unwrap_or('}')
+    }
+
     pub fn feed(&mut self, ch: char, next: Option<char>) -> Step {
         if self.limit == 0 {
             return Step::Limit;

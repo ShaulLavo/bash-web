@@ -362,7 +362,7 @@ test("ObjectReader serializes admission, deduplicates concurrent paths, enforces
         await new Promise((resolve) => setTimeout(resolve, 10));
         const bytes = files.get(path);
         if (bytes && options?.maxBytes !== undefined && bytes.length > options.maxBytes) {
-          throw new FileSizeLimitError(path, options.maxBytes);
+          throw new FileSizeLimitError(path, bytes.length, options.maxBytes);
         }
         if (path === pathOverBudget && bytes) returnedOversized = true;
         return bytes;

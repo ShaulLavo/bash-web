@@ -316,10 +316,18 @@ test("ready, running and exited follow the guest while the runtime stays borrowe
   await turn();
   assert.equal(session.lastExit, 1);
   assert.equal(session.lastPrompt?.generation, 2n);
+  assert.equal(session.exitStatus, undefined);
   phase(f.bridge, 3);
+  // A prompt the guest was still publishing when the host ended it cannot revive the shell.
+  f.bridge.publishPrompt(7);
+  assert.equal(Atomics.load(f.bridge.state, api.control.phase), 3);
+  assert.equal(f.bridge.readPrompt()?.generation, 2n);
+  f.finish({ code: 130 });
   await turn();
   assert.deepEqual(f.states, ["starting", "ready", "running", "ready", "exited"]);
+  assert.equal(f.details.at(-1), "exit status 130");
   assert.equal(session.state, "exited");
+  assert.equal(session.exitStatus, 130);
   assert.equal(f.disposals(), 1);
   await session.dispose();
   assert.equal(f.disposals(), 1);
@@ -735,6 +743,20 @@ test("Ctrl+C drops queued and inherited input before forwarding new keys", async
   assert.equal(f.bridge.availableInput(), 0);
   session.input("fresh");
   assert.equal(new TextDecoder().decode(f.bridge.receive(65536)), "fresh");
+});
+
+test("a shell that exits while Ctrl+C awaits its input discard still reports exited", async (context) => {
+  const f = fixture(context);
+  const session = await f.starting;
+  Atomics.store(f.bridge.state, api.control.inputLock, 1);
+  session.input("\x03");
+  assert.equal(f.bridge.cancelled(), true);
+  phase(f.bridge, 3);
+  f.finish({ code: 23 });
+  await turn();
+  assert.equal(f.states.at(-1), "exited");
+  assert.equal(f.details.at(-1), "exit status 23");
+  assert.equal(session.exitStatus, 23);
 });
 
 test("host cancellation aborts pending submission, stops callbacks, and makes disposal idempotent", async (context) => {

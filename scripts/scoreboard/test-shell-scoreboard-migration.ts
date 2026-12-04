@@ -930,6 +930,19 @@ test("runtime migration builds and supplies immutable target utility guests", as
       cases: targetBaseline.cases,
     };
     put("fixture-target-score.json", JSON.stringify(migratedTarget));
+    const sourcePackage: unknown = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
+    assertRecord(sourcePackage);
+    assertRecord(sourcePackage.scripts);
+    const fixturePackage: unknown = JSON.parse(readFileSync(resolve(repo, "package.json"), "utf8"));
+    assertRecord(fixturePackage);
+    put(
+      "package.json",
+      JSON.stringify({
+        ...fixturePackage,
+        type: "module",
+        scripts: { "compat:shell:prebuilt": sourcePackage.scripts["compat:shell:prebuilt"] },
+      }),
+    );
     put("scripts/build-node-harness.ts", "");
     const compiler = resolve(runner, "../bin/cargo");
     writeFileSync(
@@ -958,6 +971,10 @@ for (const name of names) writeFileSync(resolve(release, name + '.wasm'), wasm);
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+assert.equal(process.execPath, ${JSON.stringify(process.execPath)});
+assert.ok(process.execArgv.includes('--max-old-space-size=128'), 'frozen replay heap flag missing');
+assert.equal(process.env.BASH_COMPAT_MODE, 'frozen');
+assert.equal(process.env.BASH_COMPAT_ENGINES, 'own-shell');
 const release = dirname(process.env.BASH_COMPAT_SHELL_WASM);
 assert.equal(process.env.BASH_COMPAT_UTILITY_DIR, release);
 for (const name of ['cat', 'grep', 'mkdir', 'seq'])
