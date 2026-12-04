@@ -1,11 +1,19 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createContext, runInContext } from "node:vm";
-import type { HostCase, HostPeer } from "@waffle-os/runtime/testing/page-runner";
+import {
+  runPageSuite,
+  type Driver,
+  type HostCase,
+  type HostPeer,
+} from "@waffle-os/runtime/testing/page-runner";
 import {
   StartupPage,
+  createStartupAdapter,
   originalStartupCases,
   startupAllocation,
   startupBudgets,
@@ -209,6 +217,60 @@ test("normal emitted asset selection retains the original markup and real module
   assert.match(parsed.body, /<div id="app"><\/div>/);
   assert.ok(parsed.styles.every((name) => name.endsWith(".css")));
   assert.doesNotMatch(demoTask(parsed), /window\.fetch|fetchFixture|storage=memory|history\./);
+});
+
+/**
+ * A driver that refuses to launch a browser, so everything the run does before the launch is real.
+ * Like a driver whose launch failed, it refuses every later browser command.
+ */
+function launchRefusingDriver(launches: string[]): Driver {
+  const refuse = (name: string) => (): never => {
+    throw new Error(`no browser for ${name}`);
+  };
+  return {
+    uncertain: false,
+    start: async () => {
+      launches.push("start");
+      throw new Error("browser launch reached");
+    },
+    press: refuse("press"),
+    createWindow: refuse("createWindow"),
+    selectWindow: refuse("selectWindow"),
+    reloadWindow: refuse("reloadWindow"),
+    closeWindow: refuse("closeWindow"),
+    navigate: refuse("navigate"),
+    handle: refuse("handle"),
+    handles: refuse("handles"),
+    url: refuse("url"),
+    script: refuse("script"),
+    stop: async () => ({
+      session: { status: "not-created", detail: "never launched" },
+      launcher: { status: "not-created", detail: "never launched" },
+      serviceDisposition: "never launched",
+    }),
+  };
+}
+
+test("the hosted startup check prepares and serves the built demo up to browser launch", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "startup-launch-"));
+  try {
+    const resultPath = join(scratch, "result.json");
+    const launches: string[] = [];
+    const result = await runPageSuite(
+      await createStartupAdapter(resultPath),
+      () => launchRefusingDriver(launches),
+      { resultPath, scratchRoot: scratch, port: "ephemeral" },
+    );
+    // The first failure is the refused launch: asset preparation and serving succeeded.
+    assert.equal(result.failures[0]?.detail, "Error: browser launch reached");
+    assert.deepEqual(launches, ["start"]);
+    for (const failure of result.failures.slice(1))
+      assert.match(failure.detail, /^Error: no browser for /);
+    // The run removed its own scratch inside ours.
+    assert.deepEqual((await readdir(scratch)).sort(), ["result.json"]);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
 });
 
 test("outer envelopes include two storage intervals and keep teardown separate", () => {
