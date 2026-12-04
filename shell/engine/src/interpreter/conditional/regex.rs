@@ -776,12 +776,13 @@ mod tests {
         // Pattern expansion requires the actual source, never Display output.
         word.raw = Some(source.to_owned());
         let mut work = Work::new(1_000_000, 1_000_000, 16);
-        finish(expand::conditional_pattern(
+        finish(expand::pattern(
             &word,
             &State::default().shared(),
             &Cancel::new(),
             65536,
             &mut work,
+            expand::PatternKind::Conditional,
         ))
         .unwrap_or_else(|_| panic!("pattern expansion must succeed"))
     }

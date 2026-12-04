@@ -111,6 +111,10 @@ impl Pattern {
             .get(index)
             .is_some_and(|ch| ch.value == value && !ch.protected)
     }
+    /// An unprotected backslash escapes the character after it, if any.
+    fn escapes_next(&self, index: usize) -> bool {
+        self.active(index, '\\') && index + 1 < self.chars.len()
+    }
     async fn normalize(&mut self, work: &mut Work, cancel: &Cancel) -> Result<(), Error> {
         // Backslashes introduced by an unquoted variable are pattern escapes.
         // Source escapes have already been removed and structurally protected.
@@ -120,7 +124,7 @@ impl Pattern {
         let mut write = 0;
         while read < self.chars.len() {
             work.checkpoint(cancel).await?;
-            let escape = self.active(read, '\\') && read + 1 < self.chars.len();
+            let escape = self.escapes_next(read);
             read += usize::from(escape);
             let mut ch = self.chars[read];
             ch.escaped_protected |= escape && ch.protected;
@@ -149,7 +153,7 @@ impl Pattern {
         let mut write = 0;
         while read < self.chars.len() {
             work.checkpoint(cancel).await?;
-            let escape = self.active(read, '\\') && read + 1 < self.chars.len();
+            let escape = self.escapes_next(read);
             if escape
                 && self.chars[read + 1].protected
                 && (matches!(self.chars[read + 1].value, '*' | '?' | '[' | ']' | '\\')
@@ -367,17 +371,7 @@ impl Pattern {
         cancel: &Cancel,
     ) -> Result<bool, Error> {
         let atoms = self.compile_pathname(work, cancel).await?;
-        let count = atoms.len().checked_add(1).ok_or(2)?;
-        work.admit_storage(count)?;
-        let mut states = Vec::new();
-        states
-            .try_reserve_exact(count)
-            .map_err(|_| Error::Status(2))?;
-        states.push(true);
-        for atom in &atoms {
-            work.checkpoint(cancel).await?;
-            states.push(matches!(atom, Atom::Star) && *states.last().ok_or(2)?);
-        }
+        let mut states = initial_states(&atoms, work, cancel).await?;
         for ch in value.chars() {
             work.checkpoint(cancel).await?;
             self.advance(&atoms, &mut states, ch, work, cancel).await?;
@@ -496,16 +490,7 @@ impl Pattern {
                 atoms.swap(index, count - index - 1);
             }
         }
-        let mut states = Vec::new();
-        work.admit_storage(atoms.len().saturating_add(1))?;
-        states
-            .try_reserve_exact(atoms.len().saturating_add(1))
-            .map_err(|_| Error::Status(2))?;
-        states.push(true);
-        for atom in &atoms {
-            work.checkpoint(cancel).await?;
-            states.push(matches!(atom, Atom::Star) && *states.last().ok_or(2)?);
-        }
+        let mut states = initial_states(&atoms, work, cancel).await?;
         let mut matched = states[atoms.len()].then_some(if prefix { 0 } else { value.len() });
         if matched.is_some() && !longest {
             return Ok(value);
@@ -706,6 +691,27 @@ impl Search {
     }
 }
 
+/// The matcher's start states: before any character, exactly the prefixes made
+/// only of `*` atoms match. Charges and reserves one state per atom boundary.
+async fn initial_states(
+    atoms: &[Atom],
+    work: &mut Work,
+    cancel: &Cancel,
+) -> Result<Vec<bool>, Error> {
+    let count = atoms.len().checked_add(1).ok_or(2)?;
+    work.admit_storage(count)?;
+    let mut states = Vec::new();
+    states
+        .try_reserve_exact(count)
+        .map_err(|_| Error::Status(2))?;
+    states.push(true);
+    for atom in atoms {
+        work.checkpoint(cancel).await?;
+        states.push(matches!(atom, Atom::Star) && *states.last().ok_or(2)?);
+    }
+    Ok(states)
+}
+
 #[derive(Clone, Copy)]
 enum Atom {
     Literal(char),
@@ -726,6 +732,30 @@ mod tests {
 
     fn finish<T>(future: impl std::future::Future<Output = T>) -> T {
         crate::expand::finish_within(4096, future)
+    }
+
+    #[test]
+    fn start_states_fail_cleanly_at_each_storage_and_step_limit() {
+        let atoms = [Atom::Star, Atom::Literal('a'), Atom::Star];
+        for storage in 0..4 {
+            let mut work = Work::new(16, storage, 1);
+            let result = finish(initial_states(&atoms, &mut work, &Cancel::new()));
+            assert!(matches!(result, Err(Error::Status(2))));
+            assert_eq!(work.storage_left(), storage);
+        }
+        let mut work = Work::new(16, 4, 1);
+        let states = finish(initial_states(&atoms, &mut work, &Cancel::new()));
+        assert_eq!(states.ok(), Some(vec![true, true, false, false]));
+        assert_eq!(work.storage_left(), 0);
+        for (cancelled, status) in [(false, 2), (true, 130)] {
+            let cancel = Cancel::new();
+            if cancelled {
+                cancel.cancel();
+            }
+            let mut work = Work::new(2, 4, 1);
+            let result = finish(initial_states(&atoms, &mut work, &cancel));
+            assert!(matches!(result, Err(Error::Status(code)) if code == status));
+        }
     }
 
     #[test]

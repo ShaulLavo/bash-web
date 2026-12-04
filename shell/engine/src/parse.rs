@@ -126,7 +126,13 @@ fn recovered(
 /// One already-admitted brace variant: word context, not command grammar.
 /// Its depth cap must not inherit the smaller lazy-operand evaluation cap.
 pub(crate) fn generated_word(source: &str) -> shell_parser::Result<Word> {
-    Parser::parse_expanded_word_with_limits(
+    with_generated_limits(source, Parser::parse_expanded_word_with_limits)
+}
+
+/// Generated text parses with the default depth cap and fuel proportional to
+/// its length; no caller-supplied limit applies to text the shell produced.
+fn with_generated_limits<T>(source: &str, parse: fn(&str, usize, usize) -> T) -> T {
+    parse(
         source,
         ExecutionLimits::default().max_ast_depth,
         source.len().saturating_add(3).saturating_mul(16),
@@ -170,22 +176,14 @@ pub(crate) fn ansi_c_quote(body: &str) -> Option<(String, usize)> {
 // retain their admission, checkpoint ordering and context-specific error mapping.
 #[inline(never)]
 pub(crate) fn substitution_token(token: &str) -> shell_parser::Result<WordPart> {
-    Parser::parse_substitution_token_with_limits(
-        token,
-        ExecutionLimits::default().max_ast_depth,
-        token.len().saturating_add(3).saturating_mul(16),
-    )
+    with_generated_limits(token, Parser::parse_substitution_token_with_limits)
 }
 
 /// Backslashes have already been processed. Syntax failures remain unparsed
 /// substitutions for the child to report, rather than immediate reader errors.
 #[inline(never)]
 pub(crate) fn backtick_body(body: &str) -> shell_parser::Result<WordPart> {
-    Parser::parse_backtick_body_with_limits(
-        body,
-        ExecutionLimits::default().max_ast_depth,
-        body.len().saturating_add(3).saturating_mul(16),
-    )
+    with_generated_limits(body, Parser::parse_backtick_body_with_limits)
 }
 
 /// Validate an admitted lazy command body without executing it. This is the

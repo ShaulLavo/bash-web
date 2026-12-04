@@ -195,16 +195,7 @@ async fn for_values_body(
             command.span.start.line, command.variable,
         );
         let stderr = fds.borrow().get(2);
-        if let Some(stderr) = stderr {
-            let _ = stderr
-                .write_all(diagnostic.as_bytes(), &context.cancel)
-                .await;
-        }
-        return Err(Outcome::status(if context.cancel.is_cancelled() {
-            130
-        } else {
-            1
-        }));
+        return Err(report_diagnostic(stderr, diagnostic, context, Outcome::status(1)).await);
     }
     let implicit;
     let words = match command.words.as_deref() {

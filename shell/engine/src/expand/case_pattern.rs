@@ -2,7 +2,7 @@
 //! or IFS field splitting here, but selects the first field produced by quoted
 //! multi-value `$@` when IFS is nonempty/unset. No upstream implementation copied.
 use super::{Error, Expansion, Protection};
-use crate::state::SharedState;
+use crate::{exec::spend, state::SharedState};
 
 impl Expansion<'_> {
     pub(super) async fn case_positionals(
@@ -12,10 +12,7 @@ impl Expansion<'_> {
         quoted: bool,
     ) -> Result<(), Error> {
         let count = state.borrow().positional().len();
-        if count > self.elements_remaining {
-            return Err(2.into());
-        }
-        self.elements_remaining -= count;
+        spend(&mut self.elements_remaining, count)?;
         let ifs_separator = self.ifs_separator(state).await?;
         // Scalar @ joins with spaces. Scalar * uses the first IFS character;
         // empty IFS concatenates, while unset IFS defaults to a space.
@@ -58,7 +55,7 @@ impl Expansion<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Work, operand, pattern};
+    use super::super::{PatternKind, Work, operand, pattern};
     use super::*;
     use crate::{
         Limits, Session,
@@ -83,8 +80,15 @@ mod tests {
         };
         let cancel = Cancel::new();
         let mut work = Work::new(16384, 16384, 16);
-        let pattern = finish(pattern(&word, state, &cancel, 1024, &mut work))
-            .unwrap_or_else(|_| panic!("case pattern must expand: {source}"));
+        let pattern = finish(pattern(
+            &word,
+            state,
+            &cancel,
+            1024,
+            &mut work,
+            PatternKind::Case,
+        ))
+        .unwrap_or_else(|_| panic!("case pattern must expand: {source}"));
         (pattern, work, cancel)
     }
 
@@ -176,7 +180,7 @@ mod tests {
         cancel.cancel();
         let mut work = Work::new(16384, 0, 1);
         assert!(matches!(
-            pattern(&word, &state, &cancel, 1024, &mut work).now_or_never(),
+            pattern(&word, &state, &cancel, 1024, &mut work, PatternKind::Case).now_or_never(),
             Some(Err(Error::Status(130)))
         ));
         assert_eq!(work.storage_remaining, 0);
@@ -186,7 +190,17 @@ mod tests {
             ..Word::literal("")
         };
         let mut work = Work::new(32, 0, 1);
-        assert!(finish(pattern(&word, &state, &cancel, 1024, &mut work)).is_ok());
+        assert!(
+            finish(pattern(
+                &word,
+                &state,
+                &cancel,
+                1024,
+                &mut work,
+                PatternKind::Case
+            ))
+            .is_ok()
+        );
         assert_eq!(work.storage_remaining, 0);
         let mut work = Work::new(32, 0, 1);
         assert!(matches!(
@@ -195,7 +209,8 @@ mod tests {
                 &state,
                 &cancel,
                 1024,
-                &mut work
+                &mut work,
+                PatternKind::Case,
             )),
             Err(Error::Status(2))
         ));
@@ -291,7 +306,8 @@ mod tests {
                 &State::default().shared(),
                 &Cancel::new(),
                 1024,
-                &mut work
+                &mut work,
+                PatternKind::Case,
             )),
             Err(Error::Status(2))
         ));

@@ -163,21 +163,15 @@ Verification. Run the matching `test-fuzz-shell-*.ts` files, all frozen replay v
 
 ### Share expansion and arithmetic admission mechanics
 
-Starting evidence contains 7 exact and 4 structural occurrences.
+Done. These helpers now have one owner each:
+- Pattern-operand children are built by `Expansion::pattern`, also used by replacement and pattern words.
+- Case and `[[ ]]` patterns share one `expand::pattern` entry point with a `PatternKind`.
+- Fixed budgets are spent through `exec::spend`: storage, parse, raw bytes and elements.
+- `admit_vec_slot` delegates to `admit_vec_exact`.
+- Both glob matchers build their start states with `initial_states`.
+- Both normalizers share the `escapes_next` rule.
 
-Extract the repeated admission, child Expansion construction, case-operator tables, bounded vector reservation, and pattern wrappers. Keep work charging, cancellation, quoting, and raw-byte accounting unchanged.
-
-These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.
-
-Affected paths:
-
-- `shell/engine/src/arithmetic.rs`.
-- `shell/engine/src/exec.rs`.
-- `shell/engine/src/expand.rs`.
-- `shell/engine/src/expand/pattern.rs`.
-- `shell/engine/src/expand/replacement.rs`.
-
-Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
+Focused tests cover overdraw rollback, slot doubling with failed admission, and start states failing at each storage byte and at the step limit, with and without cancellation.
 
 Completed on December 3, 2026: `parameter_transform` classifies the eight trim and case operators into one `Transform` enum with named fields, replacing the two `(bool, bool)` tables, which removed structural `3c12ffe7712742ef`.
 
@@ -203,6 +197,8 @@ They live in the engine rather than Waffle because `GroupId` and the `ProcessHos
 
 The runtime test session clone of `runtime_main.rs` was removed with the engine unit-test fixtures.
 
+The interpreter unit tests and the `words` integration crate share `standard_fds` and the cancellable `parked_until` program from `interpreter/test_support.rs`, which `words.rs` includes by `#[path]`, so no test-only method reaches the public `InProcessHost` API.
+
 <a id="parser-scanner"></a>
 
 ### Share parser scanner transitions
@@ -227,24 +223,11 @@ Verification. Run `npm run test:rust`, parser API and bounded-printer tests, `np
 
 ### Share interpreter control and diagnostic steps
 
-Starting evidence contains 7 exact and 0 structural occurrences.
+Done. On November 7, 2026, the two command-query missing-name branches share one streaming diagnostic helper. Quiet queries, original operand bytes, write order, status, cancellation, and descriptor ownership stay unchanged. Focused tests cover missing and slash-qualified operands, mixed successful queries, cancellation, and broken pipes. Removed only exact fingerprint `606b48116a4df88e` after the real check failed before extraction and both scans passed afterward.
 
-Extract repeated stderr writes, loop-step handling, child signal forwarding, resolution diagnostics, and reader outcome handling. Preserve status, scope, cancellation, and trap ordering.
+Parse-failure, expansion-failure and `for` identifier diagnostics now share `report_diagnostic`. It does a best-effort stderr write, and cancellation wins with 130. Focused tests cover the kept status, the written bytes and cancellation.
 
-Completed on November 7, 2026: the two command-query missing-name branches share one streaming diagnostic helper. Quiet queries, original operand bytes, write order, status, cancellation, and descriptor ownership stay unchanged. Focused tests cover missing and slash-qualified operands, mixed successful queries, cancellation, and broken pipes. Removed only exact fingerprint `606b48116a4df88e` after the real check failed before extraction and both scans passed afterward.
-
-Completed on December 3, 2026: command and process substitutions forward a parent cancellation to their child task through `forward_parent_cancel`, which removed exact `0ab088af8fa38b45`. The signal recorded on the child, the cancellation order and the body's own unwinding are unchanged.
-
-interpreter.rs is under the prompt/session integration and the neutral-support migration. Concurrent edits to context, process group, and cancellation paths are not safe in this lane.
-
-Affected paths:
-
-- `shell/engine/src/interpreter.rs`.
-- `shell/engine/src/interpreter/command_builtin.rs`.
-- `shell/engine/src/interpreter/control.rs`.
-- `shell/engine/src/interpreter/reader.rs`.
-
-Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
+Command and process substitutions forward a parent cancellation to their child task through `forward_parent_cancel` (December 3, 2026), which removed exact `0ab088af8fa38b45`. The signal recorded on the child, the cancellation order and the body's own unwinding are unchanged.
 
 <a id="parser-budget-ast"></a>
 
@@ -315,21 +298,11 @@ Verification. Run `npm run test:rust`, parser API and bounded-printer tests, `np
 
 ### Share evaluation context and parse limit construction
 
-Starting evidence contains 0 exact and 4 structural occurrences.
+Done. Two things now have one owner:
+- `Scope::descend` and `Scope::enter` share `deeper`, which bumps one depth against its cap.
+- Generated words, substitution tokens and backtick bodies share `with_generated_limits`, which sets the default depth and length-proportional fuel. Each parser entry point stays distinct.
 
-Consolidate reset/descend scope constructors, storage admission, and generated-word limit arithmetic without merging distinct syntax entry points.
-
-exec.rs and interpreter.rs share context ownership with the shell migration. The parser-wrapper pairs are structural similarities with different parser entry points and need characterization before changing their interface.
-
-Structural `a3b1abb659180b7f` (`Scope::function_body` in exec.rs and `Context::condition` in interpreter.rs) is not a removal item: each is a one-field struct update on a different type, and nothing between them can be shared. It is kept as an `independent` entry.
-
-Affected paths:
-
-- `shell/engine/src/exec.rs`.
-- `shell/engine/src/interpreter.rs`.
-- `shell/engine/src/parse.rs`.
-
-Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
+One entry is kept: `Scope::function_body` and `Context::condition` (structural `a3b1abb659180b7f`) are one-field struct-update derivations on two different types. A shared helper would need a trait over both contexts to save one line each.
 
 <a id="fuzz-harness-progress"></a>
 

@@ -1,42 +1,5 @@
 {
   "version": 1,
-  "fingerprints": {
-    "471ef5d266a491dc": 1,
-    "8349bddfabd5cc9f": 1,
-    "88f9872096175bb2": 1,
-    "ac1181c32a6e2530": 1,
-    "af33925050e07326": 1,
-    "c15edc4d1368f1f4": 1
-  },
-  "reasons": {
-    "471ef5d266a491dc": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/expand.rs:1829-1845 (pattern_operand); shell/engine/src/expand/replacement.rs:153-169 (replace); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
-      "plan": "plans/008-duplicate-baseline.md#engine-expansion"
-    },
-    "8349bddfabd5cc9f": {
-      "kind": "fixture",
-      "reason": "Cancellable park program registered on InProcessHost in an interpreter unit test (shell/engine/src/interpreter.rs) and in the words integration crate; integration tests cannot import cfg(test) helpers, and sharing it would add a test-only registration method to the public InProcessHost API."
-    },
-    "88f9872096175bb2": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/expand.rs:2880-2887 (pattern); shell/engine/src/expand.rs:2892-2899 (conditional_pattern); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
-      "plan": "plans/008-duplicate-baseline.md#engine-expansion"
-    },
-    "ac1181c32a6e2530": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/expand/pattern.rs:374-380 (matches_pathname); shell/engine/src/expand/pattern.rs:502-508 (remove); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
-      "plan": "plans/008-duplicate-baseline.md#engine-expansion"
-    },
-    "af33925050e07326": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/expand/pattern.rs:119-124 (normalize); shell/engine/src/expand/pattern.rs:148-153 (normalize_glob); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
-      "plan": "plans/008-duplicate-baseline.md#engine-expansion"
-    },
-    "c15edc4d1368f1f4": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/interpreter.rs:1261-1271 (parse_failure); shell/engine/src/interpreter.rs:2253-2262 (expansion_failure); interpreter.rs is under the prompt/session integration and the neutral-support migration. Concurrent edits to context, process group, and cancellation paths are not safe in this lane.",
-      "plan": "plans/008-duplicate-baseline.md#engine-interpreter"
-    }
-  }
+  "fingerprints": {},
+  "reasons": {}
 }

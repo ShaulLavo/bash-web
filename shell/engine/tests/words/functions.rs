@@ -150,21 +150,10 @@ fn local_attributes_restore_and_readonly_prefix_still_calls_function() {
     check_output(r#"f() { local 'bad-name=1'; echo "$?"; }; f"#, "1\n");
 }
 
-fn park(rig: &Rig, name: &str) -> shell_engine::executor::Cancel {
-    let release = shell_engine::executor::Cancel::new();
-    let gate = release.clone();
+fn park(rig: &Rig, name: &str) -> Cancel {
+    let release = Cancel::new();
     rig.host
-        .register(format!("/home/guest/{name}"), move |_, cancel| {
-            let gate = gate.clone();
-            async move {
-                if cancel.run(gate.cancelled()).await.is_ok() {
-                    0
-                } else {
-                    130
-                }
-            }
-            .boxed_local()
-        });
+        .register(format!("/home/guest/{name}"), parked_until(release.clone()));
     release
 }
 

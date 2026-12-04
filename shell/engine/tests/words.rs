@@ -5,9 +5,9 @@ mod support;
 use futures::FutureExt;
 use shell_engine::{
     Limits, Session,
-    executor::{Executor, JoinHandle},
+    executor::{Cancel, Executor, JoinHandle},
     io::{Capture, Endpoint, FdTable, MemoryFs, capture},
-    process::InProcessHost,
+    process::{InProcessHost, SpawnRequest},
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -358,7 +358,7 @@ fn diagnostic_trim_rig(detail: &str) -> Rig {
 
 #[path = "../src/interpreter/test_support.rs"]
 mod test_support;
-use test_support::standard_fds;
+use test_support::{parked_until, standard_fds};
 
 fn recorded_bash_fixture(source: &str) -> serde_json::Value {
     let fixture: serde_json::Value = serde_json::from_str(source).unwrap();
