@@ -1327,14 +1327,14 @@ async fn parse_failure(
         code: 2,
         flow: Flow::Exit,
     };
-    report_diagnostic(stderr, &diagnostic, context, exit).await
+    report_diagnostic(stderr, diagnostic, context, exit).await
 }
 
 /// Writes `diagnostic` best-effort: a failed write never changes the status.
 /// Cancellation observed by the write still wins with status 130.
 async fn report_diagnostic(
     stderr: Option<io::Endpoint>,
-    diagnostic: &str,
+    diagnostic: String,
     context: &Context,
     outcome: Outcome,
 ) -> Outcome {
@@ -2714,7 +2714,31 @@ async fn arithmetic_result(
     }
 }
 
-async fn expansion_failure(error: CommandError, fds: &Descriptors, context: &Context) -> Outcome {
+/// Reports an expansion error. The diagnostic is built before the returned
+/// future, so the error itself never occupies the awaiting frame.
+fn expansion_failure<'a>(
+    error: CommandError,
+    fds: &Descriptors,
+    context: &'a Context,
+) -> impl Future<Output = Outcome> + use<'a> {
+    let report = expansion_report(error, fds, context);
+    async move {
+        match report {
+            Ok((stderr, diagnostic, outcome)) => {
+                report_diagnostic(stderr, diagnostic, context, outcome).await
+            }
+            Err(outcome) => outcome,
+        }
+    }
+}
+
+/// The stderr, text and outcome of an expansion error's diagnostic, or the
+/// outcome alone when nothing is written.
+fn expansion_report(
+    error: CommandError,
+    fds: &Descriptors,
+    context: &Context,
+) -> Result<(Option<io::Endpoint>, String, Outcome), Outcome> {
     let CommandError {
         error,
         stderr,
@@ -2744,14 +2768,14 @@ async fn expansion_failure(error: CommandError, fds: &Descriptors, context: &Con
         Flow::Abort
     };
     let (name, message, line, status) = match error {
-        expand::Error::Status(code) => return Outcome::status(code),
+        expand::Error::Status(code) => return Err(Outcome::status(code)),
         expand::Error::Abort(code) => {
-            return Outcome {
+            return Err(Outcome {
                 code,
                 flow: Flow::Abort,
-            };
+            });
         }
-        expand::Error::AssignmentDepth => return Outcome { code: 1, flow },
+        expand::Error::AssignmentDepth => return Err(Outcome { code: 1, flow }),
         expand::Error::SpecialAssignment { name, line } => {
             (name, "cannot assign in this way".to_owned(), line, 1)
         }
@@ -2811,7 +2835,7 @@ async fn expansion_failure(error: CommandError, fds: &Descriptors, context: &Con
     // strings. Check the complete spelling before format allocates its copy.
     let size = name.len().saturating_add(message.len()).saturating_add(96);
     if size > context.limits().expansion_bytes {
-        return Outcome::status(2);
+        return Err(Outcome::status(2));
     }
     let diagnostic = match line {
         Some(line) => format!("/usr/bin/bash: line {line}: {name}: {message}\n"),
@@ -2821,7 +2845,7 @@ async fn expansion_failure(error: CommandError, fds: &Descriptors, context: &Con
         DiagnosticStderr::Inherited => fds.borrow().get(2),
         DiagnosticStderr::Redirected(stderr) => stderr,
     };
-    report_diagnostic(stderr, &diagnostic, context, Outcome { code: status, flow }).await
+    Ok((stderr, diagnostic, Outcome { code: status, flow }))
 }
 
 enum SubshellSyntax<'a> {
@@ -5320,7 +5344,8 @@ mod scope_tests {
     fn diagnostics_keep_their_status_unless_the_write_is_cancelled() {
         let (_state, _fds, context) = replay_context();
         let (reader, writer) = crate::io::pipe();
-        let outcome = report_diagnostic(Some(writer), "oops\n", &context, Outcome::status(5));
+        let outcome =
+            report_diagnostic(Some(writer), "oops\n".into(), &context, Outcome::status(5));
         assert_eq!(finish_replay(outcome).code, 5);
         let mut buffer = [0; 8];
         assert_eq!(reader.read(&mut buffer).now_or_never(), Some(Ok(5)));
@@ -5329,10 +5354,10 @@ mod scope_tests {
             code: 2,
             flow: Flow::Exit,
         };
-        let outcome = finish_replay(report_diagnostic(None, "lost\n", &context, exit));
+        let outcome = finish_replay(report_diagnostic(None, "lost\n".into(), &context, exit));
         assert!(matches!(outcome.flow, Flow::Exit) && outcome.code == 2);
         context.cancel.cancel();
-        let outcome = finish_replay(report_diagnostic(None, "late\n", &context, exit));
+        let outcome = finish_replay(report_diagnostic(None, "late\n".into(), &context, exit));
         assert_eq!(outcome.code, 130);
     }
 
