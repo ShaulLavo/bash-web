@@ -356,7 +356,9 @@ fn diagnostic_trim_rig(detail: &str) -> Rig {
     rig
 }
 
-include!("support/standard_fds.rs");
+#[path = "../src/interpreter/test_support.rs"]
+mod test_support;
+use test_support::standard_fds;
 
 fn recorded_bash_fixture(source: &str) -> serde_json::Value {
     let fixture: serde_json::Value = serde_json::from_str(source).unwrap();

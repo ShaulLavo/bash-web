@@ -5271,7 +5271,9 @@ async fn redirects(
 }
 
 #[cfg(test)]
-include!("../tests/support/standard_fds.rs");
+mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::standard_fds;
 
 #[cfg(test)]
 fn isolated_session(limits: Limits, filesystem_bytes: usize) -> (Session, GroupId) {
