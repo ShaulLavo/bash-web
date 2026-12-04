@@ -9,6 +9,10 @@ function run(command: string, args: readonly string[], options: SpawnSyncOptions
   if (result.error) throw result.error;
   assert.equal(result.status, 0, `${command} ${args.join(" ")} failed`);
 }
+const ninja = spawnSync("ninja", ["--version"], { encoding: "utf8" });
+assert.equal(ninja.error, undefined, "Install the pinned tools with mise install");
+assert.equal(ninja.status, 0);
+assert.equal(ninja.stdout.trim(), "1.13.2", "Use the pinned Ninja version");
 const machete = "cargo-machete";
 const version = spawnSync(machete, ["--version"], { encoding: "utf8" });
 assert.equal(version.error, undefined, "Install the pinned tools with mise install");
