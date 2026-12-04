@@ -125,7 +125,7 @@
     "test:ci": "node --test --test-concurrency=1 scripts/ci/test-ci-inputs.ts scripts/ci/test-ci-workflow.ts scripts/ci/test-release-registry.ts scripts/build/verification/test-prepare-wasi-tests.ts scripts/ci/test-ci-artifacts.ts scripts/ci/test-ci-notices.ts scripts/scoreboard/test-scoreboard-discovery.ts",
     "prepare:wasi-tests": "node scripts/build/prepare-wasi-tests.ts .build/ci-native/wasi-tests",
     "typecheck:ci": "tsc --ignoreConfig --noEmit --strict --target ESNext --module NodeNext --moduleResolution NodeNext --types node --allowImportingTsExtensions scripts/ci/ci-inputs.ts scripts/ci/ci-artifacts.ts scripts/build/prepare-wasi-tests.ts scripts/ci/test-ci*.ts scripts/build/verification/test-prepare-wasi-tests.ts",
-    "compat:shell:prebuilt": "BASH_COMPAT_MODE=frozen BASH_COMPAT_ENGINES=own-shell node scripts/compat/bash-compat.ts",
+    "compat:shell:prebuilt": "BASH_COMPAT_MODE=frozen BASH_COMPAT_ENGINES=own-shell \"${BASH_COMPAT_NODE:-node}\" --max-old-space-size=128 scripts/compat/bash-compat.ts",
     "notices:browser:ci": "node scripts/ci/ci-artifacts.ts notices .build/ci-native && node scripts/build/browser-notices.ts",
     "bundle:browser:assets": "vite build && node scripts/build/finish-build.ts",
     "build:browser:assets:ci": "node scripts/build/stage-shell-guest.ts && npm run notices:browser:ci && npm run bundle:browser:assets && npm run build:test:product-shell",
