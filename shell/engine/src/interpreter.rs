@@ -5270,15 +5270,8 @@ async fn redirects(
     Ok(fds)
 }
 
-/// A descriptor table holding only stdin, stdout and stderr.
 #[cfg(test)]
-pub(crate) fn standard_fds(stdin: Endpoint, stdout: Endpoint, stderr: Endpoint) -> FdTable {
-    let mut fds = FdTable::default();
-    fds.insert(0, stdin);
-    fds.insert(1, stdout);
-    fds.insert(2, stderr);
-    fds
-}
+include!("../tests/support/standard_fds.rs");
 
 #[cfg(test)]
 fn isolated_session(limits: Limits, filesystem_bytes: usize) -> (Session, GroupId) {

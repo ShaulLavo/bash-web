@@ -356,14 +356,7 @@ fn diagnostic_trim_rig(detail: &str) -> Rig {
     rig
 }
 
-/// A descriptor table holding only stdin, stdout and stderr.
-fn standard_fds(stdin: Endpoint, stdout: Endpoint, stderr: Endpoint) -> FdTable {
-    let mut fds = FdTable::default();
-    fds.insert(0, stdin);
-    fds.insert(1, stdout);
-    fds.insert(2, stderr);
-    fds
-}
+include!("support/standard_fds.rs");
 
 fn recorded_bash_fixture(source: &str) -> serde_json::Value {
     let fixture: serde_json::Value = serde_json::from_str(source).unwrap();
