@@ -32,6 +32,8 @@
     "scripts/build/node-worker-thread.ts",
     // Launched as a detached subprocess by the typed-output regression test.
     "scripts/replay/repro-pipeline-broken-pipe.ts",
+    // Run through `mise exec` by check:rust, which Knip cannot parse.
+    "scripts/ci/check-rust-quality.ts",
   ],
   "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "scripts/**/*.{ts,mjs}"],
   // External consumers use these package roots. Internal modules remain checked.
@@ -47,6 +49,6 @@
   // Singapore core consumes the exact public textbuffer archive through its override.
   // The duplicate-check and lint drivers spawn the pinned jscpd and oxlint executables by path.
   "ignoreDependencies": ["ghostty-webgpu", "@singapore-editor/textbuffer", "jscpd", "oxlint"],
-  // WASI qualification and CPython's native build require these system tools.
-  "ignoreBinaries": ["wasmtime"],
+  // WASI qualification and CPython's native build require these system tools; mise provides the pinned Rust tools (ninja).
+  "ignoreBinaries": ["wasmtime", "mise", "ninja"],
 }
