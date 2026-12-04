@@ -7,6 +7,7 @@ import type { HostCase, HostPeer } from "@waffle-os/runtime/testing/page-runner"
 import {
   StartupPage,
   originalStartupCases,
+  startupAllocation,
   startupBudgets,
   startupObservation,
 } from "./startup-diagnostics";
@@ -129,15 +130,36 @@ test("demo import happens after the exact workspace acknowledgement", async () =
   await assert.rejects(page.goto("/?test=1&renderer=canvas"));
 });
 
-test("the startup ledger records the workspace's diskfs database, not the bare workspace", async () => {
+test("startup allocates its bare case prefix and opens the workspace Waffle names", async () => {
   const recorded = new StartupControl();
   await new StartupPage(recorded, "startup-S01", demo).goto("/?test=1&renderer=canvas");
-  assert.deepEqual(recorded.prefixes, ["waffle-diskfs-startup-S01"]);
-  const bare = new StartupControl();
-  bare.acknowledge = () => "startup-S01-run";
+  assert.deepEqual(recorded.prefixes, ["startup-S01"]);
+  const physical = new StartupControl();
+  physical.acknowledge = (prefix) => `waffle-diskfs-${prefix}-run`;
   await assert.rejects(
-    new StartupPage(bare, "startup-S01", demo).goto("/?test=1&renderer=canvas"),
-    /Not a Waffle workspace database/,
+    new StartupPage(physical, "startup-S01", demo).goto("/?test=1&renderer=canvas"),
+  );
+});
+
+test("a startup case owns exactly the diskfs database of its own workspace", () => {
+  // Waffle's page runner records `waffle-diskfs-<prefix>-<run>` for `allocateDatabase(prefix)`.
+  startupAllocation({ kind: "indexeddb", name: "waffle-diskfs-startup-S01-run" }, ["S01"], "run");
+  for (const name of [
+    "startup-S01-run",
+    "waffle-diskfs-waffle-diskfs-startup-S01-run",
+    "waffle-diskfs-startup-S02-run",
+    "waffle-diskfs-startup-S01-other",
+  ])
+    assert.throws(() => startupAllocation({ kind: "indexeddb", name }, ["S01"], "run"), name);
+  assert.throws(() =>
+    startupAllocation({ kind: "indexeddb", name: "waffle-diskfs-startup-S01-run" }, [], "run"),
+  );
+  assert.throws(() =>
+    startupAllocation(
+      { kind: "indexeddb", name: "waffle-diskfs-startup-S01-run" },
+      ["S01", "S02"],
+      "run",
+    ),
   );
 });
 

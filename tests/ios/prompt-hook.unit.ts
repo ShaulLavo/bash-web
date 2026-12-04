@@ -140,6 +140,13 @@ test("hosted inventory is exactly H01/H02 and requires the flag before resources
   allocation({ kind: "indexeddb", name: "waffle-diskfs-prompt-costs-run" }, ["H02"], "run");
   assert.throws(() => allocation({ kind: "indexeddb", name: "prompt-costs-run" }, ["H02"], "run"));
   assert.throws(() =>
+    allocation(
+      { kind: "indexeddb", name: "waffle-diskfs-waffle-diskfs-prompt-costs-run" },
+      ["H02"],
+      "run",
+    ),
+  );
+  assert.throws(() =>
     allocation({ kind: "indexeddb", name: "waffle-diskfs-prompt-costs-timestamp" }, ["H02"], "run"),
   );
   assert.throws(() =>
@@ -166,7 +173,7 @@ test("H02 waits for actual allocation before in-case compile and real task resul
   const driving = drivePromptHook(
     host({
       allocateDatabase: async (prefix) => {
-        assert.equal(prefix, "waffle-diskfs-prompt-costs");
+        assert.equal(prefix, "prompt-costs");
         events.push("allocate");
         return allocation.promise;
       },
@@ -198,7 +205,7 @@ test("H02 waits for actual allocation before in-case compile and real task resul
     },
   );
   assert.deepEqual(events, ["case-start", "allocate"]);
-  allocation.resolve("waffle-diskfs-prompt-costs-real-run");
+  allocation.resolve("prompt-costs-real-run");
   await delay(0);
   assert.deepEqual(events, ["case-start", "allocate", "compile"]);
   compiling.resolve("compiled");
@@ -338,7 +345,7 @@ test("measurement console and actual host container preserve exact original atta
   assert.ok(entry.drive);
   await entry.drive(
     host({
-      allocateDatabase: async () => "waffle-diskfs-prompt-costs-run",
+      allocateDatabase: async () => "prompt-costs-run",
       task: async () => {},
       script: async () => costs,
     }),
