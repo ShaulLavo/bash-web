@@ -69,17 +69,23 @@ mod tests {
     };
     use futures::FutureExt;
     use shell_parser::parser::{Word, WordPart};
-    use std::{future::Future, rc::Rc, task::Poll};
+    use std::{future::Future, rc::Rc};
 
     fn finish<T>(future: impl Future<Output = T>) -> T {
-        let mut future = Box::pin(future);
-        let mut context = std::task::Context::from_waker(futures::task::noop_waker_ref());
-        for _ in 0..4096 {
-            if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-                return value;
-            }
-        }
-        panic!("bounded case-pattern future did not finish");
+        crate::expand::finish_within(4096, future)
+    }
+
+    /// Expands `source` as a case pattern with a fresh 16 KiB work budget.
+    fn expand_pattern(source: &str, state: &SharedState) -> (pattern::Pattern, Work, Cancel) {
+        let word = Word {
+            raw: Some(source.into()),
+            ..Word::literal("")
+        };
+        let cancel = Cancel::new();
+        let mut work = Work::new(16384, 16384, 16);
+        let pattern = finish(pattern(&word, state, &cancel, 1024, &mut work))
+            .unwrap_or_else(|_| panic!("case pattern must expand: {source}"));
+        (pattern, work, cancel)
     }
 
     fn matches(source: &str, values: &[&str], ifs: Option<&str>, value: &str) -> bool {
@@ -91,14 +97,7 @@ mod tests {
             state.assign_parameter("IFS".into(), ifs.into()).unwrap();
         }
         let state = state.shared();
-        let word = Word {
-            raw: Some(source.into()),
-            ..Word::literal("")
-        };
-        let cancel = Cancel::new();
-        let mut work = Work::new(16384, 16384, 16);
-        let mut pattern = finish(pattern(&word, &state, &cancel, 1024, &mut work))
-            .unwrap_or_else(|_| panic!("case pattern must expand: {source}"));
+        let (mut pattern, mut work, cancel) = expand_pattern(source, &state);
         finish(pattern.matches_full(value, &mut work, &cancel))
             .unwrap_or_else(|_| panic!("case pattern must match within its budget"))
     }
@@ -151,14 +150,7 @@ mod tests {
             .replace_positional(vec!["a".into(), "b".into()])
             .unwrap();
         let state = state.shared();
-        let word = Word {
-            raw: Some("\"$@\"${side:=written}".into()),
-            ..Word::literal("")
-        };
-        let cancel = Cancel::new();
-        let mut work = Work::new(16384, 16384, 16);
-        let mut pattern = finish(pattern(&word, &state, &cancel, 1024, &mut work))
-            .unwrap_or_else(|_| panic!("suffix assignment must expand"));
+        let (mut pattern, mut work, cancel) = expand_pattern("\"$@\"${side:=written}", &state);
         assert_eq!(
             state
                 .borrow()

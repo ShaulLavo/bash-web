@@ -756,6 +756,22 @@ fn setup() -> (Executor, Rc<Fake>, Runtime) {
     let runtime = Runtime::new(fake.clone(), executor.clone());
     (executor, fake, runtime)
 }
+/// A runtime whose `/startup-tool` child reports start failure `errno`.
+fn setup_failing_startup(errno: i32) -> (Executor, Rc<Fake>, Runtime) {
+    let (executor, fake, runtime) = setup();
+    fake.outcomes
+        .borrow_mut()
+        .insert("/startup-tool".into(), WaitResult::StartFailed(errno));
+    (executor, fake, runtime)
+}
+/// A session over [`setup_failing_startup`] whose parent stderr is captured.
+fn failing_startup_session(errno: i32) -> (Executor, Rc<Fake>, Runtime, Capture, Rc<Session>) {
+    let (executor, fake, runtime) = setup_failing_startup(errno);
+    let (stderr, parent_stderr) = io::capture(4096);
+    fake.fds.borrow_mut().insert(2, stderr);
+    let session = runtime_session(&executor, &runtime);
+    (executor, fake, runtime, parent_stderr, session)
+}
 fn runtime_session(executor: &Executor, runtime: &Runtime) -> Rc<Session> {
     runtime_session_with_limits(executor, runtime, Limits::default())
 }
@@ -780,12 +796,16 @@ fn runtime_session_with_fds_and_limits(
     session.set_descriptors(fds).unwrap();
     session
 }
-fn shutdown_session(executor: &Executor, runtime: &Runtime, fake: &Fake, session: Rc<Session>) {
+/// Drives `session.shutdown()` to completion.
+fn shut_down(executor: &Executor, runtime: &Runtime, session: Rc<Session>) {
     finish(
         executor,
         runtime,
         executor.spawn(async move { session.shutdown().await }),
     );
+}
+fn shutdown_session(executor: &Executor, runtime: &Runtime, fake: &Fake, session: Rc<Session>) {
+    shut_down(executor, runtime, session);
     assert_eq!(runtime.retained_count(), 0);
     assert!(runtime.0.groups.borrow().is_empty());
     assert_input_released(runtime);
@@ -882,6 +902,13 @@ fn finish_group_and_check_idle(
     assert!(runtime.0.groups.borrow().is_empty());
     assert!(runtime.0.waits.is_empty());
     assert_no_runtime_waiters(executor, runtime, fake);
+}
+/// No child record, group, wait drain or readiness waiter remains.
+fn assert_runtime_released(runtime: &Runtime) {
+    assert_eq!(runtime.retained_count(), 0);
+    assert!(runtime.0.groups.borrow().is_empty());
+    assert!(runtime.0.waits.is_empty());
+    assert_eq!(runtime.0.support.waiter_count(), 0);
 }
 fn assert_no_runtime_waiters(executor: &Executor, runtime: &Runtime, fake: &Fake) {
     assert_eq!(runtime.0.support.waiter_count(), 0);
@@ -1209,10 +1236,7 @@ fn typed_start_failure_resource_errors_use_command_status() {
                 b"continued:126\n".as_slice(),
             ),
         ] {
-            let (executor, fake, runtime) = setup();
-            fake.outcomes
-                .borrow_mut()
-                .insert("/startup-tool".into(), WaitResult::StartFailed(errno));
+            let (executor, fake, runtime) = setup_failing_startup(errno);
             let session = runtime_session(&executor, &runtime);
             assert_eq!(
                 finish(&executor, &runtime, session.start(command).unwrap()),
@@ -1260,10 +1284,7 @@ fn synchronous_fork_failures_abort_the_whole_reader() {
 fn typed_start_failure_first_group_consumer_releases_cleanup_reservation() {
     for consumer in ["wait", "direct", "detach", "abandon"] {
         for errno in [44, 6, 48] {
-            let (executor, fake, runtime) = setup();
-            fake.outcomes
-                .borrow_mut()
-                .insert("/startup-tool".into(), WaitResult::StartFailed(errno));
+            let (executor, _fake, runtime) = setup_failing_startup(errno);
             for _ in 0..3 {
                 let group = runtime.allocate_group();
                 runtime
@@ -1313,13 +1334,7 @@ fn typed_start_failure_keeps_redirected_stderr_until_diagnostic() {
         (63, 126, "/startup-tool: Operation not permitted"),
         (20, 126, "/startup-tool: File exists"),
     ] {
-        let (executor, fake, runtime) = setup();
-        fake.outcomes
-            .borrow_mut()
-            .insert("/startup-tool".into(), WaitResult::StartFailed(errno));
-        let (stderr, error_output) = io::capture(4096);
-        fake.fds.borrow_mut().insert(2, stderr);
-        let session = runtime_session(&executor, &runtime);
+        let (executor, fake, runtime, error_output, session) = failing_startup_session(errno);
         let code = finish(
             &executor,
             &runtime,
@@ -1396,13 +1411,7 @@ fn start_failure_pipeline_delivers_diagnostic_before_eof() {
         (29, 126),
         (48, 126),
     ] {
-        let (executor, fake, runtime) = setup();
-        fake.outcomes
-            .borrow_mut()
-            .insert("/startup-tool".into(), WaitResult::StartFailed(errno));
-        let (stderr, parent_output) = io::capture(4096);
-        fake.fds.borrow_mut().insert(2, stderr);
-        let session = runtime_session(&executor, &runtime);
+        let (executor, fake, runtime, parent_output, session) = failing_startup_session(errno);
         let command = "/startup-tool 2>&1 | runtime-cat; printf 'status:%s:%s\\n' \"$?\" \"${PIPESTATUS[*]}\"";
         let status = finish(&executor, &runtime, session.start(command).unwrap());
         let output = fake.output.bytes();
@@ -1430,13 +1439,7 @@ fn typed_exec_failure_uses_redirected_stderr_while_weak_endpoint_is_live() {
         (2, "Permission denied"),
         (45, "Exec format error"),
     ] {
-        let (executor, fake, runtime) = setup();
-        fake.outcomes
-            .borrow_mut()
-            .insert("/startup-tool".into(), WaitResult::StartFailed(errno));
-        let (stderr, error_output) = io::capture(4096);
-        fake.fds.borrow_mut().insert(2, stderr);
-        let session = runtime_session(&executor, &runtime);
+        let (executor, fake, runtime, error_output, session) = failing_startup_session(errno);
         assert_eq!(
             finish(
                 &executor,
@@ -1903,23 +1906,13 @@ fn runtime_pipeline_builtins_external_and_fs_share_descriptor_namespace() {
             .any(|sub| sub.kind == 2)
     );
     drop(requests);
-    finish(
-        &executor,
-        &runtime,
-        executor.spawn(async move { session.shutdown().await }),
-    );
+    shut_down(&executor, &runtime, session);
     assert!(fake.fds.borrow().keys().all(|fd| *fd < 3));
 }
 #[test]
 fn background_persists_and_foreground_interrupt_is_checked_in_budget() {
     let (executor, fake, runtime) = setup();
-    let session = Rc::new(Session::new(
-        executor.clone(),
-        Rc::new(runtime.clone()),
-        Rc::new(runtime.clone()),
-        Limits::default(),
-    ));
-    session.set_descriptors(runtime.stdio().unwrap()).unwrap();
+    let session = runtime_session(&executor, &runtime);
     assert_eq!(
         finish(&executor, &runtime, session.start("sleep &").unwrap()),
         0
@@ -1934,11 +1927,7 @@ fn background_persists_and_foreground_interrupt_is_checked_in_budget() {
         fake.signals.borrow().is_empty(),
         "builtin foreground must not signal background job"
     );
-    finish(
-        &executor,
-        &runtime,
-        executor.spawn(async move { session.shutdown().await }),
-    );
+    shut_down(&executor, &runtime, session);
     assert_eq!(runtime.retained_count(), 0);
     assert!(fake.signals.borrow().iter().any(|(job, _, _)| *job));
 }
@@ -1973,15 +1962,44 @@ fn interrupt_during_isolated_eval_parse(executor: &Executor, runtime: &Runtime, 
     panic!("the synchronous eval parser did not consume the injected ABI event");
 }
 
-#[test]
-fn background_eval_parser_routes_consuming_interrupt_to_the_current_foreground() {
+/// A runtime session with one shell variable already assigned.
+fn session_with_variable(name: &str, value: String) -> (Executor, Rc<Fake>, Runtime, Rc<Session>) {
     let (executor, fake, runtime) = setup();
     let session = runtime_session(&executor, &runtime);
     session
         .state()
         .borrow_mut()
-        .assign_parameter("source".into(), ":; ".repeat(32))
+        .assign_parameter(name.into(), value)
         .unwrap();
+    (executor, fake, runtime, session)
+}
+
+/// A session whose `$payload` is three times the pipe capacity.
+fn payload_session() -> (Executor, Rc<Fake>, Runtime, Rc<Session>) {
+    session_with_variable("payload", "x".repeat(io::PIPE_CAPACITY * 3))
+}
+
+/// A session whose `$source` holds 32 commands for an eval parser to consume.
+fn eval_parse_session() -> (Executor, Rc<Fake>, Runtime, Rc<Session>) {
+    session_with_variable("source", ":; ".repeat(32))
+}
+
+/// The session still runs commands while `background` stays alive, then shuts down.
+fn finish_with_background_running(
+    executor: &Executor,
+    runtime: &Runtime,
+    fake: &Fake,
+    session: Rc<Session>,
+    background: u32,
+) {
+    assert_eq!(finish(executor, runtime, session.start(":").unwrap()), 0);
+    assert_eq!(fake.wait(background), Err(AGAIN));
+    shutdown_session(executor, runtime, fake, session);
+}
+
+#[test]
+fn background_eval_parser_routes_consuming_interrupt_to_the_current_foreground() {
+    let (executor, fake, runtime, session) = eval_parse_session();
     assert_eq!(
         finish(
             &executor,
@@ -2018,20 +2036,12 @@ fn background_eval_parser_routes_consuming_interrupt_to_the_current_foreground()
                     foreground_pid
                 }
     }));
-    assert_eq!(finish(&executor, &runtime, session.start(":").unwrap()), 0,);
-    assert_eq!(fake.wait(background_pid), Err(AGAIN));
-    shutdown_session(&executor, &runtime, &fake, session);
+    finish_with_background_running(&executor, &runtime, &fake, session, background_pid);
 }
 
 #[test]
 fn nested_capture_eval_parser_interrupts_foreground_without_stopping_background() {
-    let (executor, fake, runtime) = setup();
-    let session = runtime_session(&executor, &runtime);
-    session
-        .state()
-        .borrow_mut()
-        .assign_parameter("source".into(), ":; ".repeat(32))
-        .unwrap();
+    let (executor, fake, runtime, session) = eval_parse_session();
     assert_eq!(
         finish(&executor, &runtime, session.start("sleep &").unwrap()),
         0,
@@ -2053,9 +2063,7 @@ fn nested_capture_eval_parser_interrupts_foreground_without_stopping_background(
     assert!(fake.signals.borrow().iter().all(|&(group, id, signal)| {
         signal == 2 && id == if group { capture_job } else { capture_pid }
     }));
-    assert_eq!(finish(&executor, &runtime, session.start(":").unwrap()), 0,);
-    assert_eq!(fake.wait(background_pid), Err(AGAIN));
-    shutdown_session(&executor, &runtime, &fake, session);
+    finish_with_background_running(&executor, &runtime, &fake, session, background_pid);
 }
 
 #[test]
@@ -2105,10 +2113,7 @@ fn dropping_wait_observers_does_not_retain_runtime_or_readiness() {
             executor.spawn(runtime.wait_group(group)),
         )
         .unwrap();
-        assert_eq!(runtime.retained_count(), 0);
-        assert!(runtime.0.groups.borrow().is_empty());
-        assert!(runtime.0.waits.is_empty());
-        assert_eq!(runtime.0.support.waiter_count(), 0);
+        assert_runtime_released(&runtime);
         assert!(fake.fds.borrow().keys().all(|fd| *fd < 3));
         for unobserved in 100..116 {
             drop(runtime.wait_group(unobserved));
@@ -2134,10 +2139,7 @@ fn dropping_detached_wait_observer_preserves_runtime_reaper() {
         executor.drive(64);
         runtime.poll(0).unwrap();
     }
-    assert_eq!(runtime.retained_count(), 0);
-    assert!(runtime.0.groups.borrow().is_empty());
-    assert!(runtime.0.waits.is_empty());
-    assert_eq!(runtime.0.support.waiter_count(), 0);
+    assert_runtime_released(&runtime);
     assert!(fake.access_requests.borrow().is_empty());
     assert!(fake.fds.borrow().keys().all(|fd| *fd < 3));
     let weak = Rc::downgrade(&runtime.0);
@@ -2163,11 +2165,7 @@ fn external_after_builtin_pipeline_starts_a_fresh_runtime_job() {
     );
     assert_eq!(fake.reaped_jobs.borrow().len(), 2);
     assert!(runtime.0.groups.borrow().is_empty());
-    finish(
-        &executor,
-        &runtime,
-        executor.spawn(async move { session.shutdown().await }),
-    );
+    shut_down(&executor, &runtime, session);
     assert!(fake.fds.borrow().keys().all(|fd| *fd < 3));
 }
 
@@ -2237,11 +2235,7 @@ fn background_brace_sequence_kill_and_wait_cover_later_runtime_members() {
             (false, members[1].0, 15),
         ]
     );
-    finish(
-        &executor,
-        &runtime,
-        executor.spawn(async move { session.shutdown().await }),
-    );
+    shut_down(&executor, &runtime, session);
     assert!(fake.fds.borrow().keys().all(|fd| *fd < 3));
 }
 
@@ -2491,13 +2485,7 @@ fn inherited_shell_bootstrap_preserves_extra_and_sparse_logical_bindings() {
         *fake.inherited.borrow()
     );
     assert!(fds.get(private).is_none());
-    let session = Session::new(
-        executor.clone(),
-        Rc::new(runtime.clone()),
-        Rc::new(runtime.clone()),
-        Limits::default(),
-    );
-    session.set_descriptors(fds).unwrap();
+    let session = runtime_session_with_fds(&executor, &runtime, fds);
     let job = session
         .start("read -r -u 4 value; printf 'DIRECT_FD3:%s\\n' \"$value\" >&3")
         .unwrap();
@@ -2507,11 +2495,7 @@ fn inherited_shell_bootstrap_preserves_extra_and_sparse_logical_bindings() {
     let mut remaining = [0; 9];
     assert_eq!(fake.read(4, &mut remaining), Ok(remaining.len()));
     assert_eq!(&remaining, b"remaining");
-    finish(
-        &executor,
-        &runtime,
-        executor.spawn(async move { session.shutdown().await }),
-    );
+    shut_down(&executor, &runtime, session);
     assert_eq!(
         fake.fds.borrow().keys().copied().collect::<Vec<_>>(),
         vec![0, 1, 2, 3, 4, private, 1_000_000, i32::MAX as u32]
@@ -2540,23 +2524,13 @@ fn noninteractive_shell_preserves_closed_stdio_and_requires_only_used_descriptor
         let (executor, fake, runtime) = setup();
         *fake.inherited.borrow_mut() = inherited.clone();
         fake.fds.borrow_mut().retain(|fd, _| inherited.contains(fd));
-        let session = Session::new(
-            executor.clone(),
-            Rc::new(runtime.clone()),
-            Rc::new(runtime.clone()),
-            Limits::default(),
-        );
         let fds = runtime.stdio().unwrap();
         assert_eq!(fds.iter().map(|(&fd, _)| fd).collect::<Vec<_>>(), inherited);
-        session.set_descriptors(fds).unwrap();
+        let session = runtime_session_with_fds(&executor, &runtime, fds);
         let job = session.start(source).unwrap();
         assert_eq!(finish(&executor, &runtime, job), status, "{source}");
         assert_eq!(fake.output.bytes(), expected.as_bytes(), "{source}");
-        finish(
-            &executor,
-            &runtime,
-            executor.spawn(async move { session.shutdown().await }),
-        );
+        shut_down(&executor, &runtime, session);
         assert_eq!(
             fake.fds.borrow().keys().copied().collect::<Vec<_>>(),
             inherited
@@ -2660,13 +2634,7 @@ fn large_heredoc_inputs_stream_after_spawn_and_aliases_share_read_position() {
 
 #[test]
 fn failed_spawn_and_redirect_never_leave_a_buffered_input_writer() {
-    let (executor, fake, runtime) = setup();
-    let session = runtime_session(&executor, &runtime);
-    session
-        .state()
-        .borrow_mut()
-        .assign_parameter("payload".into(), "x".repeat(io::PIPE_CAPACITY * 3))
-        .unwrap();
+    let (executor, fake, runtime, session) = payload_session();
     let baseline: Vec<_> = fake.fds.borrow().keys().copied().collect();
     let next_fd = fake.next_fd.get();
     assert_eq!(
@@ -2863,9 +2831,7 @@ fn capture_eof_can_precede_group_descendant_reaping_but_keeps_a_cleanup_owner() 
                 }
             }
         }
-        assert!(fake.reaped_jobs.borrow().contains(&job));
-        assert!(runtime.0.groups.borrow().is_empty());
-        shutdown_session(&executor, &runtime, &fake, session);
+        assert_reaped_then_shut_down(&executor, &runtime, &fake, session, job);
     }
 }
 
@@ -2894,13 +2860,7 @@ fn runtime_signal_forms(launch: &str, selector: &str) {
             finish(&executor, &runtime, session.start(launch).unwrap()),
             0
         );
-        for _ in 0..1000 {
-            executor.drive(64);
-            runtime.poll(0).unwrap();
-            if !fake.requests.borrow().is_empty() {
-                break;
-            }
-        }
+        drive_until_spawn(&executor, &runtime, &fake, 1);
         assert_eq!(
             fake.requests.borrow().len(),
             1,
@@ -2941,21 +2901,9 @@ fn runtime_signal_forms(launch: &str, selector: &str) {
 #[test]
 fn interrupt_and_shutdown_drain_live_capture_and_blocked_input_writers() {
     for source in ["v=$(sleep)", "sleep <<< \"$payload\""] {
-        let (executor, fake, runtime) = setup();
-        let session = runtime_session(&executor, &runtime);
-        session
-            .state()
-            .borrow_mut()
-            .assign_parameter("payload".into(), "x".repeat(io::PIPE_CAPACITY * 3))
-            .unwrap();
+        let (executor, fake, runtime, session) = payload_session();
         let job = session.start(source).unwrap();
-        for _ in 0..1000 {
-            executor.drive(64);
-            runtime.poll(0).unwrap();
-            if !fake.requests.borrow().is_empty() {
-                break;
-            }
-        }
+        drive_until_spawn(&executor, &runtime, &fake, 1);
         assert_eq!(fake.requests.borrow().len(), 1);
         assert!(!job.is_finished());
         session.interrupt();
@@ -3214,9 +3162,38 @@ fn natural_foreground_completion_does_not_wait_for_inherited_members() {
         runtime.poll(0).unwrap();
         executor.drive(128);
     }
+    assert_reaped_then_shut_down(&executor, &runtime, &fake, session, job);
+}
+
+fn assert_reaped_then_shut_down(
+    executor: &Executor,
+    runtime: &Runtime,
+    fake: &Fake,
+    session: Rc<Session>,
+    job: u32,
+) {
     assert!(fake.reaped_jobs.borrow().contains(&job));
     assert!(runtime.0.groups.borrow().is_empty());
-    shutdown_session(&executor, &runtime, &fake, session);
+    shutdown_session(executor, runtime, fake, session);
+}
+
+/// Interrupts `foreground`; its first runtime child (pid 100) must end with 130.
+fn interrupt_first_child_and_shut_down(
+    executor: &Executor,
+    runtime: &Runtime,
+    fake: &Fake,
+    session: Rc<Session>,
+    foreground: JoinHandle<i32>,
+) {
+    session.interrupt();
+    assert_eq!(finish(executor, runtime, foreground), 130);
+    for _ in 0..64 {
+        executor.drive(64);
+        runtime.poll(0).unwrap();
+    }
+    assert_eq!(runtime.retained_count(), 0);
+    assert_eq!(fake.child_status(100), Some(130));
+    shutdown_session(executor, runtime, fake, session);
 }
 
 fn inherited_member(fake: &Fake) -> (u32, u32) {
@@ -3399,13 +3376,7 @@ fn later_foreground_interrupt_isolates_prior_residual_and_shared_peer_session() 
 #[test]
 fn interrupt_and_shutdown_drain_real_inherited_members_and_input_pumps() {
     for source in ["inherit-sleep <<< \"$payload\"", "v=$(inherit-sleep)"] {
-        let (executor, fake, runtime) = setup();
-        let session = runtime_session(&executor, &runtime);
-        session
-            .state()
-            .borrow_mut()
-            .assign_parameter("payload".into(), "x".repeat(io::PIPE_CAPACITY * 3))
-            .unwrap();
+        let (executor, fake, runtime, session) = payload_session();
         let command = session.start(source).unwrap();
         drive_until_spawn(&executor, &runtime, &fake, 1);
         let (descendant, job) = inherited_member(&fake);
@@ -3801,13 +3772,7 @@ fn review_followup_successful_pipeline_substitution_keeps_interrupt_owner() {
 #[test]
 fn review_followup_closed_stderr_does_not_use_core_fallback() {
     for (source, errno) in [("/startup-tool 2>&-", 44), ("{ /startup-tool; } 2>&-", 48)] {
-        let (executor, fake, runtime) = setup();
-        fake.outcomes
-            .borrow_mut()
-            .insert("/startup-tool".into(), WaitResult::StartFailed(errno));
-        let (stderr, error_output) = io::capture(4096);
-        fake.fds.borrow_mut().insert(2, stderr);
-        let session = runtime_session(&executor, &runtime);
+        let (executor, fake, runtime, error_output, session) = failing_startup_session(errno);
         let code = finish(&executor, &runtime, session.start(source).unwrap());
         let diagnostic = error_output.bytes();
         shutdown_session(&executor, &runtime, &fake, session);
@@ -3853,15 +3818,7 @@ fn subshell_pipeline_interrupt_preserves_foreground_group_and_stops_all_stages()
         1,
         "subshell must remain in the invoking foreground group"
     );
-    session.interrupt();
-    assert_eq!(finish(&executor, &runtime, foreground), 130);
-    for _ in 0..64 {
-        executor.drive(64);
-        runtime.poll(0).unwrap();
-    }
-    assert_eq!(runtime.retained_count(), 0);
-    assert_eq!(fake.child_status(100), Some(130));
-    shutdown_session(&executor, &runtime, &fake, session);
+    interrupt_first_child_and_shut_down(&executor, &runtime, &fake, session, foreground);
 }
 
 #[test]
@@ -3876,15 +3833,7 @@ fn successful_subshell_substitution_keeps_invocation_interrupt_owner() {
         executor.drive(64);
         runtime.poll(0).unwrap();
     }
-    session.interrupt();
-    assert_eq!(finish(&executor, &runtime, foreground), 130);
-    for _ in 0..64 {
-        executor.drive(64);
-        runtime.poll(0).unwrap();
-    }
-    assert_eq!(runtime.retained_count(), 0);
-    assert_eq!(fake.child_status(100), Some(130));
-    shutdown_session(&executor, &runtime, &fake, session);
+    interrupt_first_child_and_shut_down(&executor, &runtime, &fake, session, foreground);
 }
 
 #[test]
@@ -4111,11 +4060,7 @@ fn stalled_path_query_keeps_background_and_peer_progress_and_interrupt_retires_r
         ),
         0
     );
-    finish(
-        &executor,
-        &runtime,
-        executor.spawn(async move { session.shutdown().await }),
-    );
+    shut_down(&executor, &runtime, session);
     shutdown_session(&executor, &runtime, &fake, peer);
 }
 

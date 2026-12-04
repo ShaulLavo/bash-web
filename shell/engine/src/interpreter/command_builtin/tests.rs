@@ -98,11 +98,13 @@ impl Rig {
             limits,
         );
         let (out, output) = io::capture(4096);
-        let mut fds = FdTable::default();
-        fds.insert(0, Endpoint::null());
-        fds.insert(1, out);
-        fds.insert(2, Endpoint::null());
-        session.set_descriptors(fds).unwrap();
+        session
+            .set_descriptors(crate::interpreter::standard_fds(
+                Endpoint::null(),
+                out,
+                Endpoint::null(),
+            ))
+            .unwrap();
         Self {
             executor,
             session,
@@ -112,6 +114,15 @@ impl Rig {
     }
     fn run(&self, source: &str) -> i32 {
         finish(&self.executor, self.session.start(source).unwrap())
+    }
+    /// Looks up `probe` through `path` under `path_bytes=limit`, then checks
+    /// that the plain `a` directory still resolves it.
+    fn check_lookup_then_recovery(self, path: &str, expected: i32, limit: usize) {
+        self.path(path);
+        assert_eq!(self.run("probe"), expected, "path_bytes={limit}");
+        self.path("a");
+        assert_eq!(self.run("probe"), 7);
+        self.shutdown();
     }
     fn dispatch_wrappers(
         &self,
@@ -291,11 +302,7 @@ fn lookup_live_storage_has_exact_peak_boundaries_and_recovers_after_rejection() 
             path_bytes: limit,
             ..Limits::default()
         });
-        rig.path("missing:a");
-        assert_eq!(rig.run("probe"), expected, "path_bytes={limit}");
-        rig.path("a");
-        assert_eq!(rig.run("probe"), 7);
-        rig.shutdown();
+        rig.check_lookup_then_recovery("missing:a", expected, limit);
     }
 }
 
@@ -308,11 +315,7 @@ fn lookup_keeps_a_nonexecutable_fallback_charged_while_searching() {
             ..Limits::default()
         });
         assert_eq!(rig.run("printf data > probe"), 0);
-        rig.path(".:missing:a");
-        assert_eq!(rig.run("probe"), expected, "path_bytes={limit}");
-        rig.path("a");
-        assert_eq!(rig.run("probe"), 7);
-        rig.shutdown();
+        rig.check_lookup_then_recovery(".:missing:a", expected, limit);
     }
 }
 

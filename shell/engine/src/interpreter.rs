@@ -5271,6 +5271,11 @@ async fn redirects(
 }
 
 #[cfg(test)]
+mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::standard_fds;
+
+#[cfg(test)]
 fn isolated_session(limits: Limits, filesystem_bytes: usize) -> (Session, GroupId) {
     let executor = Executor::new();
     let host = Rc::new(crate::process::InProcessHost::new(executor.clone()));
@@ -5620,6 +5625,28 @@ mod scope_tests {
         }
     }
 
+    /// One `((n=7))` command for the borrowed arithmetic replay path.
+    fn assign_n_by_arithmetic() -> [Command; 1] {
+        [Command::Compound(
+            CompoundCommand::Arithmetic("n=7".into()),
+            Vec::new(),
+        )]
+    }
+
+    /// Replay must fail with status 2 before `((n=7))` assigns anything.
+    fn assert_replay_rejected_before_assignment(
+        commands: &[Command],
+        state: &SharedState,
+        fds: &Descriptors,
+        context: &Context,
+    ) {
+        assert_eq!(
+            finish_replay(loop_sequence(commands, state, fds, context, None)).code,
+            2
+        );
+        assert!(!state.borrow().bindings().contains_key("n"));
+    }
+
     #[test]
     fn borrowed_arithmetic_replay_admits_its_frame_and_releases_it_on_drop() {
         let (state, fds, context) = replay_context();
@@ -5627,15 +5654,8 @@ mod scope_tests {
             usize::try_from(shell_parser::limits::ExecutionLimits::default().max_work_units)
                 .unwrap();
         let allocation = context.evaluation.admit_execution(limit).unwrap();
-        let commands = [Command::Compound(
-            CompoundCommand::Arithmetic("n=7".into()),
-            Vec::new(),
-        )];
-        assert_eq!(
-            finish_replay(loop_sequence(&commands, &state, &fds, &context, None)).code,
-            2
-        );
-        assert!(!state.borrow().bindings().contains_key("n"));
+        let commands = assign_n_by_arithmetic();
+        assert_replay_rejected_before_assignment(&commands, &state, &fds, &context);
         drop(allocation);
         let replay = loop_sequence(&commands, &state, &fds, &context, None);
         assert!(context.evaluation.admit_execution(limit).is_err());
@@ -5675,15 +5695,8 @@ mod scope_tests {
             .unwrap()
             .limits
             .expansion_bytes = 0;
-        let commands = [Command::Compound(
-            CompoundCommand::Arithmetic("n=7".into()),
-            Vec::new(),
-        )];
-        assert_eq!(
-            finish_replay(loop_sequence(&commands, &state, &fds, &context, None)).code,
-            2
-        );
-        assert!(!state.borrow().bindings().contains_key("n"));
+        let commands = assign_n_by_arithmetic();
+        assert_replay_rejected_before_assignment(&commands, &state, &fds, &context);
         assert_eq!(state.borrow().pipeline_status(), vec![2]);
     }
 
@@ -5870,11 +5883,9 @@ mod residual_review_tests {
             fs.mkdir("/dev", true).unwrap();
             let session = Session::new(executor.clone(), host.clone(), Rc::new(fs), limits);
             let (out, output) = io::capture(65536);
-            let mut fds = FdTable::default();
-            fds.insert(0, Endpoint::null());
-            fds.insert(1, out);
-            fds.insert(2, Endpoint::null());
-            session.set_descriptors(fds).unwrap();
+            session
+                .set_descriptors(standard_fds(Endpoint::null(), out, Endpoint::null()))
+                .unwrap();
             Self {
                 executor,
                 host,
@@ -6509,8 +6520,11 @@ mod function_measurements {
 
     #[test]
     fn function_memory_background_calls_share_pool_with_next_session_start_and_refund() {
-        let ex = Executor::new();
-        let host = crate::process::InProcessHost::new(ex.clone());
+        let limit = 256 * 1024;
+        let (ex, host, session) = review_session(Limits {
+            execution_bytes: limit,
+            ..Limits::default()
+        });
         let release = Cancel::new();
         let gate = release.clone();
         host.register("/home/guest/park", move |_, cancel| {
@@ -6524,16 +6538,6 @@ mod function_measurements {
             }
             .boxed_local()
         });
-        let limit = 256 * 1024;
-        let session = Session::new(
-            ex.clone(),
-            Rc::new(host.clone()),
-            Rc::new(io::MemoryFs::new(1024)),
-            Limits {
-                execution_bytes: limit,
-                ..Limits::default()
-            },
-        );
         let finish = |job: JoinHandle<i32>| {
             for _ in 0..100_000 {
                 ex.drive(64);
@@ -6660,11 +6664,13 @@ mod function_measurements {
             // execution frames fit before it reaches the scalar write.
             *session.state.borrow_mut() = State::with_memory(budget.clone());
             let (error, errors) = io::capture(4096);
-            let mut fds = FdTable::default();
-            fds.insert(0, io::Endpoint::bytes(b"1\n".to_vec()));
-            fds.insert(1, io::Endpoint::null());
-            fds.insert(2, error);
-            session.set_descriptors(fds).unwrap();
+            session
+                .set_descriptors(standard_fds(
+                    io::Endpoint::bytes(b"1\n".to_vec()),
+                    io::Endpoint::null(),
+                    error,
+                ))
+                .unwrap();
             {
                 let mut state = session.state.borrow_mut();
                 state
@@ -6938,18 +6944,11 @@ mod function_measurements {
             (true, false, true),
             (true, true, true),
         ] {
-            let ex = Executor::new();
-            let host = crate::process::InProcessHost::new(ex.clone());
             let limit = 256 * 1024;
-            let session = Session::new(
-                ex.clone(),
-                Rc::new(host.clone()),
-                Rc::new(io::MemoryFs::new(1024)),
-                Limits {
-                    execution_bytes: limit,
-                    ..Limits::default()
-                },
-            );
+            let (ex, host, session) = review_session(Limits {
+                execution_bytes: limit,
+                ..Limits::default()
+            });
             let budget = session.core.execution_storage.clone();
             let pressure = Rc::new(RefCell::new(None));
             let retained = pressure.clone();
@@ -7007,18 +7006,11 @@ mod function_measurements {
         for (assignment_only, nested) in
             [(false, false), (true, false), (false, true), (true, true)]
         {
-            let ex = Executor::new();
-            let host = crate::process::InProcessHost::new(ex.clone());
             let limit = 256 * 1024;
-            let session = Session::new(
-                ex.clone(),
-                Rc::new(host.clone()),
-                Rc::new(io::MemoryFs::new(1024)),
-                Limits {
-                    execution_bytes: limit,
-                    ..Limits::default()
-                },
-            );
+            let (ex, host, session) = review_session(Limits {
+                execution_bytes: limit,
+                ..Limits::default()
+            });
             let (error, errors) = io::capture(4096);
             let mut fds = FdTable::default();
             fds.insert(1, io::Endpoint::null());

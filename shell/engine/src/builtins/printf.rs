@@ -923,11 +923,7 @@ mod tests {
     }
 
     fn printer_descriptors(output: Endpoint, diagnostic: Endpoint) -> FdTable {
-        let mut fds = FdTable::default();
-        fds.insert(0, Endpoint::null());
-        fds.insert(1, output);
-        fds.insert(2, diagnostic);
-        fds
+        crate::interpreter::standard_fds(Endpoint::null(), output, diagnostic)
     }
 
     fn broken_diagnostic(source: &str, expected_status: i32, expected_output: &[u8]) {
@@ -1026,11 +1022,13 @@ mod tests {
         let limit = 1024 * 1024;
         let (ex, shell) = budget_session(limit);
         let (out, output) = capture(4096);
-        let mut fds = FdTable::default();
-        fds.insert(0, Endpoint::null());
-        fds.insert(1, out);
-        fds.insert(2, Endpoint::null());
-        shell.set_descriptors(fds).unwrap();
+        shell
+            .set_descriptors(crate::interpreter::standard_fds(
+                Endpoint::null(),
+                out,
+                Endpoint::null(),
+            ))
+            .unwrap();
         for (source, status) in [
             ("printf ok", 0),
             ("printf -v x '%8193s' hi", 0),
@@ -1075,11 +1073,9 @@ mod tests {
         let (ex, shell) = budget_session(limit);
         let (out, output) = capture(4096);
         let (err, errors) = capture(4096);
-        let mut fds = FdTable::default();
-        fds.insert(0, Endpoint::null());
-        fds.insert(1, out);
-        fds.insert(2, err);
-        shell.set_descriptors(fds).unwrap();
+        shell
+            .set_descriptors(crate::interpreter::standard_fds(Endpoint::null(), out, err))
+            .unwrap();
         let held = shell
             .state()
             .borrow()

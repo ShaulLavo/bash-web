@@ -5,7 +5,7 @@ use crate::{
     Limits, Session,
     exec::Work,
     executor::{Cancel, Executor},
-    io::{Capture, Endpoint, FdTable, MemoryFs, capture},
+    io::{Capture, Endpoint, MemoryFs, capture},
     process::InProcessHost,
     state::State,
 };
@@ -31,10 +31,7 @@ impl Rig {
             fs.mkdir(directory, true).unwrap();
         }
         let (stdout, output) = capture(65536);
-        let mut fds = FdTable::default();
-        for (fd, endpoint) in [(0, Endpoint::null()), (1, stdout), (2, Endpoint::null())] {
-            fds.insert(fd, endpoint);
-        }
+        let fds = crate::interpreter::standard_fds(Endpoint::null(), stdout, Endpoint::null());
         let session = Session::new(
             executor.clone(),
             Rc::new(host),
