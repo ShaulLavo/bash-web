@@ -70,15 +70,20 @@ jobs:
             is_version_bump=true
           fi
           tag="bash-web@${version}"
-          max_attempts=1
+          # npm took 5 to 9 minutes to serve 0.0.114-0.0.117 after publish returned, so a release
+          # polls until the version appears or this deadline passes. Other commits check once.
+          wait_seconds=0
           if [[ "$is_version_bump" == "true" || "${GITHUB_EVENT_NAME:-}" == "workflow_dispatch" ]]; then
-            max_attempts=60
+            wait_seconds=1200
           fi
+          started=$(date +%s)
           metadata_file=$(mktemp)
           trap 'rm -f "$metadata_file"' EXIT
           npm_git_head=""
           npm_ok=false
-          for ((attempt = 1; attempt <= max_attempts; attempt++)); do
+          attempt=0
+          while true; do
+            attempt=$((attempt + 1))
             http_status=$(curl -sS --max-time 10 -o "$metadata_file" -w '%{http_code}' "https://registry.npmjs.org/bash-web/${version}" || echo "000")
             if [[ "$http_status" == "200" ]]; then
               parsed_head=$(jq -r --arg version "$version" 'select(.name == "bash-web" and .version == $version) | .gitHead // ""' "$metadata_file" 2>/dev/null || true)
@@ -90,9 +95,10 @@ jobs:
                 fi
               fi
             fi
-            if (( attempt < max_attempts )); then
-              sleep 5
+            if (( $(date +%s) - started >= wait_seconds )); then
+              break
             fi
+            sleep 10
           done
           if [[ "$npm_ok" == "true" && "$npm_git_head" == "$sha" ]]; then
             remote_tags=$(git ls-remote --tags origin "refs/tags/${tag}" "refs/tags/${tag}^{}")
@@ -114,5 +120,5 @@ jobs:
             echo "No release published at ${sha} (npm bash-web@${version} gitHead is ${npm_git_head}); skipping tag push."
             exit 0
           fi
-          echo "error: failed to verify npm metadata for bash-web@${version} at ${sha} (npm_ok=${npm_ok}, gitHead=${npm_git_head:-missing}, is_version_bump=${is_version_bump})" >&2
+          echo "error: failed to verify npm metadata for bash-web@${version} at ${sha} after ${attempt} checks in $(( $(date +%s) - started ))s (npm_ok=${npm_ok}, gitHead=${npm_git_head:-missing}, is_version_bump=${is_version_bump})" >&2
           exit 1
