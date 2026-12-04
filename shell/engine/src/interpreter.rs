@@ -2724,9 +2724,7 @@ fn expansion_failure<'a>(
     let report = expansion_report(error, fds, context);
     async move {
         match report {
-            Ok((stderr, diagnostic, outcome)) => {
-                report_diagnostic(stderr, diagnostic, context, outcome).await
-            }
+            Ok((stderr, text, outcome)) => report_diagnostic(stderr, text, context, outcome).await,
             Err(outcome) => outcome,
         }
     }
