@@ -5278,7 +5278,7 @@ async fn redirects(
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
-pub(crate) use test_support::standard_fds;
+pub(crate) use test_support::{parked_until, standard_fds};
 
 #[cfg(test)]
 fn isolated_session(limits: Limits, filesystem_bytes: usize) -> (Session, GroupId) {
@@ -6551,18 +6551,7 @@ mod function_measurements {
             ..Limits::default()
         });
         let release = Cancel::new();
-        let gate = release.clone();
-        host.register("/home/guest/park", move |_, cancel| {
-            let gate = gate.clone();
-            async move {
-                if cancel.run(gate.cancelled()).await.is_ok() {
-                    0
-                } else {
-                    130
-                }
-            }
-            .boxed_local()
-        });
+        host.register("/home/guest/park", parked_until(release.clone()));
         let finish = |job: JoinHandle<i32>| {
             for _ in 0..100_000 {
                 ex.drive(64);

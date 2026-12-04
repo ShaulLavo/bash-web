@@ -1,12 +1,5 @@
 {
   "version": 1,
-  "fingerprints": {
-    "8349bddfabd5cc9f": 1
-  },
-  "reasons": {
-    "8349bddfabd5cc9f": {
-      "kind": "fixture",
-      "reason": "Cancellable park program registered on InProcessHost in an interpreter unit test (shell/engine/src/interpreter.rs) and in the words integration crate; integration tests cannot import cfg(test) helpers, and sharing it would add a test-only registration method to the public InProcessHost API."
-    }
-  }
+  "fingerprints": {},
+  "reasons": {}
 }

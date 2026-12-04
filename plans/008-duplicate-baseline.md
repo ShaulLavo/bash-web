@@ -197,6 +197,8 @@ They live in the engine rather than Waffle because `GroupId` and the `ProcessHos
 
 The runtime test session clone of `runtime_main.rs` was removed with the engine unit-test fixtures.
 
+The interpreter unit tests and the `words` integration crate share `standard_fds` and the cancellable `parked_until` program from `interpreter/test_support.rs`, which `words.rs` includes by `#[path]`, so no test-only method reaches the public `InProcessHost` API.
+
 <a id="parser-scanner"></a>
 
 ### Share parser scanner transitions
