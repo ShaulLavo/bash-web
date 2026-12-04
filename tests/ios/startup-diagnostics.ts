@@ -3,11 +3,13 @@ import { transform } from "esbuild";
 import { readFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { runInNewContext } from "node:vm";
-import type {
-  Budgets,
-  HeldAssetRequest,
-  HostCase,
-  SuiteAdapter,
+import {
+  ownedDatabase,
+  type Budgets,
+  type CollectorPolicy,
+  type HeldAssetRequest,
+  type HostCase,
+  type SuiteAdapter,
 } from "@waffle-os/runtime/testing/page-runner";
 import {
   storageBudget,
@@ -23,7 +25,6 @@ import {
   startupDemo,
   type StartupDemo,
 } from "./startup-diagnostics-assets";
-import { databaseWorkspace, workspaceDatabase } from "../helpers/workspace-database";
 import type { StartupRequest } from "./startup-diagnostics-page";
 
 interface OriginalCase {
@@ -90,9 +91,9 @@ export class StartupPage {
 return {workspace:query.get("workspace"),test:query.get("test"),renderer:query.get("renderer")};`);
     if (!record(binding) || binding.test !== "1" || binding.renderer !== "canvas")
       throw new Error("Startup query was not bound before demo evaluation");
-    // The ledger records the database Waffle creates, so teardown deletes that one.
-    const acknowledged = await this.host.allocateDatabase(workspaceDatabase(this.prefix));
-    expect(databaseWorkspace(acknowledged)).toBe(binding.workspace);
+    // Waffle records the workspace's database in the ledger and returns the workspace name.
+    const acknowledged = await this.host.allocateDatabase(this.prefix);
+    expect(acknowledged).toBe(binding.workspace);
     this.evidence.push({ kind: "workspace", acknowledged });
     this.navigated = true;
     await this.host.task(demoTask(this.demo));
@@ -186,6 +187,17 @@ export const startupBudgets: Budgets = {
   run: 1_440_000,
 };
 
+/** Each startup case may own only the database of its own `startup-<id>-<run>` workspace. */
+export const startupAllocation: NonNullable<CollectorPolicy["allocation"]> = (
+  entry,
+  running,
+  run,
+) => {
+  if (running.length !== 1)
+    throw new Error("Startup allocation is not the exact current-case workspace");
+  ownedDatabase(`startup-${running[0]}`)(entry, running, run);
+};
+
 export async function createStartupAdapter(
   resultPath: string,
 ): Promise<SuiteAdapter<StartupRequest>> {
@@ -220,14 +232,7 @@ export async function createStartupAdapter(
         expect(value).toEqual(labels);
         return originals.map((item) => item.id);
       },
-      allocation(entry, running, run) {
-        if (
-          running.length !== 1 ||
-          entry.kind !== "indexeddb" ||
-          entry.name !== workspaceDatabase(`startup-${running[0]}-${run}`)
-        )
-          throw new Error("Startup allocation is not the exact current-case workspace");
-      },
+      allocation: startupAllocation,
       check(id, value) {
         if (!record(value) || !record(value.body) || !record(value.teardown))
           throw new Error("Missing startup body and teardown result");

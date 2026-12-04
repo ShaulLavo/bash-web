@@ -19,7 +19,8 @@ const script = run
   .join("\n");
 const sha = "a".repeat(40);
 
-function checkRegistry(visibleAfter: number, versionBump = true) {
+/** Runs the tag step against a registry that serves the version from `visibleAt` seconds on. */
+function checkRegistry(visibleAt: number, versionBump = true) {
   const dir = mkdtempSync(join(tmpdir(), "release-registry-"));
   try {
     writeFileSync(join(dir, "package.json"), '{"version":"9.9.9"}');
@@ -44,14 +45,30 @@ count=$(cat "$TEST_DIR/count" 2>/dev/null || echo 0)
 count=$((count + 1))
 echo "$count" > "$TEST_DIR/count"
 [[ "$*" == *https://registry.npmjs.org/bash-web/1.0.1 ]] || exit 1
-if (( count <= ${visibleAfter} )); then printf 404; exit 0; fi
+if (( $(date +%s) < ${visibleAt} )); then printf 404; exit 0; fi
 while (( $# )); do if [[ "$1" == -o ]]; then shift; output=$1; fi; shift; done
 printf '{"name":"bash-web","version":"1.0.1","gitHead":"${versionBump ? sha : "b".repeat(40)}"}' > "$output"
 printf 200
 `,
       { mode: 0o755 },
     );
-    writeFileSync(join(dir, "sleep"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
+    // A fake clock: `sleep` advances it and `date +%s` reads it.
+    writeFileSync(
+      join(dir, "date"),
+      `#!/bin/bash
+[[ "$*" == +%s ]] || { echo "unexpected date: $*" >&2; exit 1; }
+cat "$TEST_DIR/clock" 2>/dev/null || echo 0
+`,
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      join(dir, "sleep"),
+      `#!/bin/bash
+clock=$(cat "$TEST_DIR/clock" 2>/dev/null || echo 0)
+echo $((clock + $1)) > "$TEST_DIR/clock"
+`,
+      { mode: 0o755 },
+    );
     const result = spawnSync("bash", ["-c", script], {
       cwd: dir,
       env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TEST_DIR: dir, GITHUB_SHA: sha },
@@ -62,6 +79,7 @@ printf 200
       stderr: result.stderr,
       stdout: result.stdout,
       count: Number(readFileSync(join(dir, "count"), "utf8")),
+      clock: existsSync(join(dir, "clock")) ? Number(readFileSync(join(dir, "clock"), "utf8")) : 0,
       tag: existsSync(join(dir, "tag")) ? readFileSync(join(dir, "tag"), "utf8").trim() : null,
     };
   } finally {
@@ -70,9 +88,17 @@ printf 200
 }
 
 test("uses the triggering commit even after Changesets changes the checkout and waits for npm", () => {
-  const result = checkRegistry(13);
+  const result = checkRegistry(130);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.count, 14);
+  assert.equal(result.tag, `bash-web@1.0.1 ${sha}`);
+});
+
+test("waits out npm's slowest observed publish delay", () => {
+  // bash-web@0.0.114 appeared on npm 9m11s after publish returned.
+  const result = checkRegistry(551);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.clock, 560);
   assert.equal(result.tag, `bash-web@1.0.1 ${sha}`);
 });
 
@@ -84,9 +110,11 @@ test("skips an unpublished Changesets version when the triggering commit did not
   assert.match(result.stdout, /No release published/);
 });
 
-test("fails closed after the bounded registry wait", () => {
-  const result = checkRegistry(60);
+test("fails closed after the registry deadline", () => {
+  const result = checkRegistry(Number.MAX_SAFE_INTEGER);
   assert.equal(result.status, 1);
-  assert.equal(result.count, 60);
-  assert.match(result.stderr, /failed to verify npm metadata/);
+  assert.equal(result.clock, 1200);
+  assert.equal(result.count, 121);
+  assert.equal(result.tag, null);
+  assert.match(result.stderr, /failed to verify npm metadata .* after 121 checks in 1200s/);
 });
