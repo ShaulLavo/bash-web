@@ -1,5 +1,11 @@
 # bash-web
 
+## 0.0.117
+
+### Patch Changes
+
+- 682592a: Migrate shell runtime, browser harnesses, and tests onto `@waffle-os/runtime@0.0.173` (single kernel-worker VFS cutover and Firefox peer-port close fix) and rebuild `./worker`.
+
 ## 0.0.116
 
 ### Patch Changes
