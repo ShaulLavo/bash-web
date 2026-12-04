@@ -29,7 +29,7 @@ function owner() {
 const api = {
   async setup() {
     runtime = createRuntime({
-      filesystem: { mode: "memory" },
+      filesystem: { storage: "memory" },
       workers: { fs: "/fs-worker.js" },
       onProcessAdmission() {
         admissions++;

@@ -18,7 +18,7 @@ type Supervisor = Awaited<ReturnType<ProcessService["ready"]>>;
 function createRootRuntime() {
   return waffle.createRuntime({
     filesystem: {
-      mode: "memory",
+      storage: "memory",
     },
     workers: {
       fs: new URL("../../../.build/node/fs.mjs", import.meta.url),

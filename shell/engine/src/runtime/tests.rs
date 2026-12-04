@@ -1347,6 +1347,45 @@ fn typed_start_failure_keeps_redirected_stderr_until_diagnostic() {
     }
 }
 
+/// Bash's PATH search stats each candidate and skips one the filesystem cannot resolve, while an
+/// explicit path reaches execve, which reports the errno.
+#[test]
+fn unresolvable_names_are_skipped_on_path_and_reported_when_explicit() {
+    for (errno, message) in [
+        (37, "File name too long"),
+        (32, "Too many levels of symbolic links"),
+    ] {
+        let (executor, fake, runtime) = setup();
+        for path in ["/one/tool", "/explicit/tool"] {
+            fake.access_results
+                .borrow_mut()
+                .insert(path.into(), Some(Err(errno)));
+        }
+        let session = runtime_session(&executor, &runtime);
+        let script = "PATH=/one; tool 2>/path-failure; echo path:$?; \
+                      /explicit/tool 2>/explicit-failure; echo explicit:$?";
+        let code = finish(&executor, &runtime, session.start(script).unwrap());
+        assert_eq!(code, 0, "errno {errno}");
+        assert_eq!(
+            fake.output.bytes(),
+            b"path:127\nexplicit:126\n",
+            "errno {errno}"
+        );
+        assert_eq!(
+            fake.fs.read_file("/path-failure").unwrap(),
+            b"/usr/bin/bash: tool: command not found\n",
+            "errno {errno}"
+        );
+        assert_eq!(
+            fake.fs.read_file("/explicit-failure").unwrap(),
+            format!("/usr/bin/bash: /explicit/tool: {message}\n").as_bytes(),
+            "errno {errno}"
+        );
+        assert!(fake.requests.borrow().is_empty(), "errno {errno}");
+        shutdown_session(&executor, &runtime, &fake, session);
+    }
+}
+
 #[test]
 fn start_failure_pipeline_delivers_diagnostic_before_eof() {
     for (errno, code) in [

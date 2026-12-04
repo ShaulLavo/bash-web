@@ -29,7 +29,7 @@ export async function waffleFixture(context: TestContext) {
     installNodeWorkers,
     createRuntime: () =>
       api.createRuntime({
-        filesystem: { mode: "memory" },
+        filesystem: { storage: "memory" },
         workers: { fs: new URL("fs.mjs", nodeDirectory) },
       }),
     stopNodeWorkers,

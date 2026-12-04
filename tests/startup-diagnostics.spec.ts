@@ -40,18 +40,7 @@ test("the runtime lease forwards the real filesystem startup milestones", async 
   await page.goto("/?test=1&renderer=canvas");
   await startupReady(page);
   const snapshot = await page.evaluate(() => window.bashWeb!.snapshot().startup);
-  const expected = [
-    "filesystem-worker-created",
-    "filesystem-connect-requested",
-    "filesystem-connected",
-    "indexeddb-open-requested",
-    "indexeddb-open-resolved",
-    "filesystem-lock-requested",
-    "filesystem-lock-acquired",
-    "filesystem-epoch-requested",
-    "filesystem-epoch-resolved",
-    "filesystem-ready",
-  ] as const;
+  const expected = ["filesystem-opening", "filesystem-ready"] as const;
   let previous = snapshot.stages["runtime-lease-requested"]!;
   for (const stage of expected) {
     expect(snapshot.stages[stage], stage).toBeGreaterThanOrEqual(previous);

@@ -11,7 +11,7 @@ const originalHashes = [
     "tests/helpers/python-cases.ts",
     "734b1c42b0dfca45fa23f85fe3887fa017201b230fbc19b6c4b2f43e8ded66fb",
   ],
-  ["scripts/measure-python.ts", "e97da3a297e291f237474b09d4f1faa1b5ad7584e4534441e95eb3321fc4d4aa"],
+  ["scripts/measure-python.ts", "b16321eecf3176918d62999f25cbb9a627ef98cf6bdb58fd8afa4265ee04e2ba"],
   [
     "scripts/test-own-shell-python.ts",
     "70598cd8838d615fc804876cd5509cda8e710fb9dfce6d92a70a9ec93e8ba4cd",
