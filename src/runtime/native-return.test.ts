@@ -8,9 +8,9 @@ import {
 } from "@waffle-os/runtime/adapter/host";
 import { createWorkerProcessTransport, workerProcessState } from "@waffle-os/runtime/adapter/host";
 import {
-  createFilesystemIdentity,
-  connectFilesystemIdentity,
-} from "@waffle-os/runtime/adapter/host";
+  connectTestFilesystemIdentity,
+  createTestFilesystemIdentity,
+} from "../../tests/helpers/filesystem-identity";
 import { pages } from "@waffle-os/runtime";
 import { createFixtureRuntime } from "../../tests/helpers/runtime-owner";
 import { name, section } from "../../tests/helpers/wasm-binary";
@@ -28,7 +28,7 @@ function request(context: TestContext) {
     throw error;
   });
   context.after(() => controller.quiesce());
-  const connection = connectFilesystemIdentity(createFilesystemIdentity(undefined, 1024 * 1024));
+  const connection = connectTestFilesystemIdentity(createTestFilesystemIdentity());
   context.after(() => {
     connection.client.port.close();
     connection.server.port.close();

@@ -63,7 +63,7 @@ await session.dispose();
 
 `signal` cancels startup and the running session. `dispose()` aborts pending submissions, closes the bridge, stops the pump, and awaits shell disposal. Repeated calls return the same promise. `done` returns the shell's exit code and any guest error after cleanup.
 
-Storage readiness precedes shell admission. `onStorageState` reports filesystem transitions separately from shell states. `storageStartup` can supply the page's existing lock-acquisition observation. `startupTimeoutMs` bounds shell admission and the first prompt after storage is ready; it defaults to 60 seconds.
+Storage readiness precedes shell admission. `onStorageState` reports filesystem transitions separately from shell states. `startupTimeoutMs` bounds shell admission and the first prompt after storage is ready; it defaults to 60 seconds.
 
 ## Input and output
 

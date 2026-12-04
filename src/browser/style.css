@@ -271,11 +271,6 @@ kbd {
   margin: 5px 0 10px;
   overflow-wrap: anywhere;
 }
-.error-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 .error-banner button {
   background: #563935;
   border: 1px solid #805652;

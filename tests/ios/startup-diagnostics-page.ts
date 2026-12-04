@@ -1,10 +1,7 @@
-import {
-  cleanupStorage,
-  isHostedPage,
-  startPage,
-} from "@waffle-os/runtime/testing/page-runner/page";
+import { isHostedPage, startPage } from "@waffle-os/runtime/testing/page-runner/page";
 import type { HostVerdict } from "@waffle-os/runtime/testing/page-runner/page";
 import { promptStatusDiagnostics } from "./prompt-status-diagnostics";
+import { cleanupWorkspaceDatabases } from "./workspace-cleanup";
 
 declare const __startupLabels: readonly string[];
 
@@ -35,5 +32,5 @@ if (isHostedPage())
   startPage<StartupRequest>({
     list: async () => __startupLabels.slice(),
     run: { kind: "host", teardown: startupTeardown },
-    finish: cleanupStorage,
+    finish: cleanupWorkspaceDatabases,
   });

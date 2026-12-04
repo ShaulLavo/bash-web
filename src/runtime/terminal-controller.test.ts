@@ -17,7 +17,8 @@ import {
   type TerminalMember,
 } from "@waffle-os/runtime/adapter/host";
 import { DescriptorTable } from "@waffle-os/runtime/adapter/worker";
-import { createFilesystemIdentity, revokeFilesystem } from "@waffle-os/runtime/adapter/host";
+import { revokeFilesystem } from "@waffle-os/runtime/adapter/host";
+import { createTestFilesystemIdentity } from "../../tests/helpers/filesystem-identity";
 import { ProcessIdentityAllocator } from "@waffle-os/runtime/adapter/host";
 import { ExecutableRegistry } from "@waffle-os/runtime/adapter/host";
 import { ProcessTable } from "@waffle-os/runtime/adapter/host";
@@ -97,7 +98,7 @@ async function fixture(context: TestContext, options: FixtureOptions = {}) {
     failures.push(error),
   );
   controller.bind(broker);
-  const filesystem = createFilesystemIdentity();
+  const filesystem = createTestFilesystemIdentity();
   root.data = { filesystem, ...controller.metadata };
   const preparation = controller.prepareDescendant;
   await broker.adoptRuntimeRoot(root, {
@@ -138,7 +139,7 @@ async function fixture(context: TestContext, options: FixtureOptions = {}) {
       descriptors,
       codec: { import: unused, export: unused, discard: unused },
       prepareSpawn: () => ({
-        data: { filesystem: createFilesystemIdentity(), ...controller.metadata },
+        data: { filesystem: createTestFilesystemIdentity(), ...controller.metadata },
       }),
       postMessage(message) {
         notices.push(message);

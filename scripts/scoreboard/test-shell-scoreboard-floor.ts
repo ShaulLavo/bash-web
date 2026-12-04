@@ -8,6 +8,7 @@ import {
   applyFloorCorrections,
   falsePassCorrections,
   qualification,
+  oracleEnvironmentCorrections,
   trapRegistrationRetirements,
   validateFloor,
 } from "./shell-scoreboard-floor.ts";
@@ -189,4 +190,24 @@ test("trap retirement releases only listed cases and allows them to be re-earned
   });
   assert.deepEqual(earned.floorIds, original.floorIds);
   assert.equal(compareFloor(oracle, earned, score([invalidTrapControl])).ok, false);
+});
+
+test("the sticky /tmp oracle correction releases only its case and can be re-earned", () => {
+  const [sticky] = oracleEnvironmentCorrections.map(({ id }) => id);
+  assert.equal(sticky, "oils:builtin-bracket:280");
+  const { oracle, floor, score } = scoreboardFixture("oils", ["real", sticky]);
+  const original = floor(["real", sticky]);
+  assert.equal(compareFloor(oracle, original, score(["real"])).ok, false);
+  const corrected = applyFloorCorrections(oracle, original);
+  assert.deepEqual(corrected.floorIds, ["real"]);
+  assert.deepEqual(corrected.corrections, oracleEnvironmentCorrections);
+  assert.equal(compareFloor(oracle, corrected, score(["real"])).ok, true);
+  const earned = accumulateFloor({
+    oracle,
+    sourceSha: "b".repeat(40),
+    predecessors: [corrected],
+    scores: [score(["real", sticky])],
+  });
+  assert.deepEqual(earned.floorIds, ["real", sticky].sort());
+  assert.equal(compareFloor(oracle, earned, score(["real"])).ok, false);
 });

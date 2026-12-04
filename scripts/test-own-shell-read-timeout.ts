@@ -139,7 +139,7 @@ test("fallback interactive embedding honors timer-only idle read", { timeout: 15
   let step = 0;
   const finiteWaits: number[] = [];
   const park = new Int32Array(new SharedArrayBuffer(4));
-  const result = runInteractive({
+  const result = await runInteractive({
     args: ["shell-runtime"],
     terminal: () => ({
       inherited_fd: (index: number) => [0, 1, 2][index] ?? -1,
