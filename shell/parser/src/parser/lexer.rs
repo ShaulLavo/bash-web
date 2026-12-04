@@ -1285,62 +1285,7 @@ impl<'a> Lexer<'a> {
                 // Extglob: @(...), ?(...), *(...), +(...), !(...)
                 // Consume through matching ) including nested parens
                 let group_start = word.len();
-                word.push(ch);
-                self.advance();
-                let mut depth = 1;
-                while let Some(c) = self.peek_char() {
-                    word.push(c);
-                    self.advance();
-                    match c {
-                        '(' => depth += 1,
-                        ')' => {
-                            depth -= 1;
-                            if depth == 0 {
-                                break;
-                            }
-                        }
-                        '\\' => {
-                            if let Some(esc) = self.peek_char() {
-                                if matches!(esc, '$' | '`') {
-                                    // Keep `\$` literal through parse_word.
-                                    word.pop();
-                                    Self::push_extglob_literal(&mut word, esc);
-                                } else {
-                                    word.push(esc);
-                                }
-                                self.advance();
-                            }
-                        }
-                        // Quotes inside a group make their text literal:
-                        // `@(a|'b)')` has the alternative `b)`.
-                        '\'' | '"' => {
-                            word.pop();
-                            let quote = c;
-                            while let Some(q) = self.peek_char() {
-                                self.advance();
-                                if q == quote {
-                                    break;
-                                }
-                                if quote == '"'
-                                    && q == '\\'
-                                    && let Some(esc) = self.peek_char()
-                                    && matches!(esc, '"' | '\\' | '$' | '`')
-                                {
-                                    self.advance();
-                                    Self::push_extglob_literal(&mut word, esc);
-                                    continue;
-                                }
-                                if quote == '"' && matches!(q, '$' | '`') {
-                                    // Expansions still run inside "...".
-                                    word.push(q);
-                                    continue;
-                                }
-                                Self::push_extglob_literal(&mut word, q);
-                            }
-                        }
-                        _ => {}
-                    }
-                }
+                self.read_unquoted_extglob_group(&mut word);
                 extglob_escaped |= word[group_start..].contains('\\');
             } else if ch == '}' {
                 // An unmatched `}` inside a word is a literal. `}` is a
@@ -1598,25 +1543,18 @@ impl<'a> Lexer<'a> {
                 }
                 Some('(') if self.extglob_bang && content.ends_with(['@', '?', '*', '+', '!']) => {
                     // `"$*"*@(.py|cc)`: an extglob group after a quoted start.
-                    let mut depth = 0usize;
+                    let mut depth = 0;
                     while let Some(c) = self.peek_char() {
                         content.push(c);
                         self.advance();
-                        match c {
-                            '(' => depth += 1,
-                            ')' => {
-                                depth -= 1;
-                                if depth == 0 {
-                                    break;
-                                }
-                            }
-                            '\\' => {
-                                if let Some(e) = self.peek_char() {
-                                    content.push(e);
-                                    self.advance();
-                                }
-                            }
-                            _ => {}
+                        if Self::closes_extglob_group(c, &mut depth) {
+                            break;
+                        }
+                        if c == '\\'
+                            && let Some(e) = self.peek_char()
+                        {
+                            content.push(e);
+                            self.advance();
                         }
                     }
                     flags.has_unquoted_glob = true;
@@ -2106,6 +2044,84 @@ impl<'a> Lexer<'a> {
         }
         self.advance();
         true
+    }
+
+    /// Reads an unquoted extglob group from its `(` through the matching `)`.
+    fn read_unquoted_extglob_group(&mut self, word: &mut String) {
+        word.push('(');
+        self.advance();
+        let mut depth = 1;
+        while let Some(c) = self.peek_char() {
+            word.push(c);
+            self.advance();
+            if Self::closes_extglob_group(c, &mut depth) {
+                return;
+            }
+            if c == '\\' {
+                self.read_extglob_group_escape(word);
+                continue;
+            }
+            // Quotes inside a group make their text literal:
+            // `@(a|'b)')` has the alternative `b)`.
+            if matches!(c, '\'' | '"') {
+                word.pop();
+                self.read_extglob_group_quote(word, c);
+            }
+        }
+    }
+
+    /// The character after a backslash inside an unquoted extglob group.
+    fn read_extglob_group_escape(&mut self, word: &mut String) {
+        let Some(esc) = self.peek_char() else {
+            return;
+        };
+        if matches!(esc, '$' | '`') {
+            // Keep `\$` literal through parse_word.
+            word.pop();
+            Self::push_extglob_literal(word, esc);
+        } else {
+            word.push(esc);
+        }
+        self.advance();
+    }
+
+    /// A quoted span inside an unquoted extglob group, after its opening quote.
+    fn read_extglob_group_quote(&mut self, word: &mut String, quote: char) {
+        while let Some(q) = self.peek_char() {
+            self.advance();
+            if q == quote {
+                return;
+            }
+            if quote == '"'
+                && q == '\\'
+                && let Some(esc) = self.peek_char()
+                && matches!(esc, '"' | '\\' | '$' | '`')
+            {
+                self.advance();
+                Self::push_extglob_literal(word, esc);
+                continue;
+            }
+            if quote == '"' && matches!(q, '$' | '`') {
+                // Expansions still run inside "...".
+                word.push(q);
+                continue;
+            }
+            Self::push_extglob_literal(word, q);
+        }
+    }
+
+    /// Tracks extglob group nesting: `(` opens a level and `)` closes one.
+    /// True when `ch` closes the outermost group.
+    fn closes_extglob_group(ch: char, depth: &mut usize) -> bool {
+        match ch {
+            '(' => *depth += 1,
+            ')' => {
+                *depth -= 1;
+                return *depth == 0;
+            }
+            _ => {}
+        }
+        false
     }
 
     fn push_extglob_literal(word: &mut String, ch: char) {

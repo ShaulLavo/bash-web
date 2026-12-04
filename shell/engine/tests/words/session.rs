@@ -2,7 +2,10 @@
 use super::*;
 use shell_engine::{
     interpreter::StartError,
-    process::{GroupId, ProcessError, ProcessHost, ProcessId, SpawnRequest, forward_process_waits},
+    process::{
+        GroupId, ProcessError, ProcessHost, ProcessId, SpawnRequest, forward_process_groups,
+        forward_process_waits,
+    },
 };
 use std::cell::Cell;
 
@@ -64,24 +67,7 @@ impl ProcessHost for ParseInterruptHost {
         self.inner.spawn(request)
     }
     forward_process_waits!(inner);
-    fn detach_group(
-        &self,
-        group: GroupId,
-    ) -> shell_engine::executor::JoinHandle<Result<(), ProcessError>> {
-        self.inner.detach_group(group)
-    }
-    fn kill_group(&self, group: GroupId, signal: i32) -> Result<(), ProcessError> {
-        self.inner.kill_group(group, signal)
-    }
-    fn wait_group(
-        &self,
-        group: GroupId,
-    ) -> futures::future::LocalBoxFuture<'static, Result<(), ProcessError>> {
-        self.inner.wait_group(group)
-    }
-    fn abandon_group(&self, group: GroupId, signal: i32) {
-        self.inner.abandon_group(group, signal);
-    }
+    forward_process_groups!(inner);
 }
 
 #[test]

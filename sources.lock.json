@@ -1559,6 +1559,13 @@
       },
       {
         "paths": [
+          "shell/parser/src/parser/lexer.rs"
+        ],
+        "change": "Track extglob group nesting in the unquoted-word and quoted-continuation scanners through one closes_extglob_group helper. Each scanner keeps its own escape and quote handling inside a group.",
+        "reason": "Remove the duplicated nesting loop reported by the duplicate-code gate. Token, AST and diagnostic output is unchanged. No upstream test removed."
+      },
+      {
+        "paths": [
           "shell/parser/src/parser/mod.rs",
           "shell/parser/src/parser/tokens.rs"
         ],

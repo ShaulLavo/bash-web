@@ -6,8 +6,8 @@ import { chmodSync, mkdirSync, lstatSync, mkdtempSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import {
+  collectChild,
   familyVariantCoverage,
-  outputLimit,
   runIfMain,
   sampledCases,
   seededFuzzer,
@@ -15,7 +15,7 @@ import {
   type ProcessResult,
   type RunOptions,
 } from "./fuzz-shell-results.ts";
-import { drainGroup, killGroup } from "./shell-process-group.ts";
+import { drainGroup } from "./shell-process-group.ts";
 
 type Case = ReturnType<typeof generateCases>[number];
 
@@ -560,7 +560,6 @@ export async function run(
   if (!options.cwd) throw new Error("process sandbox parent required");
   const sandbox = mkdtempSync(resolve(options.cwd, "process-"));
   let child: ReturnType<typeof spawn> | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     provision(sandbox);
     const running = spawn(bin, ["-c", script], {
@@ -578,41 +577,8 @@ export async function run(
       },
     });
     child = running;
-    const chunks: { stdout: Buffer[]; stderr: Buffer[] } = { stdout: [], stderr: [] };
-    let bytes = 0,
-      timedOut = false,
-      error: string | null = null;
-    const stop = (reason: string) => {
-      error ??= reason;
-      killGroup(running.pid, "SIGKILL");
-    };
-    timer = setTimeout(() => {
-      timedOut = true;
-      stop("ETIMEDOUT");
-    }, options.timeoutMs);
-    for (const name of ["stdout", "stderr"] as const)
-      running[name].on("data", (chunk: Buffer) => {
-        bytes += chunk.length;
-        if (bytes > outputLimit) stop("ENOBUFS");
-        else chunks[name].push(chunk);
-      });
-    const result = await new Promise<{ status: number | null; signal: NodeJS.Signals | null }>(
-      (done) => {
-        running.once("error", (failure: NodeJS.ErrnoException) => {
-          error ??= failure.code ?? "SPAWN_ERROR";
-        });
-        running.once("close", (status, signal) => done({ status, signal: signal ?? null }));
-      },
-    );
-    return {
-      ...result,
-      timedOut,
-      error,
-      stdout: Buffer.concat(chunks.stdout),
-      stderr: Buffer.concat(chunks.stderr),
-    };
+    return await collectChild(running, options.timeoutMs);
   } finally {
-    clearTimeout(timer);
     await drainGroup(child?.pid);
     removeSandbox(sandbox);
   }

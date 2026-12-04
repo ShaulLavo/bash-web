@@ -1,7 +1,6 @@
 {
   "version": 1,
   "fingerprints": {
-    "3c12ffe7712742ef": 1,
     "4336ca1065e2457d": 1,
     "4dffc8008c9bc9cb": 1,
     "9fb31e4a69f5ccaf": 1,
@@ -11,11 +10,6 @@
     "ed9843c86ea928cf": 1
   },
   "reasons": {
-    "3c12ffe7712742ef": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/expand.rs:2315-2323 (case_mode); shell/engine/src/expand.rs:2325-2333 (trim_mode); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
-      "plan": "plans/008-duplicate-baseline.md#engine-expansion"
-    },
     "4336ca1065e2457d": {
       "kind": "deferred",
       "reason": "Remove shell/engine/src/exec.rs:387-395 (descend); shell/engine/src/exec.rs:397-405 (enter); exec.rs and interpreter.rs share context ownership with the shell migration. The parser-wrapper pairs are structural similarities with different parser entry points and need characterization before changing their interface.",
@@ -32,9 +26,8 @@
       "plan": "plans/008-duplicate-baseline.md#engine-scopes"
     },
     "a3b1abb659180b7f": {
-      "kind": "deferred",
-      "reason": "Remove shell/engine/src/exec.rs:371-376 (function_body); shell/engine/src/interpreter.rs:449-454 (condition); exec.rs and interpreter.rs share context ownership with the shell migration. The parser-wrapper pairs are structural similarities with different parser entry points and need characterization before changing their interface.",
-      "plan": "plans/008-duplicate-baseline.md#engine-scopes"
+      "kind": "independent",
+      "reason": "Scope::function_body in shell/engine/src/exec.rs and Context::condition in shell/engine/src/interpreter.rs are one-field struct updates on two unrelated types; there is no shared code to extract."
     },
     "a4aaded51ac54342": {
       "kind": "deferred",

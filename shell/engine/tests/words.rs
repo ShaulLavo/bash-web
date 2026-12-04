@@ -3940,6 +3940,31 @@ fn cancellation_during_redirect_target_keeps_effects_and_restores_frames() {
     assert_eq!(rig.output.bytes(), b"recovered\n");
 }
 
+/// Value-reading parameter operators must not grow the expansion frame that
+/// `execution_bytes` charges. 11_072 bytes was enough for each of these
+/// before the trim and case operators were classified by one enum; a classifier
+/// kept alive across the unbound-variable check made every frame 8 bytes larger.
+#[test]
+fn value_reading_parameter_operators_fit_the_previous_execution_budget() {
+    for (source, expected) in [
+        (r#"y="${x^^}""#, "ABABA"),
+        (r#"y="${x#aB}""#, "aBa"),
+        (r#"y="${x:-fallback}""#, "aBaBa"),
+    ] {
+        let rig = Rig::new(Limits {
+            execution_bytes: 11_072,
+            ..Limits::default()
+        });
+        rig.shell
+            .state()
+            .borrow_mut()
+            .assign_parameter("x".into(), "aBaBa".into())
+            .unwrap();
+        assert_eq!(rig.run(source), 0, "{source}");
+        assert_eq!(rig.value("y").as_deref(), Some(expected), "{source}");
+    }
+}
+
 #[path = "words/arithmetic.rs"]
 mod arithmetic;
 #[path = "words/braces.rs"]

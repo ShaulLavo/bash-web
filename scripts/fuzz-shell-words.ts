@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { readPathFlag } from "./fuzz-shell-results.ts";
 
 type Options = {
   count: number;
@@ -171,11 +172,7 @@ function parseArgs(argv: string[]): Options {
     if (name === "--count") options.count = Number.parseInt(value, 10);
     else if (name === "--seed") options.seed = Number(value) >>> 0;
     else if (name === "--timeout-ms") options.timeoutMs = Number.parseInt(value, 10);
-    else if (name === "--shell") options.shell = resolve(value);
-    else if (name === "--output") options.output = resolve(value);
-    else if (name === "--record") options.record = resolve(value);
-    else if (name === "--replay") options.replays.push(resolve(value));
-    else throw new Error(`unknown option: ${arg}`);
+    else if (!readPathFlag(options, name, value)) throw new Error(`unknown option: ${arg}`);
   }
   if (!Number.isSafeInteger(options.count) || options.count < 0)
     throw new Error("--count must be a non-negative integer");
@@ -429,7 +426,10 @@ function generateCases(seed: number, count: number): WordCase[] {
 }
 
 function sourceHash() {
-  return createHash("sha256").update(readFileSync(process.argv[1])).digest("hex");
+  return createHash("sha256")
+    .update(readFileSync(process.argv[1]))
+    .update(readFileSync(new URL("./fuzz-shell-results.ts", import.meta.url)))
+    .digest("hex");
 }
 
 function caseIdentity(testCase: WordCase) {

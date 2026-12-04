@@ -15,6 +15,7 @@ import {
   runBoundaryFuzzer,
   runIfMain,
   runSync,
+  shrinkGreedy,
   sortedUnique,
   validateBoundaryFixture,
   writeReport,
@@ -644,24 +645,13 @@ function shrink(
   // Keep context, quoting AND exact process-failure signature. A stdout mismatch
   // must not shrink into a syntax error, timeout, spawn failure or status mismatch.
   const signature = mismatchSignature(original.bash, original.ours);
-  let best = { test, ...original };
-  let attempts = 0;
-  for (;;) {
-    let improved = false;
-    for (const node of reductions(best.test.node)) {
-      if (spelling(node).length >= spelling(best.test.node).length) continue;
-      if (++attempts > 24) return { ...best, attempts: attempts - 1 };
-      const candidate = makeCase(test.id, node, test.mode, test.context);
-      const bash = run(bashBin, candidate.script, options);
-      const ours = run(shell, candidate.script, options);
-      if (!matches(bash, ours) && mismatchSignature(bash, ours) === signature) {
-        best = { test: candidate, bash, ours };
-        improved = true;
-        break;
-      }
-    }
-    if (!improved) return { ...best, attempts };
-  }
+  return shrinkGreedy({ test, ...original }, 24, { reductions, spelling }, (node) => {
+    const candidate = makeCase(test.id, node, test.mode, test.context);
+    const bash = run(bashBin, candidate.script, options);
+    const ours = run(shell, candidate.script, options);
+    if (matches(bash, ours) || mismatchSignature(bash, ours) !== signature) return undefined;
+    return { test: candidate, bash, ours };
+  });
 }
 
 function addStatus(map: Record<string, number>, result: ProcessResult) {

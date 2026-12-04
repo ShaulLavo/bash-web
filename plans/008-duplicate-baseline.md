@@ -36,7 +36,7 @@ The four fuzzer groups below change sources that committed `scripts/fixtures/*.j
 The schemes differ per family:
 
 - Arithmetic and readonly hash the entry script plus `fuzz-shell-process.ts` into `sourceHash`.
-- Words and parse boundaries hash only their entry script into `sourceHash`.
+- Words hashes its entry script plus `fuzz-shell-results.ts` into `sourceHash`; parse boundaries hash only their entry script.
 - Braces and substitution boundaries hash their own source plus `fuzz-shell-results.ts` into `sourceHash`.
 - Control flow hashes its own source, `fuzz-shell-results.ts` and `shell-process-group.ts`; echo hashes itself, printf, control flow and results.
 - Functions, job lifetime, path and printf record `sourceHashes` for their own source, `fuzz-shell-control-flow.ts`, `fuzz-shell-results.ts` and `shell-process-group.ts`, and `sourceHash` is the digest of that map.
@@ -179,6 +179,8 @@ Affected paths:
 
 Verification. Run `npm run test:rust`, `LAYERS_BASE_REF=$(git rev-parse origin/main) npm run check:layers`, and `npm run compat:shell`. Exercise cancellation, allocation limits, and rollback cases for the changed helper.
 
+Completed on December 3, 2026: `parameter_transform` classifies the eight trim and case operators into one `Transform` enum with named fields, replacing the two `(bool, bool)` tables, which removed structural `3c12ffe7712742ef`.
+
 <a id="engine-state"></a>
 
 ### Share state snapshot and assignment preparation
@@ -211,7 +213,7 @@ Extract the repeated escape/quote/delimiter transition handling in lexer.rs and 
 
 Completed on December 2, 2026: the parser owns the Bash name rule as `shell_parser::is_name`, and the lexer's assignment and subscript checks, the parser's assignment checks and the engine's `operand::scalar_name` use it. The lexer reads `N>&`/`N<&` targets and double-quote backslash escapes through one helper each, and quote-started words finish through `marked_continuation` and `globbed_continuation`, with each caller still deciding its own empty-field rule. The substitution scanner's code, arithmetic and parameter frames open quotes and escapes through `open_quote`; double-quote frames keep their own transitions. Parse, recovery, strict-body, fuel/work-threshold, prefix, lexer, lazy-token and printer output are byte-identical across 43,853 corpus scripts. Removed exact `2cad2d33e140a265`, `5f16af179fc35550`, `a14e91386e0c2705`, `b53ae5e2a487c21c` and `c6de007e0fdf07bb`, plus `5237db2239df0469` from the parameter group (the two identifier checks in `Parser::is_assignment`), with a `shellParser` provenance entry.
 
-Still open: `8cefc1df885ff6e8`. The unquoted-word and quoted-continuation extglob group scanners treat quotes and `\$` inside a group differently; one of them is wrong, and the fix needs GNU Bash 5.3.15 observations before the two can share code.
+Completed on December 3, 2026: both extglob group scanners track `(`/`)` nesting through `closes_extglob_group`, which removed exact `8cefc1df885ff6e8` with a `shellParser` provenance entry. The unquoted-word and quoted-continuation scanners still treat quotes and `\$` inside a group differently, and each keeps its own escape and quote handling; one of them is wrong, and aligning them needs GNU Bash 5.3.15 observations first.
 
 Affected paths:
 
@@ -229,7 +231,9 @@ Starting evidence contains 7 exact and 0 structural occurrences.
 
 Extract repeated stderr writes, loop-step handling, child signal forwarding, resolution diagnostics, and reader outcome handling. Preserve status, scope, cancellation, and trap ordering.
 
-Completed on November 7, 2026: the two command-query missing-name branches share one streaming diagnostic helper. Quiet queries, original operand bytes, write order, status, cancellation, and descriptor ownership stay unchanged. Focused tests cover missing and slash-qualified operands, mixed successful queries, cancellation, and broken pipes. Removed only exact fingerprint `606b48116a4df88e` after the real check failed before extraction and both scans passed afterward. The other interpreter clones remain deferred.
+Completed on November 7, 2026: the two command-query missing-name branches share one streaming diagnostic helper. Quiet queries, original operand bytes, write order, status, cancellation, and descriptor ownership stay unchanged. Focused tests cover missing and slash-qualified operands, mixed successful queries, cancellation, and broken pipes. Removed only exact fingerprint `606b48116a4df88e` after the real check failed before extraction and both scans passed afterward.
+
+Completed on December 3, 2026: command and process substitutions forward a parent cancellation to their child task through `forward_parent_cancel`, which removed exact `0ab088af8fa38b45`. The signal recorded on the child, the cancellation order and the body's own unwinding are unchanged.
 
 interpreter.rs is under the prompt/session integration and the neutral-support migration. Concurrent edits to context, process group, and cancellation paths are not safe in this lane.
 
@@ -317,6 +321,8 @@ Consolidate reset/descend scope constructors, storage admission, and generated-w
 
 exec.rs and interpreter.rs share context ownership with the shell migration. The parser-wrapper pairs are structural similarities with different parser entry points and need characterization before changing their interface.
 
+Structural `a3b1abb659180b7f` (`Scope::function_body` in exec.rs and `Context::condition` in interpreter.rs) is not a removal item: each is a one-field struct update on a different type, and nothing between them can be shared. It is kept as an `independent` entry.
+
 Affected paths:
 
 - `shell/engine/src/exec.rs`.
@@ -337,4 +343,6 @@ The second slice shared option parsing and seeds: one flag reader behind the see
 
 The third slice moved the arithmetic and readonly drivers (options, fixture parsing, replay, execution, recording and reports) into `fuzz-shell-process.ts`. Each fuzzer passes its own case parser, fixture identity checks and report summary. Their fixtures now hash the entry script, `fuzz-shell-process.ts` and `fuzz-shell-results.ts`, because the runner takes its random generator from the results module.
 
-Still open: the words option parser (words hashes only its own source), the PATH fuzzer's private process runner, the P-family result codec, which has no `error` field and so cannot share the seeded codec without a fixture format change, and the brace/substitution `shrink` loops.
+The fourth slice (December 3, 2026) shared the rest except the codec. The seeded, process and words CLIs read `--shell`, `--output`, `--record` and `--replay` through `readPathFlag`; each still splits values its own way. The PATH runner collects output through the seeded runner's `collectChild` and keeps its own spawn and teardown order. Braces and substitution boundaries shrink through `shrinkGreedy`. Words now hashes its entry script and `fuzz-shell-results.ts`. Following the #185 precedent, that slice refreshed only `sourceHash` and `sourceHashes`.
+
+Still open: the P-family result codec, which has no `error` field and so cannot share the seeded codec without a fixture format change.

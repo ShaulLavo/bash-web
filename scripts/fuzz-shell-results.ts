@@ -3,7 +3,7 @@
 // lifetime, PATH and printf), CLI options, the process-group runner, strict comparison,
 // frozen fixture validation and the replay/record driver. Every fuzzer that imports this
 // file includes it in its fixture source identity.
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { type ChildProcessByStdio, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -15,6 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, resolve } from "node:path";
+import type { Readable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { drainGroup, killGroup } from "./shell-process-group.ts";
 
@@ -305,6 +306,34 @@ export function matches(bash: ProcessResult, candidate: ProcessResult): boolean 
   );
 }
 
+/**
+ * Greedy first-improvement shrinking for the tree grammars. Each round tries the strictly
+ * shorter reductions of the current best node in order and restarts from the first one that
+ * `attempt` accepts. Stops when a round finds none or when `budget` attempts are spent.
+ */
+export function shrinkGreedy<Node, Best extends { test: { node: Node } }>(
+  start: Best,
+  budget: number,
+  tree: { reductions(node: Node): Node[]; spelling(node: Node): string },
+  attempt: (node: Node) => Best | undefined,
+): Best & { attempts: number } {
+  let best = start;
+  let attempts = 0;
+  for (;;) {
+    let improved = false;
+    for (const node of tree.reductions(best.test.node)) {
+      if (tree.spelling(node).length >= tree.spelling(best.test.node).length) continue;
+      if (++attempts > budget) return { ...best, attempts: attempts - 1 };
+      const candidate = attempt(node);
+      if (!candidate) continue;
+      best = candidate;
+      improved = true;
+      break;
+    }
+    if (!improved) return { ...best, attempts };
+  }
+}
+
 // Finite builtin grammars, plus cat in descriptor controls. Own every process
 // group and give each observation a fresh cwd: candidate output files must never
 // be supplied by an earlier oracle/candidate process, even during shrinking.
@@ -324,6 +353,24 @@ export async function run(
     env: { PATH: "/usr/bin:/bin", HOME: sandbox, TMPDIR: sandbox, LC_ALL: "C", LANG: "C" },
   });
   if (child.pid) active.add(child.pid);
+  try {
+    return await collectChild(child, options.timeoutMs);
+  } finally {
+    await drainGroup(child.pid);
+    if (child.pid) active.delete(child.pid);
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Collects a detached child's stdout and stderr until it closes. The child's process group is
+ * killed after `timeoutMs` (`ETIMEDOUT`) or once both streams exceed `outputLimit` (`ENOBUFS`);
+ * a spawn failure is reported by its errno code. The caller drains the group afterwards.
+ */
+export async function collectChild(
+  child: ChildProcessByStdio<null, Readable, Readable>,
+  timeoutMs: number,
+): Promise<ProcessResult> {
   const chunks: { stdout: Buffer[]; stderr: Buffer[] } = { stdout: [], stderr: [] };
   let bytes = 0;
   let timedOut = false;
@@ -335,22 +382,18 @@ export async function run(
   const timer = setTimeout(() => {
     timedOut = true;
     stop("ETIMEDOUT");
-  }, options.timeoutMs);
-  for (const name of ["stdout", "stderr"] as const)
-    child[name].on("data", (chunk: Buffer) => {
-      bytes += chunk.length;
-      if (bytes > outputLimit) stop("ENOBUFS");
-      else chunks[name].push(chunk);
-    });
+  }, timeoutMs);
   try {
-    const result = await new Promise<{ status: number | null; signal: NodeJS.Signals | null }>(
-      (done) => {
-        child.once("error", (failure: NodeJS.ErrnoException) => {
-          error ??= failure.code ?? "SPAWN_ERROR";
-        });
-        child.once("close", (status, signal) => done({ status, signal: signal ?? null }));
-      },
-    );
+    for (const name of ["stdout", "stderr"] as const)
+      child[name].on("data", (chunk: Buffer) => {
+        bytes += chunk.length;
+        if (bytes > outputLimit) stop("ENOBUFS");
+        else chunks[name].push(chunk);
+      });
+    child.once("error", (failure: NodeJS.ErrnoException) => {
+      error ??= failure.code ?? "SPAWN_ERROR";
+    });
+    const result = await childClosed(child);
     return {
       ...result,
       timedOut,
@@ -360,10 +403,32 @@ export async function run(
     };
   } finally {
     clearTimeout(timer);
-    await drainGroup(child.pid);
-    if (child.pid) active.delete(child.pid);
-    rmSync(sandbox, { recursive: true, force: true });
   }
+}
+
+/** Resolves with the child's exit status and signal once its streams close. */
+function childClosed(
+  child: ChildProcessByStdio<null, Readable, Readable>,
+): Promise<{ status: number | null; signal: NodeJS.Signals | null }> {
+  return new Promise((done) =>
+    child.once("close", (status, signal) => done({ status, signal: signal ?? null })),
+  );
+}
+
+/** The path-valued flags every fuzzer CLI shares. */
+export type PathFlags = { shell?: string; output?: string; record?: string; replays: string[] };
+
+/**
+ * Stores `--shell`, `--output`, `--record` or a repeatable `--replay` as an absolute path.
+ * Returns false for any other flag name.
+ */
+export function readPathFlag(options: PathFlags, name: string, value: string): boolean {
+  if (name === "--shell") options.shell = resolve(value);
+  else if (name === "--output") options.output = resolve(value);
+  else if (name === "--record") options.record = resolve(value);
+  else if (name === "--replay") options.replays.push(resolve(value));
+  else return false;
+  return true;
 }
 
 /**
@@ -395,13 +460,9 @@ function readFuzzArgs(
       options.explicitSeed = true;
     } else if (name === "--count") options.count = Number(value);
     else if (name === "--timeout-ms") options.timeoutMs = Number(value);
-    else if (name === "--shell") options.shell = resolve(value);
-    else if (name === "--record") options.record = resolve(value);
     else if (name === "--record-oracle" && flags.recordOracle)
       options.recordOracle = resolve(value);
-    else if (name === "--output") options.output = resolve(value);
-    else if (name === "--replay") options.replays.push(resolve(value));
-    else throw new Error("unknown option " + name);
+    else if (!readPathFlag(options, name, value)) throw new Error("unknown option " + name);
   }
 }
 
