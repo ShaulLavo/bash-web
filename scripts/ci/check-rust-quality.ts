@@ -11,11 +11,7 @@ function run(command: string, args: readonly string[], options: SpawnSyncOptions
 }
 const machete = "cargo-machete";
 const version = spawnSync(machete, ["--version"], { encoding: "utf8" });
-assert.equal(
-  version.error,
-  undefined,
-  "Install the pinned tools with mise install",
-);
+assert.equal(version.error, undefined, "Install the pinned tools with mise install");
 assert.equal(version.status, 0);
 assert.equal(version.stdout.trim(), "0.9.2", "Use the pinned cargo-machete version");
 run("node", ["scripts/ci/check-shell-parser.ts"]);
