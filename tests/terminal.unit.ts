@@ -77,6 +77,7 @@ test("terminal ring wraps without losing binary bytes or exceeding its fixed cap
   const input = createBridgeTerminal(bridge.buffer, 0);
   const first = new Uint8Array(INPUT_CAPACITY - 2).fill(11);
   assert.equal(bridge.send(first), first.length);
+  assert.equal(bridge.send(new Uint8Array(3)), 0, "a full input ring admits no partial send");
   assert.equal(input.tryRead!([new Uint8Array(first.length)]), first.length);
   const binary = new Uint8Array([0, 255, 13, 10, 27]);
   assert.equal(bridge.send(binary), binary.length);
@@ -86,7 +87,26 @@ test("terminal ring wraps without losing binary bytes or exceeding its fixed cap
   assert.deepEqual(a, binary.subarray(0, 2));
   assert.deepEqual(b.subarray(0, 3), binary.subarray(2));
   assert.equal(bridge.availableInput(), 0);
+  const output = createBridgeTerminal(bridge.buffer, 1);
+  assert.equal(output.tryWrite!([new Uint8Array(OUTPUT_CAPACITY).fill(11)]), OUTPUT_CAPACITY);
+  assert.equal(output.tryWrite!([Uint8Array.of(3)]), -6);
+  bridge.drain(OUTPUT_CAPACITY);
+  assert.equal(output.tryWrite!([binary]), binary.length);
+  assert.deepEqual(bridge.drain(), binary);
   assert.equal(bridge.buffer.byteLength, 72 + INPUT_CAPACITY + OUTPUT_CAPACITY);
+});
+
+test("terminal input read spanning the ring boundary fills one destination in order", () => {
+  const bridge = new SharedBridge();
+  const input = createBridgeTerminal(bridge.buffer, 0);
+  const first = new Uint8Array(INPUT_CAPACITY - 2).fill(7);
+  assert.equal(bridge.send(first), first.length);
+  assert.equal(input.tryRead!([new Uint8Array(first.length)]), first.length);
+  const binary = Uint8Array.of(0, 255, 13, 10, 27);
+  assert.equal(bridge.send(binary), binary.length);
+  const read = new Uint8Array(binary.length);
+  assert.equal(input.tryRead!([read]), binary.length);
+  assert.deepEqual(read, binary);
 });
 
 test("arbitrary fd remapping preserves transferable terminal endpoint provenance", () => {

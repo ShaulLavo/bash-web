@@ -59,11 +59,11 @@ await session.dispose();
 
 `SessionOptions` includes asset selection, working directory, environment, line-editor mode, and `prompt`. Omit `cols` and `rows` for an initial grid of 80 by 24. You can omit both callbacks and attach a view after the session starts.
 
-`create` resolves after the first atomic prompt receipt, not merely worker admission. `onState` receives `starting`, `ready`, `running`, `exited`, or `failed`. A failure includes a second message argument. `state` holds the latest reported state. `running` also includes queued programmatic submissions.
+`create` resolves after the first atomic prompt receipt, not merely worker admission. `onState` receives `starting`, `ready`, `running`, `exited`, or `failed`. A failure includes a second message argument, and `exited` includes `exit status N`, which `exitStatus` also holds: the shell's exit code, or 128 plus the signal that ended it. `state` holds the latest reported state. `running` also includes queued programmatic submissions.
 
 `signal` cancels startup and the running session. `dispose()` aborts pending submissions, closes the bridge, stops the pump, and awaits shell disposal. Repeated calls return the same promise. `done` returns the shell's exit code and any guest error after cleanup.
 
-Storage readiness precedes shell admission. `onStorageState` reports filesystem transitions separately from shell states. `storageStartup` can supply the page's existing lock-acquisition observation. `startupTimeoutMs` bounds shell admission and the first prompt after storage is ready; it defaults to 60 seconds.
+Storage readiness precedes shell admission. `onStorageState` reports filesystem transitions separately from shell states. `startupTimeoutMs` bounds shell admission and the first prompt after storage is ready; it defaults to 60 seconds.
 
 ## Input and output
 

@@ -5,7 +5,7 @@ import type { BrowserProcessBroker } from "@waffle-os/runtime/adapter/host";
 import { createRuntimeTerminalCodec } from "@waffle-os/runtime/adapter/worker";
 import { createFixtureBroker } from "../../tests/helpers/runtime-owner";
 import { DescriptorTable } from "@waffle-os/runtime/adapter/worker";
-import { createFilesystemIdentity } from "@waffle-os/runtime/adapter/host";
+import { createTestFilesystemIdentity } from "../../tests/helpers/filesystem-identity";
 import { ProcessIdentityAllocator } from "@waffle-os/runtime/adapter/host";
 import { PipeController, type PipeEndpoint } from "@waffle-os/runtime/adapter/host";
 import { ExecutableRegistry } from "@waffle-os/runtime/adapter/host";
@@ -100,7 +100,7 @@ for (const mode of ["runtime-terminal", "runtime-pipe", "host-root"] as const) {
       identity: identities.buffer,
       capacity: 4,
     });
-    root.data = { filesystem: createFilesystemIdentity(undefined, 1024 * 1024) };
+    root.data = { filesystem: createTestFilesystemIdentity() };
     const pipe = new PipeController({ capacity: 1024, relay: "manual" });
     const reader = pipe.retain(root.pid, "read");
     const write = (chunks: readonly Uint8Array[]) => {
@@ -149,7 +149,7 @@ for (const mode of ["runtime-terminal", "runtime-pipe", "host-root"] as const) {
           descriptors,
           codec: createRuntimeTerminalCodec({ descriptors, fallback: createWorkerPipeCodec() }),
           prepareSpawn: () => ({
-            data: { filesystem: createFilesystemIdentity(undefined, 1024 * 1024) },
+            data: { filesystem: createTestFilesystemIdentity() },
           }),
           postMessage: (notice) => notices.push(notice),
         });

@@ -141,7 +141,7 @@ export async function createWaffleRunner(options: WaffleCaseOptions) {
   return async (code: string): Promise<WaffleCaseResult> => {
     traceCase(code, "create");
     const runtime = waffle.createRuntime({
-      filesystem: { mode: "memory" },
+      filesystem: { storage: "memory" },
       workers: { fs: new URL("fs.mjs", nodeDirectory) },
     });
     const stdout: Buffer[] = [];

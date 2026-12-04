@@ -29,7 +29,7 @@ for (const overlay of [false, true])
     let status = 0;
     let step = 0;
     let kill = () => {};
-    const result = runInteractive({
+    const result = await runInteractive({
       args: ["shell-runtime"],
       terminal(guest) {
         kill = () => guest.kill(2);

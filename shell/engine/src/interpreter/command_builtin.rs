@@ -358,6 +358,18 @@ async fn candidate_resolution(
             b"Not a directory",
         ))),
         Err(ProcessError::Runtime(54)) => Ok(None),
+        // A name the filesystem cannot resolve (ELOOP, ENAMETOOLONG). Bash's PATH search stats
+        // each candidate and skips any that fails; an explicit path reaches execve, which
+        // reports the errno and exits 126.
+        Err(ProcessError::Runtime(32)) if explicit => Ok(Some(Resolution::NonExecutable(
+            candidate,
+            b"Too many levels of symbolic links",
+        ))),
+        Err(ProcessError::Runtime(37)) if explicit => Ok(Some(Resolution::NonExecutable(
+            candidate,
+            b"File name too long",
+        ))),
+        Err(ProcessError::Runtime(32 | 37)) => Ok(None),
         Err(_) => Err(2),
     }
 }

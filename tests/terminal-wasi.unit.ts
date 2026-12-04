@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { Worker } from "node:worker_threads";
+import { test, type TestContext } from "node:test";
+import { Worker as NodeWorker } from "node:worker_threads";
 import { once } from "node:events";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 const { build } = createRequire(resolve(process.cwd(), "package.json"))(
   "esbuild",
 ) as typeof import("esbuild");
-import type { Wasi, Descriptor } from "@waffle-os/runtime/adapter/worker";
+import { createRuntime } from "@waffle-os/runtime";
+import {
+  FilesystemClient,
+  createRuntimeTerminalCodec,
+  type Wasi,
+  type Descriptor,
+} from "@waffle-os/runtime/adapter/worker";
 import { terminalGuest } from "./helpers/terminal-wasi-guest";
 import { PipeController } from "@waffle-os/runtime/adapter/host";
-import { createRuntimeTerminalCodec } from "@waffle-os/runtime/adapter/worker";
 import { SharedBridge, control, OUTPUT_CAPACITY } from "../src/bridge";
 import { createBridgeTerminal } from "../src/runtime/runtime-terminals";
 import {
@@ -44,13 +49,61 @@ function importBinding(
   guest.wasi.descriptors.inherit(fd, { ...source, description, resource: description.resource });
 }
 
-test("real WASI reads inherited fd2 keys beside pipe content, with remapping and descriptor rights", (context) => {
+async function createKernelMemoryFs(context: TestContext) {
+  const workers: NodeWorker[] = [];
+  const previousWorker = globalThis.Worker;
+  class ThreadKernelWorker extends EventTarget implements globalThis.Worker {
+    onmessage: globalThis.Worker["onmessage"] = null;
+    onmessageerror: globalThis.Worker["onmessageerror"] = null;
+    onerror: globalThis.Worker["onerror"] = null;
+    private readonly thread = new NodeWorker(resolve(".build/terminal-fs-worker.mjs"), {
+      execArgv: [],
+    });
+    constructor() {
+      super();
+      workers.push(this.thread);
+      this.thread.on("message", (data: unknown) => {
+        const event = new MessageEvent("message", { data });
+        this.onmessage?.(event);
+        this.dispatchEvent(event);
+      });
+    }
+    postMessage(data: unknown, transfer?: Transferable[] | StructuredSerializeOptions) {
+      const list = Array.isArray(transfer) ? transfer : transfer?.transfer;
+      this.thread.postMessage(data, list as never);
+    }
+    terminate() {
+      void this.thread.terminate();
+    }
+  }
+  globalThis.Worker = ThreadKernelWorker;
+  let runtime: ReturnType<typeof createRuntime>;
+  try {
+    runtime = createRuntime({
+      filesystem: { storage: "memory" },
+      workers: { fs: "https://fixture.test/fs-worker.js" },
+    });
+  } finally {
+    globalThis.Worker = previousWorker;
+  }
+  const client = new FilesystemClient(runtime.filesystem.fork());
+  context.after(async () => {
+    client.dispose();
+    client.connection.port.close();
+    await runtime.dispose();
+    await Promise.all(workers.map((thread) => thread.terminate()));
+  });
+  return { runtime, fs: client };
+}
+
+test("real WASI reads inherited fd2 keys beside pipe content, with remapping and descriptor rights", async (context) => {
+  const { runtime, fs } = await createKernelMemoryFs(context);
   const bridge = new SharedBridge();
   const parent = terminalGuest({
     1: createBridgeTerminal(bridge.buffer, 1),
     2: createBridgeTerminal(bridge.buffer, 2),
   });
-  const child = terminalGuest();
+  const child = terminalGuest(undefined, fs);
   const pipe = new PipeController({ capacity: 64, relay: "manual" });
   context.after(() => {
     child.wasi.descriptors.dispose();
@@ -124,18 +177,18 @@ test("real WASI reads inherited fd2 keys beside pipe content, with remapping and
   child.wasi.descriptors.openAt(88, writeOnly, 64n, 0n);
   assert.equal(child.io("fd_read", 88), 76);
   assert.equal(writeOnly.tryRead([new Uint8Array(1)]), -8);
-  child.fs.writeFile("/redirected", Uint8Array.of(0, 255));
-  const path = child.fs.resolve(child.fs.preopen("/"), "redirected");
+  await runtime.filesystem.writeFile("/redirected", Uint8Array.of(0, 255));
+  const path = fs.resolve(fs.preopen("/"), "redirected");
   assert.ok(typeof path !== "number" && path.node !== undefined);
   if (typeof path === "number" || path.node === undefined) throw new Error("missing file");
   const handle = path.node;
-  child.fs.retain(handle);
+  fs.retain(handle);
   child.wasi.descriptors.openAt(
     89,
     { kind: "file", handle, offset: 0, append: false },
     64n,
     0n,
-    () => child.fs.release(handle),
+    () => fs.release(handle),
   );
   assert.equal(child.io("fd_read", 89), 76);
   assert.equal(child.io("fd_write", 89, 1), 0);
@@ -237,7 +290,7 @@ for (const stop of ["input", "cancel", "close", "revoke", "inactive"] as const) 
         format: "cjs",
         write: false,
       });
-      const worker = new Worker(compiled.outputFiles[0]!.text, {
+      const worker = new NodeWorker(compiled.outputFiles[0]!.text, {
         eval: true,
         workerData: { buffer: bridge.buffer, admission, active },
       });

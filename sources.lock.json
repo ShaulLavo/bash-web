@@ -70,16 +70,16 @@
   },
   "waffle": {
     "repository": "https://github.com/ShaulLavo/waffle",
-    "revision": "7a0177d53e7ae07fb5e81dc7ecf7271384539120",
+    "revision": "f010195ceb33104b042dfd0d84b4020d779e4cff",
     "package": "@waffle-os/runtime",
-    "version": "0.0.167",
-    "specifier": "0.0.167",
-    "tarball": "https://registry.npmjs.org/@waffle-os/runtime/-/runtime-0.0.167.tgz",
+    "version": "0.0.173",
+    "specifier": "0.0.173",
+    "tarball": "https://registry.npmjs.org/@waffle-os/runtime/-/runtime-0.0.173.tgz",
     "license": "MIT",
     "descriptorAdapter": "Original local Rust logical-to-physical fd translation and WASI path_open flags/rights adapter, from docs/host-abi.md at the selected revision. No copied runtime implementation. Native MemoryFs uses its own same-node/new-description operation; unexported buffers retain their explicit boundary. See docs/descriptor-reopening.md and plan 004.",
-    "permissionAdapter": "Original local Rust adapter from runtime_fs.path_permissions_get documentation at the selected revision. No copied upstream implementation. Preserve the four-word supported-mode/access contract; query metadata without opening payloads. Test-only storage conformance imports fs/vfs-internal.ts from the same pinned source module as SharedFilesystem; product composition stays default FAST and the frozen runner stays public memory.",
+    "permissionAdapter": "Original local Rust adapter from runtime_fs.path_permissions_get documentation at the selected revision. No copied upstream implementation. Preserve the four-word supported-mode/access contract; query metadata without opening payloads.",
     "strategy": "Exact selected host-interface integer required by the JavaScript shell adapter and every installed family; wildcard peer controls placement only. The exact selected runtime archive remains the development dependency for browser builds and tests. One application-created runtime per page owns shared services. No runtime source tree is vendored. Waffle reports runtime_proc startup failures only through typed parent outcomes and full host diagnostics, without child-stdio bytes even before adapter entry. Host-root reporting stays unchanged. Waffle owns lowest-free preopen placement and the single wasi-libc scanner patch; every locally built WASI guest final-links the patched sysroot.",
-    "archiveSha256": "e3889edfda6d8f424a2555cfb072a4df47019e2401922f2c96616de53458eb96",
+    "archiveSha256": "0be08e4403f2ffd74a389f72729b194f0ae9aebde0151ac4bceac38ca3347f02",
     "buildInputs": {
       "packagePath": "packages/waffle",
       "builderSha256": "ca434a0cd312f42128cac86ea6a2c5cf8d1fa6600f52aa7d7810151847c7044c",
@@ -87,8 +87,8 @@
       "commandCwdPatchSha256": "fdbb43dea7b7a6accdb4269269323dd2f58734a40d037bb3d5f0c1080664c9fd"
     },
     "hostInterface": 4,
-    "archiveBytes": 2215816,
-    "tag": "@waffle-os/runtime@0.0.167"
+    "archiveBytes": 2001019,
+    "tag": "@waffle-os/runtime@0.0.173"
   },
   "wafflePrograms": {
     "version": "0.0.25",
@@ -844,8 +844,8 @@
     "upstreamPath": "libc-bottom-half/sources/preopens.c",
     "sdk": "wasi-sdk 34.0",
     "patchOwner": "waffle",
-    "patchPath": ".build/waffle-inputs/7a0177d53e7ae07fb5e81dc7ecf7271384539120/packages/waffle/patches/wasi-libc/preopen-scan.patch",
-    "builder": ".build/waffle-inputs/7a0177d53e7ae07fb5e81dc7ecf7271384539120/packages/waffle/scripts/build-wasi-libc.sh",
+    "patchPath": ".build/waffle-inputs/f010195ceb33104b042dfd0d84b4020d779e4cff/packages/waffle/patches/wasi-libc/preopen-scan.patch",
+    "builder": ".build/waffle-inputs/f010195ceb33104b042dfd0d84b4020d779e4cff/packages/waffle/scripts/build-wasi-libc.sh",
     "changes": "After prestat BADF, query fdstat: continue past an open non-preopen, stop at a genuinely absent fd, preserve fatal handling of other errors. Every local WASI guest uses the owned patched sysroot at final link; Rust self-contained libc is disabled.",
     "documentation": "docs/wasi-libc.md"
   },
@@ -1514,6 +1514,48 @@
         ],
         "change": "Enumerate malformed-substitution header characters instead of maintaining a loop counter.",
         "reason": "Pass the blocking explicit_counter_loop lint while preserving Unicode character offsets and existing recovery decisions."
+      },
+      {
+        "paths": [
+          "shell/parser/src/parser/ast.rs",
+          "shell/parser/src/parser/budget.rs",
+          "shell/parser/src/parser/mod.rs",
+          "shell/parser/src/parser/subst_scan.rs",
+          "shell/parser/tests/api.rs",
+          "shell/parser/tests/command_print.rs",
+          "shell/parser/tests/support/quoted_heredoc_delimiters.rs"
+        ],
+        "change": "Share parser test fixtures: a test-only SimpleCommand::literal builder, word-display and budget-check helpers, single-simple-command and scalar-assignment parse helpers, request-budget builders, and one quoted heredoc delimiter table included by the scanner unit test and the parser API test. Every upstream and local assertion is kept; no production code, grammar or diagnostic changes.",
+        "reason": "Remove duplicated test setup reported by the duplicate-code gate while keeping each test case and its failure message. No upstream test removed."
+      },
+      {
+        "paths": [
+          "shell/parser/src/parser/ast.rs",
+          "shell/parser/src/parser/print_cmd.rs"
+        ],
+        "change": "Render word parts through one write_word_parts function shared by Word Display and the bounded printer; the sinks differ only in per-part fuel admission and whether substitution bodies print inline or stream through the quota. Build bounded printers with Printer::bounded and share the public bounded entry points through print_bounded. Reconstruct non-literal parts without cloning them into a temporary Word. Delete the test-only word_text/reconstruct_word copies and derive Word::quoted_literal from Word::literal.",
+        "reason": "Remove duplicated printing and quota setup reported by the duplicate-code gate. Output, fuel and work charging, and failure points are unchanged: parse, printer and Display output match the previous parser byte for byte across the compatibility and fuzz-fixture corpus. No upstream test removed."
+      },
+      {
+        "paths": [
+          "shell/parser/src/parser/mod.rs",
+          "shell/parser/src/parser/lexer.rs",
+          "shell/parser/src/parser/subst_scan.rs",
+          "shell/engine/src/expand/operand.rs"
+        ],
+        "change": "Expose the Bash name rule as shell_parser::is_name and use it for lexer assignment and subscript checks, parser assignment checks and the engine scalar-name check. Share the lexer N>&/N<& target reader, the double-quote backslash escape, and the quote-started word finishing (each caller keeps its own empty-field decision). Share the substitution scanner quote and escape openers across code, arithmetic and parameter frames. Add an is_name unit test.",
+        "reason": "Remove duplicated scanner transitions reported by the duplicate-code gate. Token, AST, diagnostic and fuel/work behavior is unchanged: parse, lexer and lazy-token output match the previous parser byte for byte across the compatibility and fuzz-fixture corpus. No upstream test removed."
+      },
+      {
+        "paths": [
+          "shell/parser/src/parser/lexer.rs",
+          "shell/parser/src/parser/mod.rs",
+          "shell/parser/src/parser/parameter_scan.rs",
+          "shell/parser/src/parser/subst_scan.rs",
+          "shell/parser/tests/api.rs"
+        ],
+        "change": "Build every redirection of simple commands and compound-command suffixes through one RedirectOperator table and parse_simple_redirect. A compound suffix keeps the previous parser's target handling (TargetErrors): most operators drop a target that fails to parse, while <>, N<>, N<<<, {name} forms and here-documents fail, as before; parser-fuel exhaustion in a suffix target now fails instead of dropping the redirection. Error text only, with the same error kind and classification as before on every redirection-target path: a missing word reports the token found (`syntax error near unexpected token`) instead of `expected word`, and an unterminated quote, backtick, `${` or substitution reports `unexpected EOF while looking for matching` with the innermost open delimiter, which the lexer now records. Share while/until parsing (keyword-specific diagnostics), for/select variable, in-list (process substitutions only in for) and body parsing, and function-definition finishing.",
+        "reason": "Remove duplicated grammar branches reported by the duplicate-code gate, and stop a fuel-limited suffix target from losing its redirection. GNU Bash 5.3 rejects a missing simple-command target with `syntax error near unexpected token` and names the innermost open quote, backtick, `}` or `)` when input ends inside a target; the previous parser reported `expected word`, `unterminated parameter expansion` or the outer `)`. A differential gate (a redirect operator by context by malformed target matrix, generated nested prefixes and the parser corpus) found no input where the previous parser matched `bash -n` and this one does not. Aligning statuses for compound-suffix targets, unterminated targets, unclosed `((` and `<<>(` delimiters with Bash was dropped; plans/010-compound-redirect-targets.md. Original regressions in tests/api.rs, taken from bash -n output, fail on the previous parser. No upstream test removed."
       },
       {
         "paths": [

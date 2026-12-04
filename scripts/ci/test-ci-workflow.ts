@@ -306,7 +306,7 @@ test("quality package recipes preserve complete current selections", () => {
   assert.equal(commands(jobs().browser).match(/npm run test:ios:adapters\b/g)?.length, 1);
   assert.equal(
     scripts["quality:js"],
-    "npm run test:browser:package && npm run test:prompt && npm run test:prompt:size && npm run test:session && npm run test:start-fresh && npm run format:check && npm run lint && npm run typecheck && npm run typecheck:prompt-consumer && npm run check:unused && npm run check:duplicates && npm run check:javascript && npm run test:quality-gates && node --test scripts/build/verification/test-family-routes.ts",
+    "npm run test:browser:package && npm run test:prompt && npm run test:session && npm run format:check && npm run lint && npm run typecheck && npm run typecheck:prompt-consumer && npm run check:unused && npm run check:duplicates && npm run check:javascript && npm run test:quality-gates && node --test scripts/build/verification/test-family-routes.ts",
   );
   assert.equal(
     scripts["test:guest-build"],
@@ -359,6 +359,7 @@ test("typecheck recipes cover every root in its intended host environment", () =
         "scripts/browser/test-startup-diagnostics-ios.ts",
         "scripts/browser/test-startup-diagnostics-local.ts",
         "tests/ios/host-case-control.ts",
+        "tests/ios/workspace-cleanup.unit.ts",
         "tests/ios/python-assets.ts",
         "tests/ios/python-assets.unit.ts",
         "tests/ios/python-bootstrap.ts",

@@ -227,8 +227,7 @@ fn brace_field_and_product_admission_fail_without_partial_command_dispatch() {
             ..Limits::default()
         });
         rig.variable("v", "a b c");
-        assert_eq!(rig.run(source), 2, "{source}");
-        assert!(rig.calls.borrow().is_empty(), "{source}");
+        rig.assert_rejected(source, 2);
         assert!(rig.output.bytes().is_empty(), "{source}");
         assert_eq!(rig.run("args recovered"), 0, "{source}");
         assert_eq!(*rig.calls.borrow(), &[vec!["recovered"]], "{source}");
@@ -258,8 +257,7 @@ fn brace_range_and_product_bounds_are_checked_before_enumerating_huge_counts() {
         "args {1..1000000000}{1..1000000000}",
     ] {
         let rig = Rig::new(Limits::default());
-        assert_eq!(rig.run(source), 2, "{source}");
-        assert!(rig.calls.borrow().is_empty(), "{source}");
+        rig.assert_rejected(source, 2);
         assert_eq!(rig.run("args recovered"), 0);
     }
 }
@@ -280,8 +278,7 @@ fn brace_raw_output_budget_is_shared_even_when_ifs_removes_the_results() {
     assert_eq!(rig.run("args {$v,$v,$v,$v,$v,$v}"), 2);
     assert!(rig.calls.borrow().is_empty());
     assert!(rig.output.bytes().is_empty());
-    assert_eq!(rig.run("args recovered"), 0);
-    assert_eq!(*rig.calls.borrow(), &[vec!["recovered"]]);
+    rig.assert_recovers();
 }
 
 #[test]
@@ -371,9 +368,7 @@ fn brace_scanning_range_emission_and_products_cooperate_with_cancellation() {
         assert!(peer.is_finished(), "peer starved for {word}");
         assert!(!job.is_finished(), "brace work did not remain cancellable");
         rig.variable("peer", "ran");
-        rig.shell.interrupt();
-        assert_eq!(rig.finish(job), 130);
-        assert!(rig.calls.borrow().is_empty());
+        rig.interrupt_without_calls(job);
         assert!(rig.output.bytes().is_empty());
         assert_eq!(rig.run(r#"args "$scope" "$#" "$1" "$started" "$peer""#), 0);
         assert_eq!(

@@ -1,7 +1,13 @@
 import * as fuzzer from "../../fuzz-shell-functions.ts";
 import {
+  assertBoundedOptions,
   assertFuzzSourceIdentity,
+  assertFixtureRejections,
+  assertSeededGrammar,
+  assertStrictMatches,
+  grammarSeeds,
   observation,
+  seededIdentityMutations,
   syntheticFixture,
 } from "./fuzz-test-observation.ts";
 import assert from "node:assert/strict";
@@ -19,20 +25,16 @@ import {
   generateCases,
   generatedValues,
   generatedVariants,
-  healthy,
-  matches,
   matrixCases,
   maxGeneratedCount,
   optionsFor,
-  outputLimit,
   render,
-  run,
-  sourceFiles,
   validateFixture,
   values,
   valueVariants,
   variants,
 } from "../../fuzz-shell-functions.ts";
+import { healthy, matches, outputLimit, run } from "../../fuzz-shell-results.ts";
 
 import type { FuzzFixture, RecordedCase } from "../../fuzz-shell-results.ts";
 type Case = ReturnType<typeof generateCases>[number];
@@ -41,8 +43,8 @@ type Fixture = FuzzFixture<Case>;
 const options = { seed: 1, count: 0, timeoutMs: defaultTimeoutMs };
 const path = "shell-functions-seed-1.json";
 const fixtureHashes: Record<string, string> = {
-  1: "99868122df87bd81393604e86756aca10de4ec9bb8cad7ecf80a2ace856ae513",
-  42: "daad5040fdc79585f9997e40d8a3464bc7cf7c40fe14065320646305aa3f133b",
+  1: "15f718f2b654da237d573a4509c7f0237ead6c23c3a70872b84296e6bb6e3107",
+  42: "0f7c56956b6eae9ef60ce8fcd394fe798905907970d96ccaf6485ba1bb2ea08f",
 };
 
 const fixtureFor = () => syntheticFixture(fuzzer);
@@ -50,18 +52,10 @@ const fixtureFor = () => syntheticFixture(fuzzer);
 test("finite deterministic functions grammar keeps fixed cases separate from seeded semantic tuples", () => {
   const matrix = matrixCases();
   assert.equal(matrix.length, 198);
-  for (const seed of [0, 1, 42, 0xffffffff]) {
-    const cases = generateCases(seed);
-    assert.deepEqual(cases, generateCases(seed));
-    assert.deepEqual(cases.slice(0, matrix.length), matrix);
-    assert.equal(cases.length, matrix.length + defaultCount);
-    assert.equal(new Set(cases.map((item) => item.id)).size, cases.length);
-    assert.equal(new Set(cases.map((item) => item.script)).size, cases.length);
+  for (const seed of grammarSeeds) {
+    const cases = assertSeededGrammar(fuzzer, seed);
     for (const item of cases) {
-      assert.equal(item.script, render(item));
       assert.ok(item.script.length < 1800);
-      assert.ok(!Object.hasOwn(item, "skip"));
-      assert.ok(!Object.hasOwn(item, "unsupported"));
       assert.ok(!/\b(?:sleep|bash|mkfifo|timeout|trap)\b|\$\((?!\()|`|\$\$/.test(item.script));
       assert.ok(
         !/\bdeclare\b|\blocal -[aAinI]|\+=/.test(item.script),
@@ -159,42 +153,15 @@ test("all transitive process-runner sources participate in fixture identity", ()
 });
 
 test("strict status/stdout health rejects unsupported, timeout and partial-output exemptions", () => {
-  assert.ok(matches(observation(), observation()));
+  assertStrictMatches(matches);
   assert.ok(matches(observation({ status: 255 }), observation({ status: 255 })));
-  assert.ok(
-    matches(
-      observation({ stdout: Buffer.from([0, 255]) }),
-      observation({ stdout: Buffer.from([0, 255]) }),
-    ),
-  );
-  for (const patch of [
-    { status: 1 },
-    { stdout: Buffer.from("ok") },
-    { stdout: Buffer.from("ok\nextra\n") },
-    { signal: "SIGKILL" },
-    { timedOut: true },
-    { error: "ETIMEDOUT" },
-    {
-      status: 2,
-      stdout: Buffer.alloc(0),
-      stderr: Buffer.from("shell-engine: unsupported syntax\n"),
-    },
-  ])
-    assert.equal(matches(observation(), observation(patch)), false);
   for (const status of [-1, 256, null, 1.5]) assert.equal(healthy(observation({ status })), false);
   assert.equal(healthy(observation({ status: 127 })), true);
 });
 
 test("fixture validation rejects every identity and unhealthy-observation mutation", () => {
   assert.deepEqual(validateFixture(path, fixtureFor(), options), matrixCases());
-  const mutations: ((fixture: Fixture) => unknown)[] = [
-    (f) => f.schema++,
-    (f) => (f.sourceHash = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-functions.ts"] = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-control-flow.ts"] = "stale"),
-    (f) => (f.sourceHashes[sourceFiles[3]] = "stale"),
-    (f) => (f.bash = "GNU bash, version 5.2.0"),
-    (f) => (f.oraclePath = "/bin/bash"),
+  const mutations = seededIdentityMutations<Fixture>(fuzzer.sourceFiles).concat([
     (f) => (f.environment = { ...environment, locale: "C.UTF-8" }),
     (f) => (f.environment = { ...environment, shellArgs: ["--posix", "-c", "SCRIPT"] }),
     (f) => (f.provenance = "inferred"),
@@ -215,42 +182,21 @@ test("fixture validation rejects every identity and unhealthy-observation mutati
     (f) => (f.cases[0].bash.error = "ENOBUFS"),
     (f) => (f.cases[0].bash.stdoutBase64 = "not base64"),
     (f) => (f.cases[0].bash.stderrBase64 = Buffer.alloc(outputLimit + 1).toString("base64")),
-  ];
-  for (const mutate of mutations) {
-    const fixture = fixtureFor();
-    mutate(fixture);
-    assert.throws(() => validateFixture(path, fixture, options));
-  }
+  ]);
+  assertFixtureRejections(validateFixture, { path, options, fixtureFor, mutations });
   assert.throws(() => validateFixture("other.json", fixtureFor(), options), /filename/);
   assert.throws(
     () => validateFixture("shell-functions-seed-42.json", fixtureFor(), options),
     /filename/,
   );
-  assert.throws(
-    () => validateFixture(path, fixtureFor(), { ...options, seed: 42, explicitSeed: true }),
-    /seed/,
-  );
 });
 
 test("CLI enforces finite count, seed, timeout and exclusive capture/replay controls", () => {
-  assert.equal(optionsFor([]).count, defaultCount);
-  assert.equal(optionsFor(["--count=3"]).count, 3);
-  assert.equal(optionsFor(["--seed", "0"]).seed, 0);
-  assert.equal(optionsFor(["--replay", "a", "--replay", "b"]).replays.length, 2);
-  for (const args of [
-    ["--count", String(maxGeneratedCount + 1)],
-    ["--count", "-1"],
-    ["--count", "1.5"],
-    ["--seed", "-1"],
-    ["--seed", "4294967296"],
-    ["--timeout-ms", "0"],
-    ["--timeout-ms", "30001"],
-    ["--record-oracle", "a", "--replay", "b"],
-    ["--self-control", "--shell", "/usr/bin/bash"],
-    ["--record", "a", "--record-oracle", "b"],
-    ["--unknown", "x"],
-  ])
-    assert.throws(() => optionsFor(args));
+  assertBoundedOptions(optionsFor, {
+    defaultCount,
+    maxCount: maxGeneratedCount,
+    extraRejected: [["--record", "a", "--record-oracle", "b"]],
+  });
 });
 
 test("shared runner drains timed-out descendants and leaves no per-process scratch", async () => {

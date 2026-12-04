@@ -15,7 +15,7 @@ import { installPrograms } from "@waffle-os/runtime/programs";
 import { guestLauncher } from "./src/runtime/worker-launcher";
 import { signalStatusGuest } from "./tests/helpers/signal-status-guest";
 import { createShell, control } from "./src/index";
-const runtime = createRuntime({filesystem:{mode:"memory"},workers:{fs:"/fs-worker.js"}});
+const runtime = createRuntime({filesystem:{storage:"memory"},workers:{fs:"/fs-worker.js"}});
 const shell = await createShell({runtime,workerUrl:"/shell-worker.js"});
 let output = "";
 const decoder = new TextDecoder();

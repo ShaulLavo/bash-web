@@ -1,5 +1,13 @@
 import * as fuzzer from "../../fuzz-shell-printf.ts";
-import { assertFuzzSourceIdentity, syntheticFixture } from "./fuzz-test-observation.ts";
+import {
+  assertFuzzSourceIdentity,
+  assertFixtureRejections,
+  assertSeededGrammar,
+  assertStrictMatches,
+  grammarSeeds,
+  seededIdentityMutations,
+  syntheticFixture,
+} from "./fuzz-test-observation.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -14,20 +22,17 @@ import {
   generateCases,
   generatedModes,
   generatedSuffixes,
-  healthy,
-  matches,
   matrixCases,
   maxGeneratedCount,
   modes,
   optionsFor,
   originalEscapes,
   originalSequences,
-  outputLimit,
   render,
-  run,
   sequenceBodies,
   validateFixture,
 } from "../../fuzz-shell-printf.ts";
+import { healthy, matches, outputLimit, run } from "../../fuzz-shell-results.ts";
 
 import type { FuzzFixture } from "../../fuzz-shell-results.ts";
 type Case = ReturnType<typeof generateCases>[number];
@@ -48,20 +53,12 @@ const observation = (patch = {}) => ({
 const fixtureFor = () => syntheticFixture(fuzzer);
 
 test("deterministic finite grammar has distinct substantive seeded cases", () => {
-  for (const seed of [0, 1, 42, 0xffffffff]) {
-    const cases = generateCases(seed);
-    assert.deepEqual(cases, generateCases(seed));
+  for (const seed of grammarSeeds) {
+    const cases = assertSeededGrammar(fuzzer, seed);
     assert.equal(cases.length, 561);
-    assert.equal(cases.length, matrixCases().length + defaultCount);
-    assert.deepEqual(cases.slice(0, matrixCases().length), matrixCases());
-    assert.equal(new Set(cases.map((item) => item.id)).size, cases.length);
-    assert.equal(new Set(cases.map((item) => item.script)).size, cases.length);
     for (const item of cases) {
-      assert.equal(item.script, render(item));
       assert.ok(item.script.length < 400);
       assert.ok(!/\b(?:declare|local|sleep|bash|cat|timeout)\b|\$\(|`/.test(item.script));
-      assert.ok(!Object.hasOwn(item, "skip"));
-      assert.ok(!Object.hasOwn(item, "unsupported"));
     }
     const generated = cases.slice(matrixCases().length);
     assert.deepEqual(
@@ -144,7 +141,6 @@ test("every transitive raw runner source participates in fixture identity", () =
 });
 
 test("comparison is byte-exact, healthy and strict without stderr normalization", () => {
-  assert.equal(matches(observation(), observation()), true);
   // FF and FE would both become U+FFFD if either side were UTF-8 decoded first.
   assert.equal(Buffer.from([255]).toString("utf8"), Buffer.from([254]).toString("utf8"));
   assert.equal(
@@ -154,23 +150,14 @@ test("comparison is byte-exact, healthy and strict without stderr normalization"
     ),
     false,
   );
-  assert.equal(
-    matches(
-      observation({ stdout: Buffer.from([0, 255]) }),
-      observation({ stdout: Buffer.from([0, 255]) }),
-    ),
-    true,
-  );
-  for (const patch of [
-    { stdout: Buffer.from([255]) },
-    { status: 1 },
-    { signal: "SIGKILL" },
-    { timedOut: true },
-    { error: "ENOBUFS" },
-    { error: "ETIMEDOUT" },
-    { status: 2, stdout: Buffer.alloc(0), stderr: Buffer.from("unsupported") },
-  ])
-    assert.equal(matches(observation(), observation(patch)), false);
+  assertStrictMatches(matches, {
+    base: observation,
+    extraMismatches: [
+      { stdout: Buffer.from([255]) },
+      { error: "ENOBUFS" },
+      { status: 2, stdout: Buffer.alloc(0), stderr: Buffer.from("unsupported") },
+    ],
+  });
   assert.equal(matches(observation(), observation({ stderr: Buffer.from([255, 0]) })), true);
   for (const status of [0, 1, 127, 255]) assert.equal(healthy(observation({ status })), true);
   for (const status of [-1, 256, null, 1.5]) assert.equal(healthy(observation({ status })), false);
@@ -178,25 +165,7 @@ test("comparison is byte-exact, healthy and strict without stderr normalization"
 
 test("fixture validation rejects identity, grammar, encoding and process mutations", () => {
   assert.deepEqual(validateFixture(path, fixtureFor(), options), matrixCases());
-  for (const change of [
-    (f: Fixture) => {
-      f.schema = 2;
-    },
-    (f: Fixture) => {
-      f.sourceHash = "changed";
-    },
-    (f: Fixture) => {
-      f.sourceHashes["fuzz-shell-control-flow.ts"] = "changed";
-    },
-    (f: Fixture) => {
-      f.sourceHashes["shell-process-group.ts"] = "changed";
-    },
-    (f: Fixture) => {
-      f.bash = "GNU bash, version 5.2.0";
-    },
-    (f: Fixture) => {
-      f.oraclePath = "/bin/sh";
-    },
+  const mutations = seededIdentityMutations<Fixture>(fuzzer.sourceFiles).concat([
     (f: Fixture) => {
       f.environment = { ...environment, locale: "C.UTF-8" };
     },
@@ -255,16 +224,9 @@ test("fixture validation rejects identity, grammar, encoding and process mutatio
       f.cases[0].bash.stdoutBase64 = Buffer.alloc(outputLimit).toString("base64");
       f.cases[0].bash.stderrBase64 = "AA==";
     },
-  ]) {
-    const fixture = fixtureFor();
-    change(fixture);
-    assert.throws(() => validateFixture(path, fixture, options));
-  }
+  ]);
+  assertFixtureRejections(validateFixture, { path, options, fixtureFor, mutations });
   assert.throws(() => validateFixture("shell-printf-seed-42.json", fixtureFor(), options), /seed/);
-  assert.throws(
-    () => validateFixture(path, fixtureFor(), { ...options, explicitSeed: true, seed: 42 }),
-    /seed/,
-  );
   const raw = fixtureFor();
   raw.cases[0].bash.stdoutBase64 = "AP/+gA==";
   assert.deepEqual(validateFixture(path, raw, options), matrixCases());
@@ -349,8 +311,8 @@ for (const seed of [1, 42])
     assert.equal(
       hash(bytes),
       seed === 1
-        ? "c9fdeed8a4fce0197aa6aaa24e0f968ee090107b12c8cc988e73cdb58670df4f"
-        : "3518e90017930aaca63ff2d739fff0fd68656ce3aad8a6008c485ea8ff81ca55",
+        ? "31dd2c3ec042e47a1e0727ea89f590c64486ae5ae70310f52cd800e1f2591f9f"
+        : "71ecbc2118969b080b5fe13b347e3867d51fa07d301ebe8b92cc86ca851a439d",
     );
     const fixture: Fixture = JSON.parse(bytes.toString("utf8"));
     const cases = validateFixture(url.pathname, fixture, {

@@ -155,6 +155,9 @@ pub struct Lexer<'a> {
     /// Substitution bodies closed so far in the current token. Bash parses
     /// each as it reads it, so they come before a later end-of-input error.
     token_substitutions: Vec<String>,
+    /// The innermost delimiter still open when the current token reached
+    /// the end of input; the first reader to see the end records it.
+    eof_close: Option<char>,
 }
 
 /// What bash parses of a substitution span that reaches end of input.
@@ -199,6 +202,7 @@ impl<'a> Lexer<'a> {
             boundary_scan_work: 0,
             unterminated_substitution: None,
             token_substitutions: Vec::new(),
+            eof_close: None,
             last_substitution_fused: false,
         }
     }
@@ -218,6 +222,18 @@ impl<'a> Lexer<'a> {
 
     pub(crate) fn last_substitution_fused(&self) -> bool {
         self.last_substitution_fused
+    }
+
+    /// The delimiter bash names in `unexpected EOF while looking for
+    /// matching` for the last token, when a reader inside it hit the end.
+    pub(crate) fn eof_close(&self) -> Option<char> {
+        self.eof_close
+    }
+
+    /// Record the innermost open delimiter at the end of input. Inner
+    /// readers see the end first, so the first record wins.
+    fn note_eof(&mut self, close: char) {
+        self.eof_close.get_or_insert(close);
     }
 
     /// Bodies of the substitutions the last token closed, in source order.
@@ -418,11 +434,7 @@ impl<'a> Lexer<'a> {
         }) {
             return false;
         }
-        let mut chars = name.chars();
-        chars
-            .next()
-            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        super::is_name(name)
     }
 
     /// `word` is `name[` with the subscript still open, and the input
@@ -475,12 +487,7 @@ impl<'a> Lexer<'a> {
         let Some(open) = word.find('[') else {
             return 0;
         };
-        let mut chars = word[..open].chars();
-        if !chars
-            .next()
-            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-        {
+        if !super::is_name(&word[..open]) {
             return 0;
         }
         let mut depth = 0i32;
@@ -514,6 +521,7 @@ impl<'a> Lexer<'a> {
         self.backtick_offsets.clear();
         self.token_substitutions.clear();
         self.unterminated_substitution = None;
+        self.eof_close = None;
         self.skip_whitespace();
         self.finish_used_aliases();
         let start = self.position;
@@ -856,20 +864,7 @@ impl<'a> Lexer<'a> {
                 return Some(Token::DupFdWord(fd));
             }
 
-            // Read the target fd number or '-'
-            let mut target_str = String::new();
-            while let Some(c) = self.peek_char() {
-                if c.is_ascii_digit() || c == '-' {
-                    target_str.push(c);
-                    self.advance();
-                    if c == '-' {
-                        break;
-                    }
-                } else {
-                    break;
-                }
-            }
-
+            let target_str = self.read_dup_target();
             if target_str == "-" {
                 return Some(Token::DupFdCloseOut(fd));
             }
@@ -889,20 +884,7 @@ impl<'a> Lexer<'a> {
             // N<&M or N<&- - duplicate input fd
             consume(self, 2);
 
-            // Read the target fd number or '-'
-            let mut target_str = String::new();
-            while let Some(c) = self.peek_char() {
-                if c.is_ascii_digit() || c == '-' {
-                    target_str.push(c);
-                    self.advance();
-                    if c == '-' {
-                        break;
-                    }
-                } else {
-                    break;
-                }
-            }
-
+            let target_str = self.read_dup_target();
             if target_str == "-" {
                 return Some(Token::DupFdClose(fd));
             }
@@ -971,6 +953,7 @@ impl<'a> Lexer<'a> {
             }
         }
         if !closed {
+            self.note_eof('`');
             return Err("unterminated backtick substitution".to_string());
         }
         defer_backtick_syntax_error(word, body_start);
@@ -1046,29 +1029,7 @@ impl<'a> Lexer<'a> {
                     }
                     if c == '\\' && quote_char == '"' {
                         self.advance();
-                        if let Some(next) = self.peek_char() {
-                            match next {
-                                '\n' => {
-                                    // \<newline> is line continuation: discard both
-                                    self.advance();
-                                }
-                                '$' => {
-                                    // Use NUL sentinel so parse_word() treats this
-                                    // as a literal '$' rather than a variable expansion.
-                                    word.push('\x00');
-                                    word.push('$');
-                                    self.advance();
-                                }
-                                '"' | '\\' | '`' => {
-                                    word.push(next);
-                                    self.advance();
-                                }
-                                _ => {
-                                    word.push('\\');
-                                    word.push(next);
-                                    self.advance();
-                                }
-                            }
+                        if self.read_dquote_escape(&mut word) {
                             continue;
                         }
                     }
@@ -1170,26 +1131,7 @@ impl<'a> Lexer<'a> {
                         }
                         if c == '\\' {
                             self.advance();
-                            if let Some(next) = self.peek_char() {
-                                match next {
-                                    '\n' => {
-                                        self.advance();
-                                    }
-                                    '$' => {
-                                        word.push('\x00');
-                                        word.push('$');
-                                        self.advance();
-                                    }
-                                    '"' | '\\' | '`' => {
-                                        word.push(next);
-                                        self.advance();
-                                    }
-                                    _ => {
-                                        word.push('\\');
-                                        word.push(next);
-                                        self.advance();
-                                    }
-                                }
+                            if self.read_dquote_escape(&mut word) {
                                 continue;
                             }
                         }
@@ -1524,33 +1466,16 @@ impl<'a> Lexer<'a> {
             // `''"$@"` keeps its empty quoted part as a field of its own.
             let has_empty_quoted =
                 quoted_prefix_len == 0 || flags.quoted_ranges.iter().any(|(s, e)| s == e);
-            let mut ranges = flags.quoted_ranges;
-            ranges.push((0, quoted_prefix_len));
-            if flags.has_unquoted_expansion
-                && ranges.iter().any(|&(start, end)| {
-                    let quoted = &content[start..end];
-                    quoted.contains(['*', '?', '[', ']', '{', '}', ',', '(', ')', '|', '\\'])
-                        || Self::has_unescaped_dollar(quoted)
-                })
-            {
-                // Preserve quoted glob text as well as IFS boundaries; an
-                // empty unquoted substitution must not activate quoted `*`.
-                ranges.sort_unstable_by_key(|&(start, _)| start);
-                return Some(self.quoted_glob(&content, &ranges));
-            }
-            self.mark_current_quotes(&mut content, ranges);
-            if !flags.has_unquoted_expansion && !flags.has_unquoted_glob && !has_empty_quoted {
-                // Nothing in it splits or globs: a quoted word whose
-                // markers only end names at quote boundaries.
-                return Some(Token::QuotedWord(content));
-            }
-            return Some(Token::Word(content));
+            return Some(self.marked_continuation(
+                content,
+                quoted_prefix_len,
+                flags,
+                has_empty_quoted,
+            ));
         }
         if flags.has_unquoted_glob {
-            let mut ranges = flags.quoted_ranges;
-            ranges.push((0, quoted_prefix_len));
-            ranges.sort_unstable_by_key(|&(s, _)| s);
-            return Some(self.quoted_glob(&content, &ranges));
+            let ranges = flags.quoted_ranges;
+            return Some(self.globbed_continuation(&content, quoted_prefix_len, ranges));
         }
 
         // Single-quoted strings are literal - no variable expansion. Quote-boundary
@@ -1851,6 +1776,7 @@ impl<'a> Lexer<'a> {
                 Step::Delimiter => unreachable!("whole parameters have no slash delimiter"),
             }
         }
+        self.note_eof(scanner.open_delimiter());
         Err("unterminated parameter expansion".to_string())
     }
 
@@ -2004,6 +1930,9 @@ impl<'a> Lexer<'a> {
         if let Some(nul) = out.find('\0') {
             out.truncate(nul);
         }
+        if !closed {
+            self.note_eof('\'');
+        }
         (out, closed)
     }
 
@@ -2092,6 +2021,93 @@ impl<'a> Lexer<'a> {
 
     /// Push one quoted character of an extglob group so it stays literal:
     /// pattern metacharacters get a backslash, `$`/`` ` `` the NUL sentinel.
+    /// Finish a word that starts with a quoted segment of `quoted_prefix_len`
+    /// bytes and whose continuation needs quote markers. The caller decides,
+    /// per quote context, whether an empty quoted part must stay a field.
+    fn marked_continuation(
+        &mut self,
+        mut content: String,
+        quoted_prefix_len: usize,
+        flags: ContinuationFlags,
+        keeps_empty_field: bool,
+    ) -> Token {
+        let mut ranges = flags.quoted_ranges;
+        ranges.push((0, quoted_prefix_len));
+        if flags.has_unquoted_expansion
+            && ranges.iter().any(|&(start, end)| {
+                let quoted = &content[start..end];
+                quoted.contains(['*', '?', '[', ']', '{', '}', ',', '(', ')', '|', '\\'])
+                    || Self::has_unescaped_dollar(quoted)
+            })
+        {
+            // Preserve quoted glob text as well as IFS boundaries; an
+            // empty unquoted substitution must not activate quoted `*`.
+            ranges.sort_unstable_by_key(|&(start, _)| start);
+            return self.quoted_glob(&content, &ranges);
+        }
+        // Build marker-delimited quoted spans in one pass so hostile
+        // many-continuation words cannot trigger quadratic insertion work.
+        self.mark_current_quotes(&mut content, ranges);
+        if !flags.has_unquoted_expansion && !flags.has_unquoted_glob && !keeps_empty_field {
+            // Nothing in it splits or globs: a quoted word whose
+            // markers only end names at quote boundaries.
+            return Token::QuotedWord(content);
+        }
+        Token::Word(content)
+    }
+
+    /// Finish a quote-started word whose continuation has an unquoted glob.
+    /// Every quoted range stays protected, including an empty prefix: brace
+    /// alternatives containing empty quotes still make a field.
+    fn globbed_continuation(
+        &mut self,
+        content: &str,
+        quoted_prefix_len: usize,
+        mut ranges: Vec<(usize, usize)>,
+    ) -> Token {
+        ranges.push((0, quoted_prefix_len));
+        ranges.sort_unstable_by_key(|&(start, _)| start);
+        self.quoted_glob(content, &ranges)
+    }
+
+    /// The target after `N>&` or `N<&`: a run of digits, or a `-` that
+    /// ends it (`2>&-`, `3<&4-`). Empty when neither follows.
+    fn read_dup_target(&mut self) -> String {
+        let mut target = String::new();
+        while let Some(c) = self.peek_char() {
+            if !(c.is_ascii_digit() || c == '-') {
+                break;
+            }
+            target.push(c);
+            self.advance();
+            if c == '-' {
+                break;
+            }
+        }
+        target
+    }
+
+    /// The character after a `\` already consumed inside double quotes:
+    /// a newline continues the line, `$` stays literal through `parse_word`
+    /// (NUL sentinel), `"`, `\` and `` ` `` lose the backslash, and anything
+    /// else keeps it. False at end of input, with nothing consumed.
+    fn read_dquote_escape(&mut self, word: &mut String) -> bool {
+        let Some(next) = self.peek_char() else {
+            return false;
+        };
+        match next {
+            '\n' => {}
+            '$' => word.push_str("\x00$"),
+            '"' | '\\' | '`' => word.push(next),
+            _ => {
+                word.push('\\');
+                word.push(next);
+            }
+        }
+        self.advance();
+        true
+    }
+
     fn push_extglob_literal(word: &mut String, ch: char) {
         if Self::is_glob_escape_char(ch) || matches!(ch, '"' | '\'') {
             word.push('\\');
@@ -2163,9 +2179,11 @@ impl<'a> Lexer<'a> {
             content.push(' ');
         }
         let body_start = content.len();
+        let mut closed = false;
         while let Some(c) = self.peek_char() {
             if c == '`' {
                 self.advance();
+                closed = true;
                 break;
             }
             if c == '\\' {
@@ -2184,6 +2202,9 @@ impl<'a> Lexer<'a> {
                 content.push(c);
                 self.advance();
             }
+        }
+        if !closed {
+            self.note_eof('`');
         }
         defer_backtick_syntax_error(content, body_start);
         content.push(')');
@@ -2258,7 +2279,9 @@ impl<'a> Lexer<'a> {
                 }
             }
         }
-
+        if !closed {
+            self.note_eof('"');
+        }
         Ok(closed)
     }
 
@@ -2303,36 +2326,16 @@ impl<'a> Lexer<'a> {
                     && (flags.has_quoted_expansion
                         || Self::has_unescaped_dollar(&content[..quoted_prefix_len])))
             {
-                let mut ranges = flags.quoted_ranges;
-                ranges.push((0, quoted_prefix_len));
-                if flags.has_unquoted_expansion
-                    && ranges.iter().any(|&(start, end)| {
-                        let quoted = &content[start..end];
-                        quoted.contains(['*', '?', '[', ']', '{', '}', ',', '(', ')', '|', '\\'])
-                            || Self::has_unescaped_dollar(quoted)
-                    })
-                {
-                    ranges.sort_unstable_by_key(|&(start, _)| start);
-                    return Some(self.quoted_glob(&content, &ranges));
-                }
-                // Build marker-delimited quoted spans in one pass so hostile
-                // many-continuation words cannot trigger quadratic insertion work.
-                self.mark_current_quotes(&mut content, ranges);
-                if !flags.has_unquoted_expansion
-                    && !flags.has_unquoted_glob
-                    && !empty_quoted_beside_expansion
-                {
-                    return Some(Token::QuotedWord(content));
-                }
-                return Some(Token::Word(content));
+                return Some(self.marked_continuation(
+                    content,
+                    quoted_prefix_len,
+                    flags,
+                    empty_quoted_beside_expansion,
+                ));
             }
             if flags.has_unquoted_glob {
-                // Keep every quoted range, including an empty prefix. Brace
-                // alternatives containing empty quotes still make a field.
-                let mut ranges = flags.quoted_ranges;
-                ranges.push((0, quoted_prefix_len));
-                ranges.sort_unstable_by_key(|&(s, _)| s);
-                return Some(self.quoted_glob(&content, &ranges));
+                let ranges = flags.quoted_ranges;
+            return Some(self.globbed_continuation(&content, quoted_prefix_len, ranges));
             }
             return Some(Token::QuotedWord(content));
         }
@@ -2412,6 +2415,7 @@ impl<'a> Lexer<'a> {
             Some(out) => &out[start..],
             None => skipped.as_str(),
         };
+        self.note_eof(scanner.open_delimiter());
         self.unterminated_substitution = Some(UnterminatedSubstitution {
             closed: scanner
                 .opaque_commands()

@@ -3,11 +3,14 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import type { PipeEndpoint } from "@waffle-os/runtime/adapter/host";
+import type { FilesystemClient as Client } from "@waffle-os/runtime/adapter/node";
+import { installNodeWorkers, stopNodeWorkers } from "../../build/node-worker-host.ts";
 import type * as Api from "../../build/waffle-node-api.ts";
 
 const {
+  createRuntime,
+  FilesystemClient,
   Wasi,
-  MemFS,
   ProcessABI,
   PipeController,
   ExecutableRegistry,
@@ -32,16 +35,37 @@ interface PausedShell {
   pause: number;
 }
 
-function runPaused(options: {
+interface PausedRun {
   writer: boolean;
   bindings: readonly number[];
   source: string;
   interactive?: boolean;
   onPause: (shell: PausedShell) => string;
-}) {
+}
+
+/** Runs the paused guest on a fresh memory filesystem owned by a Node test runtime. */
+async function runPaused(options: PausedRun) {
+  installNodeWorkers();
+  const runtime = createRuntime({
+    filesystem: { storage: "memory" },
+    workers: { fs: new URL("../../../.build/node/fs.mjs", import.meta.url) },
+  });
+  let fs: Client | undefined;
+  try {
+    await runtime.filesystem.ready();
+    fs = new FilesystemClient(runtime.filesystem.fork());
+    runGuest(options, fs);
+  } finally {
+    fs?.dispose();
+    fs?.connection.port.close();
+    await runtime.dispose();
+    await stopNodeWorkers();
+  }
+}
+
+function runGuest(options: PausedRun, fs: Client) {
   const input = new PipeController({ relay: "manual" });
   const inherited = new PipeController({ relay: "manual" });
-  const fs = new MemFS();
   const output: Uint8Array[] = [];
   const errors: Uint8Array[] = [];
   const inheritedFds = [0, 1, 2]
@@ -138,9 +162,9 @@ function assertClosed(peer: PipeEndpoint, writer: boolean) {
 }
 
 function closeCase(fd: number, writer: boolean, replace: boolean) {
-  test(`pinned Waffle releases inherited ${fd} ${writer ? "writer" : "reader"} ${replace ? "replacement" : "close"} before guest exit`, () => {
+  test(`pinned Waffle releases inherited ${fd} ${writer ? "writer" : "reader"} ${replace ? "replacement" : "close"} before guest exit`, async () => {
     const redirect = replace ? `${fd}>/replacement` : `${fd}>&-`;
-    runPaused({
+    await runPaused({
       writer,
       bindings: [fd],
       source: `exec ${redirect}; read -u 9 checkpoint; :`,
@@ -164,8 +188,8 @@ for (const [fd, writer] of [
 }
 
 for (const writer of [true, false]) {
-  test(`pinned Waffle keeps inherited and shell aliases until final ${writer ? "writer" : "reader"} closes`, () => {
-    runPaused({
+  test(`pinned Waffle keeps inherited and shell aliases until final ${writer ? "writer" : "reader"} closes`, async () => {
+    await runPaused({
       writer,
       bindings: [3, 1_000_000],
       source:
@@ -183,8 +207,8 @@ for (const writer of [true, false]) {
   });
 }
 
-test("interactive editor releases its old stdout between commands", () => {
-  runPaused({
+test("interactive editor releases its old stdout between commands", async () => {
+  await runPaused({
     writer: true,
     bindings: [1],
     interactive: true,
@@ -197,8 +221,8 @@ test("interactive editor releases its old stdout between commands", () => {
   });
 });
 
-test("interactive diagnostics borrow the current stderr after exec", () => {
-  runPaused({
+test("interactive diagnostics borrow the current stderr after exec", async () => {
+  await runPaused({
     writer: true,
     bindings: [2],
     interactive: true,

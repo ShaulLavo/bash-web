@@ -35,15 +35,22 @@ pub fn function_string_bounded(
     max_fuel: usize,
     execution_budget: Option<&ExecutionBudget>,
 ) -> Result<String> {
-    let quota = Rc::new(PrintQuota {
-        fuel,
-        max_fuel,
-        execution_budget,
-        failure: RefCell::new(None),
-    });
-    quota.charge(0);
-    let mut printer = Printer::with_quota(quota);
-    printer.print_function(name, body);
+    print_bounded(fuel, max_fuel, execution_budget, |printer| {
+        printer.print_function(name, body)
+    })
+}
+
+/// Print through a bounded printer. An exhausted, expired or cancelled request
+/// fails before any output.
+fn print_bounded<'a>(
+    fuel: &'a Cell<usize>,
+    max_fuel: usize,
+    execution_budget: Option<&'a ExecutionBudget>,
+    print: impl FnOnce(&mut Printer<'a>),
+) -> Result<String> {
+    let mut printer = Printer::bounded(fuel, max_fuel, execution_budget);
+    let _ = printer.preflight(0);
+    print(&mut printer);
     printer.finish()
 }
 
@@ -216,6 +223,20 @@ impl<'a> Printer<'a> {
         self.indentation -= INDENT_AMOUNT;
         self.inside_function_def -= 1;
         self.close_function(redirects);
+    }
+
+    /// A printer whose output and traversal charge `fuel` and the request budget.
+    fn bounded(
+        fuel: &'a Cell<usize>,
+        max_fuel: usize,
+        execution_budget: Option<&'a ExecutionBudget>,
+    ) -> Self {
+        Self::with_quota(Rc::new(PrintQuota {
+            fuel,
+            max_fuel,
+            execution_budget,
+            failure: RefCell::new(None),
+        }))
     }
 
     fn with_quota(quota: Rc<PrintQuota<'a>>) -> Self {
@@ -406,157 +427,7 @@ impl<'a> Printer<'a> {
     }
 
     fn stream_parts(&mut self, word: &Word) -> std::fmt::Result {
-        for part in &word.parts {
-            if !self.out.quota.as_ref().unwrap().charge(1) {
-                return Err(std::fmt::Error);
-            }
-            match part {
-                WordPart::Literal(s) => write!(self.out, "{}", s)?,
-                WordPart::Variable(name) => write!(self.out, "${}", name)?,
-                WordPart::BadSubstitution(text) => write!(self.out, "{}", text)?,
-                // Printed as shell text (re-parsed by alias expansion);
-                // never `Debug` (TM-INF-022).
-                WordPart::CommandSubstitution(cmd) | WordPart::FileSubstitution(cmd) => {
-                    self.out.write_str("$(")?;
-                    self.stream_commands(cmd)?;
-                    self.out.write_char(')')?;
-                }
-                WordPart::UnparsedCommandSubstitution { source, .. } => {
-                    write!(self.out, "$({})", source)?
-                }
-                WordPart::ArithmeticExpansion(expr) => write!(self.out, "$(({}))", expr)?,
-                WordPart::ParameterExpansion {
-                    name,
-                    operator,
-                    operand,
-                    colon_variant,
-                } => match operator {
-                    ParameterOp::UseDefault => {
-                        let c = if *colon_variant { ":" } else { "" };
-                        write!(self.out, "${{{}{}-{}}}", name, c, operand)?
-                    }
-                    ParameterOp::AssignDefault => {
-                        let c = if *colon_variant { ":" } else { "" };
-                        write!(self.out, "${{{}{}={}}}", name, c, operand)?
-                    }
-                    ParameterOp::UseReplacement => {
-                        let c = if *colon_variant { ":" } else { "" };
-                        write!(self.out, "${{{}{}+{}}}", name, c, operand)?
-                    }
-                    ParameterOp::Error => {
-                        let c = if *colon_variant { ":" } else { "" };
-                        write!(self.out, "${{{}{}?{}}}", name, c, operand)?
-                    }
-                    ParameterOp::RemovePrefixShort => {
-                        write!(self.out, "${{{}#{}}}", name, operand)?
-                    }
-                    ParameterOp::RemovePrefixLong => {
-                        write!(self.out, "${{{}##{}}}", name, operand)?
-                    }
-                    ParameterOp::RemoveSuffixShort => {
-                        write!(self.out, "${{{}%{}}}", name, operand)?
-                    }
-                    ParameterOp::RemoveSuffixLong => {
-                        write!(self.out, "${{{}%%{}}}", name, operand)?
-                    }
-                    ParameterOp::ReplaceFirst {
-                        pattern,
-                        replacement,
-                    } => write!(self.out, "${{{}/{}/{}}}", name, pattern, replacement)?,
-                    ParameterOp::ReplaceAll {
-                        pattern,
-                        replacement,
-                    } => write!(self.out, "${{{}///{}/{}}}", name, pattern, replacement)?,
-                    ParameterOp::UpperFirst => write!(self.out, "${{{}^{}}}", name, operand)?,
-                    ParameterOp::UpperAll => write!(self.out, "${{{}^^{}}}", name, operand)?,
-                    ParameterOp::LowerFirst => write!(self.out, "${{{},{}}}", name, operand)?,
-                    ParameterOp::LowerAll => write!(self.out, "${{{},,{}}}", name, operand)?,
-                    ParameterOp::ToggleFirst => write!(self.out, "${{{}~{}}}", name, operand)?,
-                    ParameterOp::ToggleAll => write!(self.out, "${{{}~~{}}}", name, operand)?,
-                },
-                WordPart::Length(name) => write!(self.out, "${{#{}}}", name)?,
-                WordPart::ArrayAccess { name, index } => {
-                    write!(self.out, "${{{}[{}]}}", name, index)?
-                }
-                WordPart::ArrayLength(name) => write!(self.out, "${{#{}[@]}}", name)?,
-                WordPart::ArrayIndices { name, star } => write!(
-                    self.out,
-                    "${{!{}[{}]}}",
-                    name,
-                    if *star { '*' } else { '@' }
-                )?,
-                WordPart::Substring {
-                    name,
-                    offset,
-                    length,
-                } => {
-                    if let Some(len) = length {
-                        write!(self.out, "${{{}:{}:{}}}", name, offset, len)?
-                    } else {
-                        write!(self.out, "${{{}:{}}}", name, offset)?
-                    }
-                }
-                WordPart::IndirectExpansion {
-                    name,
-                    operator,
-                    operand,
-                    colon_variant,
-                } => {
-                    if let Some(op) = operator {
-                        let c = if *colon_variant { ":" } else { "" };
-                        let op_char = match op {
-                            ParameterOp::UseDefault => "-",
-                            ParameterOp::AssignDefault => "=",
-                            ParameterOp::UseReplacement => "+",
-                            ParameterOp::Error => "?",
-                            _ => "",
-                        };
-                        write!(self.out, "${{!{}{}{}{}}}", name, c, op_char, operand)?
-                    } else {
-                        write!(self.out, "${{!{}}}", name)?
-                    }
-                }
-                WordPart::IndirectSuffix { name, suffix } => {
-                    write!(self.out, "${{!{name}{suffix}}}")?
-                }
-                WordPart::PrefixMatch { prefix, star } => write!(
-                    self.out,
-                    "${{!{}{}}}",
-                    prefix,
-                    if *star { '*' } else { '@' }
-                )?,
-                WordPart::UnparsedProcessSubstitution { source, is_input } => write!(
-                    self.out,
-                    "{}({})",
-                    if *is_input { "<" } else { ">" },
-                    source
-                )?,
-                WordPart::ProcessSubstitution { commands, is_input } => {
-                    self.out.write_str(if *is_input { "<(" } else { ">(" })?;
-                    self.stream_commands(commands)?;
-                    self.out.write_char(')')?;
-                }
-                WordPart::Transformation { name, operator } => {
-                    write!(self.out, "${{{}@{}}}", name, operator)?
-                }
-                WordPart::CompoundAssignment {
-                    name,
-                    append,
-                    elements,
-                } => {
-                    let op = if *append { "+=" } else { "=" };
-                    write!(self.out, "{}{}(", name, op)?;
-                    for (i, element) in elements.iter().enumerate() {
-                        if i > 0 {
-                            write!(self.out, " ")?;
-                        }
-                        self.stream_parts(element)?;
-                    }
-                    write!(self.out, ")")?
-                }
-            }
-        }
-        Ok(())
+        write_word_parts(&mut BoundedParts(self), &word.parts)
     }
 
     fn print_words(&mut self, words: &[Word], separator: &str) {
@@ -1037,14 +908,10 @@ impl<'a> Printer<'a> {
                     text.push(')');
                 }
                 other => {
-                    let single = Word {
-                        parts: vec![other.clone()],
-                        quoted: false,
-                        has_unquoted_glob: false,
-                        part_quoted: Vec::new(),
-                        raw: None,
-                    };
-                    text.push_str(&single.to_string());
+                    let _ = write_word_parts(
+                        &mut InlineParts(&mut text),
+                        std::slice::from_ref(other),
+                    );
                 }
             }
         }
@@ -1487,6 +1354,217 @@ fn is_empty_placeholder(cmd: &Command) -> bool {
 }
 
 
+/// A sink for the shell text of word parts. Only nested command lists and
+/// per-part admission differ between the unbounded `Display` form and the
+/// bounded printer; every other part renders the same way through
+/// [`write_word_parts`].
+pub(super) trait WordPartSink: std::fmt::Write {
+    /// Admit one part before it is written.
+    fn admit_part(&mut self) -> std::fmt::Result;
+    /// Write the commands of a command or process substitution body.
+    fn write_commands(&mut self, commands: &[Command]) -> std::fmt::Result;
+}
+
+/// Unbounded part rendering: substitution bodies print through [`inline_commands`].
+pub(super) struct InlineParts<'w, W: std::fmt::Write>(pub(super) &'w mut W);
+
+impl<W: std::fmt::Write> std::fmt::Write for InlineParts<'_, W> {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        self.0.write_str(text)
+    }
+}
+
+impl<W: std::fmt::Write> WordPartSink for InlineParts<'_, W> {
+    fn admit_part(&mut self) -> std::fmt::Result {
+        Ok(())
+    }
+
+    fn write_commands(&mut self, commands: &[Command]) -> std::fmt::Result {
+        self.0.write_str(&inline_commands(commands))
+    }
+}
+
+/// Bounded part rendering: each part charges one fuel unit and substitution
+/// bodies stream into the printer's quota-checked output.
+struct BoundedParts<'p, 'a>(&'p mut Printer<'a>);
+
+impl std::fmt::Write for BoundedParts<'_, '_> {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        self.0.out.write_str(text)
+    }
+}
+
+impl WordPartSink for BoundedParts<'_, '_> {
+    fn admit_part(&mut self) -> std::fmt::Result {
+        if self.0.out.quota.as_ref().unwrap().charge(1) {
+            Ok(())
+        } else {
+            Err(std::fmt::Error)
+        }
+    }
+
+    fn write_commands(&mut self, commands: &[Command]) -> std::fmt::Result {
+        self.0.stream_commands(commands)
+    }
+}
+
+/// Write `parts` as shell text. Compound-assignment elements recurse through
+/// the same sink, so a bounded sink also charges their parts.
+pub(super) fn write_word_parts<S: WordPartSink>(
+    out: &mut S,
+    parts: &[WordPart],
+) -> std::fmt::Result {
+    for part in parts {
+        out.admit_part()?;
+        match part {
+            WordPart::Literal(s) => write!(out, "{}", s)?,
+            WordPart::Variable(name) => write!(out, "${}", name)?,
+            WordPart::BadSubstitution(text) => write!(out, "{}", text)?,
+            // Printed as shell text (re-parsed by alias expansion);
+            // never `Debug` (TM-INF-022).
+            WordPart::CommandSubstitution(cmd) | WordPart::FileSubstitution(cmd) => {
+                out.write_str("$(")?;
+                out.write_commands(cmd)?;
+                out.write_char(')')?;
+            }
+            WordPart::UnparsedCommandSubstitution { source, .. } => {
+                write!(out, "$({})", source)?
+            }
+            WordPart::ArithmeticExpansion(expr) => write!(out, "$(({}))", expr)?,
+            WordPart::ParameterExpansion {
+                name,
+                operator,
+                operand,
+                colon_variant,
+            } => match operator {
+                ParameterOp::UseDefault => {
+                    let c = if *colon_variant { ":" } else { "" };
+                    write!(out, "${{{}{}-{}}}", name, c, operand)?
+                }
+                ParameterOp::AssignDefault => {
+                    let c = if *colon_variant { ":" } else { "" };
+                    write!(out, "${{{}{}={}}}", name, c, operand)?
+                }
+                ParameterOp::UseReplacement => {
+                    let c = if *colon_variant { ":" } else { "" };
+                    write!(out, "${{{}{}+{}}}", name, c, operand)?
+                }
+                ParameterOp::Error => {
+                    let c = if *colon_variant { ":" } else { "" };
+                    write!(out, "${{{}{}?{}}}", name, c, operand)?
+                }
+                ParameterOp::RemovePrefixShort => {
+                    write!(out, "${{{}#{}}}", name, operand)?
+                }
+                ParameterOp::RemovePrefixLong => {
+                    write!(out, "${{{}##{}}}", name, operand)?
+                }
+                ParameterOp::RemoveSuffixShort => {
+                    write!(out, "${{{}%{}}}", name, operand)?
+                }
+                ParameterOp::RemoveSuffixLong => {
+                    write!(out, "${{{}%%{}}}", name, operand)?
+                }
+                ParameterOp::ReplaceFirst {
+                    pattern,
+                    replacement,
+                } => write!(out, "${{{}/{}/{}}}", name, pattern, replacement)?,
+                ParameterOp::ReplaceAll {
+                    pattern,
+                    replacement,
+                } => write!(out, "${{{}///{}/{}}}", name, pattern, replacement)?,
+                ParameterOp::UpperFirst => write!(out, "${{{}^{}}}", name, operand)?,
+                ParameterOp::UpperAll => write!(out, "${{{}^^{}}}", name, operand)?,
+                ParameterOp::LowerFirst => write!(out, "${{{},{}}}", name, operand)?,
+                ParameterOp::LowerAll => write!(out, "${{{},,{}}}", name, operand)?,
+                ParameterOp::ToggleFirst => write!(out, "${{{}~{}}}", name, operand)?,
+                ParameterOp::ToggleAll => write!(out, "${{{}~~{}}}", name, operand)?,
+            },
+            WordPart::Length(name) => write!(out, "${{#{}}}", name)?,
+            WordPart::ArrayAccess { name, index } => {
+                write!(out, "${{{}[{}]}}", name, index)?
+            }
+            WordPart::ArrayLength(name) => write!(out, "${{#{}[@]}}", name)?,
+            WordPart::ArrayIndices { name, star } => write!(
+                out,
+                "${{!{}[{}]}}",
+                name,
+                if *star { '*' } else { '@' }
+            )?,
+            WordPart::Substring {
+                name,
+                offset,
+                length,
+            } => {
+                if let Some(len) = length {
+                    write!(out, "${{{}:{}:{}}}", name, offset, len)?
+                } else {
+                    write!(out, "${{{}:{}}}", name, offset)?
+                }
+            }
+            WordPart::IndirectExpansion {
+                name,
+                operator,
+                operand,
+                colon_variant,
+            } => {
+                if let Some(op) = operator {
+                    let c = if *colon_variant { ":" } else { "" };
+                    let op_char = match op {
+                        ParameterOp::UseDefault => "-",
+                        ParameterOp::AssignDefault => "=",
+                        ParameterOp::UseReplacement => "+",
+                        ParameterOp::Error => "?",
+                        _ => "",
+                    };
+                    write!(out, "${{!{}{}{}{}}}", name, c, op_char, operand)?
+                } else {
+                    write!(out, "${{!{}}}", name)?
+                }
+            }
+            WordPart::IndirectSuffix { name, suffix } => {
+                write!(out, "${{!{name}{suffix}}}")?
+            }
+            WordPart::PrefixMatch { prefix, star } => write!(
+                out,
+                "${{!{}{}}}",
+                prefix,
+                if *star { '*' } else { '@' }
+            )?,
+            WordPart::UnparsedProcessSubstitution { source, is_input } => write!(
+                out,
+                "{}({})",
+                if *is_input { "<" } else { ">" },
+                source
+            )?,
+            WordPart::ProcessSubstitution { commands, is_input } => {
+                out.write_str(if *is_input { "<(" } else { ">(" })?;
+                out.write_commands(commands)?;
+                out.write_char(')')?;
+            }
+            WordPart::Transformation { name, operator } => {
+                write!(out, "${{{}@{}}}", name, operator)?
+            }
+            WordPart::CompoundAssignment {
+                name,
+                append,
+                elements,
+            } => {
+                let op = if *append { "+=" } else { "=" };
+                write!(out, "{}{}(", name, op)?;
+                for (i, element) in elements.iter().enumerate() {
+                    if i > 0 {
+                        write!(out, " ")?;
+                    }
+                    write_word_parts(out, &element.parts)?;
+                }
+                write!(out, ")")?
+            }
+        }
+    }
+    Ok(())
+}
+
 /// One clause of `for ((...))`: leading blanks dropped, empty means `1`.
 #[cfg(test)]
 fn arith_for_part(p: &str) -> String {
@@ -1507,16 +1585,6 @@ fn redirector(r: &Redirect, default_fd: i32) -> String {
         _ => String::new(),
     }
 }
-/// A word as written: its source text without line continuations, or a
-/// reconstruction when the parser did not record the source.
-#[cfg(test)]
-pub(crate) fn word_text(w: &Word) -> String {
-    match &w.raw {
-        Some(raw) => normalize_raw_word(raw),
-        None => reconstruct_word(w),
-    }
-}
-
 /// Source text the way bash prints it back: backslash-newline is dropped
 /// outside single quotes, `$'...'` becomes the single-quoted text it decodes
 /// to (`$'it\'s'` prints `'it'\''s'`) and `$"..."` prints as `"..."`.
@@ -1567,40 +1635,6 @@ fn normalize_raw_word(raw: &str) -> String {
     out
 }
 
-#[cfg(test)]
-fn reconstruct_word(w: &Word) -> String {
-    let mut s = String::new();
-    for part in &w.parts {
-        match part {
-            WordPart::Literal(t) => s.push_str(t),
-            WordPart::CommandSubstitution(cmds) | WordPart::FileSubstitution(cmds) => {
-                s.push_str("$(");
-                s.push_str(&inline_commands(cmds));
-                s.push(')');
-            }
-            WordPart::ProcessSubstitution { commands, is_input } => {
-                s.push_str(if *is_input { "<(" } else { ">(" });
-                s.push_str(&inline_commands(commands));
-                s.push(')');
-            }
-            other => {
-                let single = Word {
-                    parts: vec![other.clone()],
-                    quoted: false,
-                    has_unquoted_glob: false,
-                    part_quoted: Vec::new(),
-                    raw: None,
-                };
-                s.push_str(&single.to_string());
-            }
-        }
-    }
-    if w.quoted && w.parts.iter().all(|p| matches!(p, WordPart::Literal(_))) {
-        return super::raw::single_quote(&s);
-    }
-    s
-}
-
 /// Render a shell job's command with the existing Bash command printer. Every
 /// printed byte charges both the output ceiling and the caller's request budget;
 /// AST traversal, discarded source and ANSI-decoding work also consume fuel.
@@ -1613,17 +1647,10 @@ pub fn command_string(
     max_fuel: usize,
     execution_budget: Option<&ExecutionBudget>,
 ) -> Result<String> {
-    let quota = Rc::new(PrintQuota {
-        fuel,
-        max_fuel,
-        execution_budget,
-        failure: RefCell::new(None),
-    });
-    quota.charge(0);
-    let mut printer = Printer::with_quota(quota);
-    printer.make(Some(command));
-    printer.print_deferred_if_any("");
-    printer.finish()
+    print_bounded(fuel, max_fuel, execution_budget, |printer| {
+        printer.make(Some(command));
+        printer.print_deferred_if_any("");
+    })
 }
 
 /// A substitution body as bash stores it after parsing (`print_comsub`).
@@ -1647,13 +1674,7 @@ pub(crate) fn comsub_commands_bounded(
     max_fuel: usize,
     execution_budget: Option<&ExecutionBudget>,
 ) -> Result<String> {
-    let quota = Rc::new(PrintQuota {
-        fuel,
-        max_fuel,
-        execution_budget,
-        failure: RefCell::new(None),
-    });
-    let mut p = Printer::with_quota(quota);
+    let mut p = Printer::bounded(fuel, max_fuel, execution_budget);
     p.printing_comsub = true;
     p.print_list(cmds);
     p.print_deferred_if_any("");
@@ -1732,8 +1753,9 @@ mod tests {
 
     #[test]
     fn word_without_source_text_is_reconstructed() {
-        assert_eq!(word_text(&Word::literal("plain")), "plain");
-        assert_eq!(word_text(&Word::quoted_literal("a b")), "'a b'");
+        let printer = Printer::default();
+        assert_eq!(printer.word_text(&Word::literal("plain")), "plain");
+        assert_eq!(printer.word_text(&Word::quoted_literal("a b")), "'a b'");
     }
 
     #[test]

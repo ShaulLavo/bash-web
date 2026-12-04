@@ -397,7 +397,7 @@ impl Context {
             .map_err(|_| self.cancel_status())?
         {
             Ok(()) => Ok(true),
-            Err(ProcessError::Runtime(2 | 31 | 44 | 54)) => Ok(false),
+            Err(ProcessError::Runtime(2 | 31 | 32 | 37 | 44 | 54)) => Ok(false),
             Err(_) => Err(2),
         }
     }

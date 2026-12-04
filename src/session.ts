@@ -3,7 +3,7 @@ import { control, SharedBridge, type ShellPrompt } from "./bridge";
 import { runtimeSnapshot } from "./runtime/diagnostics";
 import { TerminalNewlines } from "./shell-terminal-output";
 import type { SharedFilesystemState } from "@waffle-os/runtime";
-import { waitForStorage, type StorageStartup } from "./runtime/storage";
+import { waitForStorage } from "./runtime/storage";
 import {
   SessionOutput,
   type OutputListener,
@@ -14,7 +14,6 @@ export type SessionState = "starting" | "ready" | "running" | "exited" | "failed
 
 /** Interactive createShell options, plus optional output and terminal geometry. */
 export type SessionOptions = Omit<ShellOptions, "terminal" | "script"> & {
-  storageStartup?: StorageStartup;
   onStorageState?: (state: SharedFilesystemState) => void;
   /** Cancels startup and the running session, never the borrowed runtime. */
   signal?: AbortSignal;
@@ -112,6 +111,8 @@ export class BrowserSession {
   };
   private timer: ReturnType<typeof setTimeout> | undefined;
   private phase = -1;
+  private finalStatus?: number;
+  private guestExited = false;
   private disposed = false;
   private disposal?: Promise<void>;
   private failed = false;
@@ -175,7 +176,6 @@ export class BrowserSession {
       this.setState("starting");
       if (options.runtime.filesystem.state.status !== "ready") {
         await waitForStorage(options.runtime, this.admission.signal, {
-          startup: options.storageStartup,
           onStartupStage: options.onStartupStage,
           onState: options.onStorageState,
         });
@@ -229,6 +229,12 @@ export class BrowserSession {
     if (result.error) this.failureMessage = result.error;
     this.bridge.signal();
     await this.outputClosed.promise;
+    // The pump saw the guest exit and delivered its last output. The host's result is the one
+    // owner of the status: the bridge's status cell is shared with prompt receipts.
+    if (this.guestExited && !this.failed && !result.error) {
+      this.finalStatus = result.code;
+      this.setState("exited", `exit status ${result.code}`);
+    }
     await this.dispose();
     return result;
   }
@@ -278,6 +284,14 @@ export class BrowserSession {
   }
   get lastExit(): number {
     return this.receipt?.status ?? 0;
+  }
+  /**
+   * The shell's own exit status once the session reported `exited`: its code, or 128 + the
+   * signal that ended it. Undefined before then, and stays undefined after a failure or when the
+   * caller disposed or cancelled the session before the exit was reported.
+   */
+  get exitStatus(): number | undefined {
+    return this.finalStatus;
   }
   /** Replace the whole draft and resolve after the next prompt and output handoff. */
   submit(command: string): Promise<void> {
@@ -495,7 +509,6 @@ export class BrowserSession {
     if (phase !== this.phase && !this.bridge.cancelled()) {
       this.phase = phase;
       if (phase === 2) this.setState("running");
-      if (phase === 3) this.setState("exited");
     }
     const receipt = this.bridge.readPrompt();
     if (receipt) this.acceptPrompt(receipt);
@@ -505,6 +518,7 @@ export class BrowserSession {
       Atomics.load(this.bridge.state, control.outputWrite) ===
         Atomics.load(this.bridge.state, control.outputRead)
     ) {
+      this.guestExited = true;
       this.stop();
       return;
     }

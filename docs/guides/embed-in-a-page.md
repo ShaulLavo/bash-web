@@ -117,7 +117,7 @@ Forward raw input without local echo. The shell echoes. `TerminalNewlines` turns
 ## Handle startup and storage
 
 - Pass `signal` to cancel a pending startup. After `createShell` resolves, stop with `dispose()`.
-- A second tab on the same storage waits for the first tab to release it, and the runtime does not fail while it waits. Read `runtime.filesystem.state` (`opening`, `waiting`, ready) to show a waiting message. See [Browser integration](../browser-runtime.md#storage-ownership-waiting-and-disposal).
+- A second tab on the same saved workspace fails with `VfsError` code `WORKSPACE_BUSY`, unless the runtime was created with `onBusy: "wait"`, which keeps it `opening` until the first tab releases the workspace. See [Browser integration](../browser-runtime.md#storage-ownership-and-disposal).
 - Pass `onStartupStage` to log startup timing. The callback must not start or stop the shell.
 
 ## Related

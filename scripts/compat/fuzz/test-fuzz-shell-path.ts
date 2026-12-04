@@ -1,7 +1,12 @@
 import * as fuzzer from "../../fuzz-shell-path.ts";
 import {
   assertFuzzSourceIdentity,
+  assertFixtureRejections,
+  assertSeededGrammar,
+  assertStrictMatches,
+  grammarSeeds,
   observation,
+  seededIdentityMutations,
   syntheticFixture,
 } from "./fuzz-test-observation.ts";
 import assert from "node:assert/strict";
@@ -34,15 +39,12 @@ import {
   generateCases,
   generatedPaths,
   generatedValues,
-  healthy,
-  matches,
   matrixCases,
   manifestLimits,
   parseManifest,
   validateManifest,
   maxGeneratedCount,
   optionsFor,
-  outputLimit,
   probe,
   provision,
   removeSandbox,
@@ -54,6 +56,7 @@ import {
   validateFixture,
   variants,
 } from "../../fuzz-shell-path.ts";
+import { healthy, matches, outputLimit } from "../../fuzz-shell-results.ts";
 
 const parent = scratchParent();
 import type { FuzzFixture } from "../../fuzz-shell-results.ts";
@@ -63,8 +66,8 @@ type Fixture = FuzzFixture<Case>;
 const options = { seed: 1, count: 0, timeoutMs: defaultTimeoutMs };
 const fixturePath = "shell-path-seed-1.json";
 const fixtureHashes: Record<string, string> = {
-  "shell-path-seed-1.json": "2bda03e4886d8952ad5ce875fd1d7bd765f761e65cf57a4064e9933948c90d14",
-  "shell-path-seed-42.json": "b7c8cae2d78ec1dfbadc74eb85338d907fd2dd5232f10cc6d77d238256df127e",
+  "shell-path-seed-1.json": "a5597470260fec08f17b6980282f72190ba3b08efcd284eff823db2ab75406e7",
+  "shell-path-seed-42.json": "d01153ae77cd8b3f75c5c188ff02733101f9a65981517eae179582338b2586cb",
 };
 // Frozen before the manifest validator changed any harness source identity.
 // These independently pin every case and Bash observation, excluding metadata.
@@ -97,23 +100,15 @@ test("scratch roots use explicit job storage, runner storage or the platform tem
 test("finite PATH grammar is deterministic, unique and bounded for every seed", () => {
   const matrix = matrixCases();
   assert.equal(matrix.length, 156);
-  for (const seed of [0, 1, 42, 0xffffffff]) {
-    const cases = generateCases(seed);
-    assert.deepEqual(cases, generateCases(seed));
-    assert.deepEqual(cases.slice(0, matrix.length), matrix);
-    assert.equal(cases.length, matrix.length + defaultCount);
-    assert.equal(new Set(cases.map((item) => item.id)).size, cases.length);
-    assert.equal(new Set(cases.map((item) => item.script)).size, cases.length);
+  for (const seed of grammarSeeds) {
+    const cases = assertSeededGrammar(fuzzer, seed);
     for (const item of cases) {
-      assert.equal(item.script, render(item));
       assert.ok(item.script.length < 1100);
       assert.ok(
         item.script.endsWith(
           'path_status=$?; command printf "status=%s\\n" "$path_status"; exit "$path_status"\n',
         ),
       );
-      assert.ok(!Object.hasOwn(item, "skip"));
-      assert.ok(!Object.hasOwn(item, "unsupported"));
       assert.ok(!/\b(?:sleep|timeout|trap|bash|chmod|mkdir|rm)\b|`|\$\$/.test(item.script));
     }
     for (const item of cases.slice(matrix.length)) {
@@ -385,42 +380,24 @@ test("manifest schema and limits reject the whole input before filesystem mutati
 
 test("all transitive harness sources are pinned and raw bytes/status stay strict", () => {
   assertFuzzSourceIdentity(fuzzer, "fuzz-shell-path.ts");
-  assert.ok(matches(observation(), observation()));
+  assertStrictMatches(matches, {
+    extraMismatches: [
+      { status: 2, stdout: Buffer.alloc(0), stderr: Buffer.from("unsupported syntax\n") },
+    ],
+  });
   assert.ok(matches(observation({ status: 127 }), observation({ status: 127 })));
-  assert.ok(
-    matches(
-      observation({ stdout: Buffer.from([0, 255]) }),
-      observation({ stdout: Buffer.from([0, 255]) }),
-    ),
-  );
   assert.ok(
     matches(
       observation(),
       observation({ stderr: Buffer.from("diagnostics differ, retained only\n") }),
     ),
   );
-  for (const patch of [
-    { status: 1 },
-    { stdout: Buffer.from("ok") },
-    { signal: "SIGKILL" },
-    { timedOut: true },
-    { error: "ETIMEDOUT" },
-    { status: 2, stdout: Buffer.alloc(0), stderr: Buffer.from("unsupported syntax\n") },
-  ])
-    assert.equal(matches(observation(), observation(patch)), false);
   for (const status of [-1, 256, null, 1.5]) assert.equal(healthy(observation({ status })), false);
 });
 
 test("fixture identity rejects schema, grammar, oracle, environment, subset and raw-byte mutations", () => {
   assert.deepEqual(validateFixture(fixturePath, fixtureFor(), options), matrixCases());
-  const mutations: ((fixture: Fixture) => unknown)[] = [
-    (f) => f.schema++,
-    (f) => (f.sourceHash = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-path.ts"] = "stale"),
-    (f) => (f.sourceHashes["fuzz-shell-control-flow.ts"] = "stale"),
-    (f) => (f.sourceHashes["shell-process-group.ts"] = "stale"),
-    (f) => (f.bash = "GNU bash, version 5.2.0"),
-    (f) => (f.oraclePath = "/bin/bash"),
+  const mutations = seededIdentityMutations<Fixture>(fuzzer.sourceFiles).concat([
     (f) => (f.environment = { ...environment, filesystem: { schema: 1, nodes: [] } }),
     (f) => (f.provenance = "inferred"),
     (f) => (f.seed = -1),
@@ -437,19 +414,11 @@ test("fixture identity rejects schema, grammar, oracle, environment, subset and 
     (f) => (f.cases[0].bash.stdoutBase64 = "not-base64"),
     (f) => (f.cases[0].bash.stderrBase64 = "YQ"),
     (f) => (f.cases[0].bash.stdoutBase64 = Buffer.alloc(outputLimit + 1).toString("base64")),
-  ];
-  for (const mutate of mutations) {
-    const fixture = structuredClone(fixtureFor());
-    mutate(fixture);
-    assert.throws(() => validateFixture(fixturePath, fixture, options));
-  }
+  ]);
+  assertFixtureRejections(validateFixture, { path: fixturePath, options, fixtureFor, mutations });
   assert.throws(
     () => validateFixture("shell-path-seed-42.json", fixtureFor(), options),
     /filename/,
-  );
-  assert.throws(
-    () => validateFixture(fixturePath, fixtureFor(), { ...options, explicitSeed: true, seed: 42 }),
-    /seed/,
   );
 });
 

@@ -5,7 +5,7 @@ const encoder = new TextEncoder();
 const enable = "\x1b[?2004h";
 const disable = "\x1b[?2004l";
 
-function interactive(
+async function interactive(
   steps: readonly ((output: string, phase: number, status: number) => string | null)[],
   exitStatus = 0,
 ) {
@@ -15,7 +15,7 @@ function interactive(
   let status = 0;
   let generation = 0n;
   let pauses = 0;
-  const result = runInteractive({
+  const result = await runInteractive({
     args: ["shell-runtime"],
     terminal: () => ({
       inherited_fd: (index: number) => [0, 1, 2][index] ?? -1,
@@ -49,8 +49,8 @@ function prompt(output: string, phase: number) {
   assert.ok(output.lastIndexOf(enable) > output.lastIndexOf(disable));
 }
 
-test("runtime prompt brackets paste, holds multiline commands and disables mode for execution", () => {
-  const output = interactive([
+test("runtime prompt brackets paste, holds multiline commands and disables mode for execution", async () => {
+  const output = await interactive([
     (output, phase) => {
       prompt(output, phase);
       return "\x1b[200~echo FIRST\r\necho SECOND\r\x1b[201~";
@@ -83,8 +83,8 @@ test("runtime prompt brackets paste, holds multiline commands and disables mode 
   assert.ok(output.endsWith(`${disable}\r\n`));
 });
 
-test("runtime prompt rearms paste after cancellation and empty input, and disables it on exit", () => {
-  const output = interactive([
+test("runtime prompt rearms paste after cancellation and empty input, and disables it on exit", async () => {
+  const output = await interactive([
     (output, phase) => {
       prompt(output, phase);
       return "\x1b[200~old\nvalue\x1b[201~\x03";
@@ -102,8 +102,8 @@ test("runtime prompt rearms paste after cancellation and empty input, and disabl
   assert.ok(output.endsWith(`${disable}\r\n`));
 });
 
-test("runtime disables bracketed paste on input EOF, including an unfinished paste", () => {
-  const output = interactive([
+test("runtime disables bracketed paste on input EOF, including an unfinished paste", async () => {
+  const output = await interactive([
     (output, phase) => {
       prompt(output, phase);
       return "\x1b[200~unfinished\r\n";
@@ -116,8 +116,8 @@ test("runtime disables bracketed paste on input EOF, including an unfinished pas
   assert.ok(output.endsWith(`${disable}\r\n`));
 });
 
-test("runtime accepts a capped paste ending at a UTF-8 boundary", () => {
-  const output = interactive([
+test("runtime accepts a capped paste ending at a UTF-8 boundary", async () => {
+  const output = await interactive([
     (output, phase) => {
       prompt(output, phase);
       return "\x1b[200~#" + "a".repeat(65529);
@@ -145,7 +145,7 @@ test("runtime accepts a capped paste ending at a UTF-8 boundary", () => {
   assert.ok(output.endsWith(`${disable}\r\n`));
 });
 
-test("runtime publishes the shell result at each real prompt without probing commands", () => {
+test("runtime publishes the shell result at each real prompt without probing commands", async () => {
   const cases = [
     { source: "false", status: 1 },
     { source: "true", status: 0 },
@@ -172,5 +172,5 @@ test("runtime publishes the shell result at each real prompt without probing com
         return "exit 0\r";
       },
     ]);
-  interactive(steps);
+  await interactive(steps);
 });

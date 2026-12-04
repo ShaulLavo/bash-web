@@ -13,11 +13,11 @@ interface Host {
 }
 
 /** Runs the guest; each step sees the output so far and the prompt-host controls. */
-function promptHost(steps: readonly ((output: string, host: Host) => Input | undefined)[]) {
+async function promptHost(steps: readonly ((output: string, host: Host) => Input | undefined)[]) {
   let update: Uint8Array | undefined;
   let waits = 0;
   let host: Host | undefined;
-  const result = runInteractive({
+  const result = await runInteractive({
     args: ["shell-runtime", "-i", "--prompt-host"],
     terminal(guest) {
       const put = (value: Uint8Array, pointer: number) => {
@@ -70,9 +70,9 @@ const deferrals: [string, Input, Input, string][] = [
 ];
 
 for (const [name, partial, rest, line] of deferrals) {
-  test(`a prompt deferred during ${name} is drawn when the input completes`, () => {
+  test(`a prompt deferred during ${name} is drawn when the input completes`, async () => {
     let mark = 0;
-    promptHost([
+    await promptHost([
       () => partial,
       (_output, host) => host.push("NEW> "),
       (output) => {
@@ -87,9 +87,9 @@ for (const [name, partial, rest, line] of deferrals) {
     ]);
   });
 
-  test(`a prompt deferred during ${name} is not drawn over a background job's output`, () => {
+  test(`a prompt deferred during ${name} is not drawn over a background job's output`, async () => {
     let mark = 0;
-    promptHost([
+    await promptHost([
       () => partial,
       (_output, host) => host.push("NEW> "),
       (output, host) => {
