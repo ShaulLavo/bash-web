@@ -20,6 +20,30 @@ await build({
   external: ["node:*"],
   target: "node26",
 });
+await build({
+  absWorkingDir: root,
+  stdin: {
+    contents: [
+      'import { parentPort } from "node:worker_threads";',
+      'import { installFilesystemWorker } from "@waffle-os/runtime/adapter/worker";',
+      'if (!parentPort) throw new Error("Missing worker parentPort");',
+      "installFilesystemWorker({",
+      '  set onmessage(fn: ((event: MessageEvent) => void) | null) { parentPort.removeAllListeners("message"); if (fn) parentPort.on("message", (data) => fn({ data } as MessageEvent)); },',
+      "  postMessage(data: unknown, transfer?: Transferable[]) { parentPort.postMessage(data, transfer as never); },",
+      "});",
+    ].join("\n"),
+    resolveDir: root,
+    sourcefile: "terminal-fs-worker.ts",
+    loader: "ts",
+  },
+  outfile: ".build/terminal-fs-worker.mjs",
+  bundle: true,
+  format: "esm",
+  platform: "neutral",
+  conditions: ["browser"],
+  external: ["node:*"],
+  target: "node26",
+});
 const entries = (await tests("src/runtime", ".test.ts")).concat(
   await tests("src/browser", ".test.ts"),
   await tests("tests", ".unit.ts"),

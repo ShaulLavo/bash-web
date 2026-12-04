@@ -251,7 +251,7 @@ type StartupObserver = (stage: StartupStage, timestamp: number) => void | Promis
 
 `StartupStage` is either a Waffle runtime stage or `<operation>-requested` and `<operation>-resolved` pairs. The operations `createShell` reports are `shell-wasm-fetch`, `shell-wasm-body`, `shell-wasm-compile`, `shell-home-mkdir`, `shell-tmp-mkdir`, `shell-bin-mkdir`, `shell-programs-mkdir`, `shell-executable-lookup`, `shell-executable-write`, `shell-filesystem-drain`, `shell-registration`, `shell-module`, `shell-processes`, `shell-root-adopt`, `shell-supervisor`, and `shell-worker-start`. `timestamp` is `performance.timeOrigin + performance.now()`.
 
-The runtime stages are `filesystem-worker-created`, `filesystem-connect-requested`, `filesystem-connected`, `indexeddb-open-requested`, `indexeddb-open-resolved`, `filesystem-lock-requested`, `filesystem-lock-acquired`, `filesystem-epoch-requested`, `filesystem-epoch-resolved`, and `filesystem-ready`. Pass the same observer to `createRuntime({ onStartupStage })` to see them.
+The runtime stages are Waffle's filesystem startup stages with a `filesystem-` prefix: `filesystem-opening`, `filesystem-lock-acquired`, `filesystem-storage-ready`, `filesystem-ready`, and `filesystem-failed`. Waffle reports them without a timestamp, so wrap the observer before passing it to the runtime: `createRuntime({ onStartupStage: runtimeStartupObserver(observer) })`. Each stage is stamped when it reaches this page.
 
 Observers are never awaited, and a throw or rejection is ignored. An absent stage means unobserved, not pending. A runtime that was created before `createShell` does not replay its earlier stages.
 

@@ -3,7 +3,7 @@ import { control, SharedBridge, type ShellPrompt } from "./bridge";
 import { runtimeSnapshot } from "./runtime/diagnostics";
 import { TerminalNewlines } from "./shell-terminal-output";
 import type { SharedFilesystemState } from "@waffle-os/runtime";
-import { waitForStorage, type StorageStartup } from "./runtime/storage";
+import { waitForStorage } from "./runtime/storage";
 import {
   SessionOutput,
   type OutputListener,
@@ -14,7 +14,6 @@ export type SessionState = "starting" | "ready" | "running" | "exited" | "failed
 
 /** Interactive createShell options, plus optional output and terminal geometry. */
 export type SessionOptions = Omit<ShellOptions, "terminal" | "script"> & {
-  storageStartup?: StorageStartup;
   onStorageState?: (state: SharedFilesystemState) => void;
   /** Cancels startup and the running session, never the borrowed runtime. */
   signal?: AbortSignal;
@@ -177,7 +176,6 @@ export class BrowserSession {
       this.setState("starting");
       if (options.runtime.filesystem.state.status !== "ready") {
         await waitForStorage(options.runtime, this.admission.signal, {
-          startup: options.storageStartup,
           onStartupStage: options.onStartupStage,
           onState: options.onStorageState,
         });
