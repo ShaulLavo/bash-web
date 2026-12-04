@@ -1,88 +1,18 @@
 {
   "version": 1,
   "fingerprints": {
-    "0424aabc5636df65": 1,
-    "11371444ed1e6b1a": 1,
-    "1bd45fb44ff62661": 1,
-    "29a29b9125718f4b": 1,
-    "3713eb4518c4258e": 1,
     "471ef5d266a491dc": 1,
-    "48234c260f73d9f4": 1,
-    "5f94218b2725e3b3": 1,
-    "6ba5806f97fcd3b4": 1,
-    "79b30820468265aa": 1,
-    "7aedceb89b528788": 1,
     "8349bddfabd5cc9f": 1,
     "88f9872096175bb2": 1,
-    "93df1a7e12361b9d": 1,
-    "a3b2e3baecd08cba": 1,
-    "a8be62a7b2a0c948": 1,
-    "a99ba257e8c66ce8": 1,
     "ac1181c32a6e2530": 1,
     "af33925050e07326": 1,
-    "bda32bf2052f6381": 1,
-    "c15edc4d1368f1f4": 1,
-    "c29414022126b095": 1,
-    "c6cc10c6c94597de": 1,
-    "c97efaddd6825445": 1,
-    "d123d154741e033a": 1,
-    "e8fab7ef708b5932": 1
+    "c15edc4d1368f1f4": 1
   },
   "reasons": {
-    "0424aabc5636df65": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4927-4937 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5072-5082 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "11371444ed1e6b1a": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:5075-5083 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5172-5180 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "1bd45fb44ff62661": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:2333-2339 (parse_case); shell/parser/src/parser/mod.rs:4713-4719 (is_current_word); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "29a29b9125718f4b": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:2140-2145 (parse_arithmetic_for_inner); shell/parser/src/parser/mod.rs:2898-2903 (collect_conditional_regex_pattern); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "3713eb4518c4258e": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:756-763 (tick); shell/parser/src/parser/mod.rs:780-787 (tick_units); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
     "471ef5d266a491dc": {
       "kind": "deferred",
       "reason": "Remove shell/engine/src/expand.rs:1829-1845 (pattern_operand); shell/engine/src/expand/replacement.rs:153-169 (replace); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
       "plan": "plans/008-duplicate-baseline.md#engine-expansion"
-    },
-    "48234c260f73d9f4": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:7018-7026 (cond_or); shell/parser/src/parser/mod.rs:7069-7077 (cond_term); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "5f94218b2725e3b3": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4997-5004 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5591-5598 (scan_word_parts); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "6ba5806f97fcd3b4": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4818-4827 (parse_braced_parameter); shell/parser/src/parser/mod.rs:4876-4885 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "79b30820468265aa": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:469-484 (parse_substitution_token_with_limits); shell/parser/src/parser/mod.rs:523-538 (parse_backtick_body_with_limits); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "7aedceb89b528788": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:2140-2145 (parse_arithmetic_for_inner); shell/parser/src/parser/mod.rs:2655-2660 (parse_conditional); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
     },
     "8349bddfabd5cc9f": {
       "kind": "fixture",
@@ -92,26 +22,6 @@
       "kind": "deferred",
       "reason": "Remove shell/engine/src/expand.rs:2880-2887 (pattern); shell/engine/src/expand.rs:2892-2899 (conditional_pattern); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
       "plan": "plans/008-duplicate-baseline.md#engine-expansion"
-    },
-    "93df1a7e12361b9d": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:2897-2903 (collect_conditional_regex_pattern); shell/parser/src/parser/mod.rs:2977-2983 (parse_arithmetic_command); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "a3b2e3baecd08cba": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:5071-5086 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5120-5135 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "a8be62a7b2a0c948": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:6820-6827 (heredoc_body_parts); shell/parser/src/parser/mod.rs:6907-6914 (heredoc_body_escapes); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "a99ba257e8c66ce8": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4927-4937 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5214-5224 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
     },
     "ac1181c32a6e2530": {
       "kind": "deferred",
@@ -123,40 +33,10 @@
       "reason": "Remove shell/engine/src/expand/pattern.rs:119-124 (normalize); shell/engine/src/expand/pattern.rs:148-153 (normalize_glob); These blocks sit on resource-limit and expansion boundaries. A safe change needs targeted native and frozen compatibility cases for each helper. The short track prioritizes enforcement and cannot change protected compatibility evidence.",
       "plan": "plans/008-duplicate-baseline.md#engine-expansion"
     },
-    "bda32bf2052f6381": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:6799-6804 (heredoc_body_parts); shell/parser/src/parser/mod.rs:6885-6890 (heredoc_body_escapes); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
     "c15edc4d1368f1f4": {
       "kind": "deferred",
       "reason": "Remove shell/engine/src/interpreter.rs:1261-1271 (parse_failure); shell/engine/src/interpreter.rs:2253-2262 (expansion_failure); interpreter.rs is under the prompt/session integration and the neutral-support migration. Concurrent edits to context, process group, and cancellation paths are not safe in this lane.",
       "plan": "plans/008-duplicate-baseline.md#engine-interpreter"
-    },
-    "c29414022126b095": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:5075-5083 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5217-5225 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "c6cc10c6c94597de": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4929-4937 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5171-5179 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "c97efaddd6825445": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:5173-5183 (parse_braced_parameter); shell/parser/src/parser/mod.rs:5218-5228 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "d123d154741e033a": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:4927-4941 (parse_braced_parameter); shell/parser/src/parser/mod.rs:4956-4969 (parse_braced_parameter); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
-    },
-    "e8fab7ef708b5932": {
-      "kind": "deferred",
-      "reason": "Remove shell/parser/src/parser/mod.rs:408-416 (parse_expanded_word_with_limits); shell/parser/src/parser/mod.rs:473-481 (parse_substitution_token_with_limits); The paths are owned parser code with local Bash fixes. The required provenance update is protected here, and deduplication must not erase the different quoting contexts or work-budget behavior.",
-      "plan": "plans/008-duplicate-baseline.md#parser-parameters"
     }
   }
 }
