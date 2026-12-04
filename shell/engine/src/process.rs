@@ -8,7 +8,8 @@ use futures::{
     FutureExt,
     future::{LocalBoxFuture, WeakShared},
 };
-pub(crate) type WaitFuture = LocalBoxFuture<'static, Result<(), ProcessError>>;
+/// A boxed wait that completes when a process or group operation finishes.
+pub type WaitFuture = LocalBoxFuture<'static, Result<(), ProcessError>>;
 
 use std::{
     cell::{Cell, RefCell},
@@ -242,10 +243,7 @@ pub type ChildWait = LocalBoxFuture<'static, Result<ChildExit, ProcessError>>;
 #[macro_export]
 macro_rules! forward_process_waits {
     ($inner:ident) => {
-        fn wait_start(
-            &self,
-            pid: $crate::process::ProcessId,
-        ) -> futures::future::LocalBoxFuture<'static, Result<(), $crate::process::ProcessError>> {
+        fn wait_start(&self, pid: $crate::process::ProcessId) -> $crate::process::WaitFuture {
             self.$inner.wait_start(pid)
         }
         fn wait(&self, pid: $crate::process::ProcessId) -> $crate::process::ChildWait {
@@ -261,12 +259,39 @@ macro_rules! forward_process_waits {
         fn wait_direct_group(
             &self,
             group: $crate::process::GroupId,
-        ) -> futures::future::LocalBoxFuture<'static, Result<(), $crate::process::ProcessError>> {
+        ) -> $crate::process::WaitFuture {
             self.$inner.wait_direct_group(group)
         }
     };
 }
 pub use forward_process_waits;
+
+/// Forward unchanged process-group operations in a host wrapper that customizes other operations.
+#[macro_export]
+macro_rules! forward_process_groups {
+    ($inner:ident) => {
+        fn detach_group(
+            &self,
+            group: $crate::process::GroupId,
+        ) -> $crate::executor::JoinHandle<Result<(), $crate::process::ProcessError>> {
+            self.$inner.detach_group(group)
+        }
+        fn kill_group(
+            &self,
+            group: $crate::process::GroupId,
+            signal: i32,
+        ) -> Result<(), $crate::process::ProcessError> {
+            self.$inner.kill_group(group, signal)
+        }
+        fn wait_group(&self, group: $crate::process::GroupId) -> $crate::process::WaitFuture {
+            self.$inner.wait_group(group)
+        }
+        fn abandon_group(&self, group: $crate::process::GroupId, signal: i32) {
+            self.$inner.abandon_group(group, signal)
+        }
+    };
+}
+pub use forward_process_groups;
 
 /// Group drains shared by every observer of a group. The registry keeps only
 /// weak handles: it must never own a drain that captures its host. Detach and

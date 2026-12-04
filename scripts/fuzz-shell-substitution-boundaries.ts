@@ -15,6 +15,7 @@ import {
   runBoundaryFuzzer,
   runIfMain,
   runSync,
+  shrinkGreedy,
   sortedUnique,
   validateBoundaryFixture,
   writeReport,
@@ -526,29 +527,16 @@ function shrink(
 ) {
   const originalClass = classify(original.bash, original.candidate, selfControl);
   const signature = mismatchSignature(original.bash, original.candidate, originalClass);
-  let best = { test, ...original };
-  let attempts = 0;
-  for (;;) {
-    let improved = false;
-    for (const node of reductions(best.test.node)) {
-      if (spelling(node).length >= spelling(best.test.node).length) continue;
-      if (++attempts > 32) return { ...best, attempts: attempts - 1 };
-      const reduced = node.kind === "context" ? node.child : node;
-      const candidate = makeCase(test.id, reduced, test.context);
-      const bash = run(bashBin, candidate.script, options);
-      const ours = run(shell, candidate.script, options);
-      const classification = classify(bash, ours, selfControl);
-      if (
-        classification !== "MATCH" &&
-        mismatchSignature(bash, ours, classification) === signature
-      ) {
-        best = { test: candidate, bash, candidate: ours };
-        improved = true;
-        break;
-      }
-    }
-    if (!improved) return { ...best, attempts };
-  }
+  return shrinkGreedy({ test, ...original }, 32, { reductions, spelling }, (node) => {
+    const reduced = node.kind === "context" ? node.child : node;
+    const candidate = makeCase(test.id, reduced, test.context);
+    const bash = run(bashBin, candidate.script, options);
+    const ours = run(shell, candidate.script, options);
+    const classification = classify(bash, ours, selfControl);
+    if (classification === "MATCH") return undefined;
+    if (mismatchSignature(bash, ours, classification) !== signature) return undefined;
+    return { test: candidate, bash, candidate: ours };
+  });
 }
 
 function shapeFrom(test: Case, bash: ProcessResult, candidate: ProcessResult): Shape {
