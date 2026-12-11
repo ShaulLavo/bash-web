@@ -95,7 +95,8 @@
     "typescript/no-useless-default-assignment": "off",
     "typescript/require-array-sort-compare": "off",
     "typescript/restrict-template-expressions": "off",
-    "typescript/unbound-method": "off"
+    "typescript/unbound-method": "off",
+    "import/default": "off"
   },
   "env": {
     "builtin": true
