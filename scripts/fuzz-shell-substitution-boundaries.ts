@@ -307,7 +307,7 @@ function makeCase(id: string, node: Node, context: string, tags: string[] = []):
     opener: node.kind === "boundary" ? node.opener : "fixed",
     spacing: node.kind === "boundary" ? node.spacing : "fixed",
     closings: node.kind === "boundary" ? node.closings : null,
-    tags: Array.from(new Set(tagsFor(caseNode).concat(tags))).sort(),
+    tags: Array.from(new Set(tagsFor(caseNode).concat(tags))).toSorted(),
     node: caseNode,
     script: renderContext(context, raw),
   };
@@ -448,7 +448,7 @@ export function coverage(cases: Case[]) {
     spellings: sortedUnique(cases.map((item) => item.spacing)),
     closings: Array.from(
       new Set(cases.flatMap((item) => (item.closings === null ? [] : [item.closings]))),
-    ).sort((a, b) => a - b),
+    ).toSorted((a, b) => a - b),
     bodies: sortedUnique(
       cases.flatMap((item) => item.tags.filter((tag) => tag.startsWith("body-"))),
     ),

@@ -118,7 +118,7 @@ test("input capacity and phase published during a drain are handled before waiti
   page,
 }) => {
   await page.evaluate(() => {
-    window.sessionDrain.input(new Array<number>(131072).fill(65));
+    window.sessionDrain.input(Array.from({ length: 131072 }, () => 65));
     const bridge = Reflect.get(globalThis, "drainBridge");
     const drain = bridge.drain;
     bridge.drain = function (...args: number[]) {

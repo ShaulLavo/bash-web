@@ -1,18 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSharedControlAllocator } from "@waffle-os/runtime/adapter/host";
-import type { RuntimeWorkerRequest } from "@waffle-os/runtime/adapter/worker";
-import { BrowserProcessBroker } from "@waffle-os/runtime/adapter/host";
 import {
+  createSharedControlAllocator,
+  BrowserProcessBroker,
   createWorkerProcessTransport,
   workerProcessState,
   workerProcessSlots,
+  claimOutcome,
+  readOutcome,
+  captureProcessObserver,
+  type ProcessObservation,
+  waitStatus,
 } from "@waffle-os/runtime/adapter/host";
-import { claimOutcome, readOutcome } from "@waffle-os/runtime/adapter/host";
-import { captureProcessObserver, type ProcessObservation } from "@waffle-os/runtime/adapter/host";
-import { waitStatus } from "@waffle-os/runtime/adapter/host";
+import type { RuntimeWorkerRequest } from "@waffle-os/runtime/adapter/worker";
 import { runRoot } from "../scripts/waffle-compat";
 import { captureShellWorkerStop } from "../src/runtime/native-stop";
+import type { ProcessWorker } from "./helpers/native-return-control";
 import { createFixtureRuntime } from "./helpers/runtime-owner";
 
 test("compatibility root carries minted control ownership through actual stop", async (context) => {
@@ -36,7 +39,7 @@ test("compatibility root carries minted control ownership through actual stop", 
   const posted = Promise.withResolvers<RuntimeWorkerRequest>();
   const stopping = Promise.withResolvers<void>();
   let terminated = 0;
-  globalThis.Worker = class extends EventTarget implements Worker {
+  globalThis.Worker = class extends EventTarget implements ProcessWorker {
     onerror: Worker["onerror"] = null;
     onmessage: Worker["onmessage"] = null;
     onmessageerror: Worker["onmessageerror"] = null;

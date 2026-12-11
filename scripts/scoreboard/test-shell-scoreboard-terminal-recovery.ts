@@ -134,7 +134,7 @@ function hostBytes(host: HostFixture, path: string): Buffer {
   assert.ok(Buffer.isBuffer(value));
   return value;
 }
-const preparedRoot = mkdtempSync(resolve(process.env.TMPDIR || tmpdir(), "terminal-floor-seed-"));
+const preparedRoot = mkdtempSync(resolve(tmpdir(), "terminal-floor-seed-"));
 after(() => {
   rmSync(preparedRoot, { recursive: true, force: true });
   assert.equal(existsSync(preparedRoot), false);
@@ -187,7 +187,7 @@ function prepareCandidateRoot(root: string): void {
   }
 }
 async function withCandidate(body: (candidate: MainCandidate) => Promise<void>): Promise<void> {
-  const root = mkdtempSync(resolve(process.env.TMPDIR || tmpdir(), "terminal-floor-"));
+  const root = mkdtempSync(resolve(tmpdir(), "terminal-floor-"));
   try {
     cpSync(preparedRoot, root, { recursive: true });
     git(root, ["remote", "set-url", "origin", root]);
@@ -359,7 +359,7 @@ function membershipFixture() {
     const receipt = qualification(fixture.oracle, base, score, binding);
     const gains = Object.values(receipt.corpora)
       .flatMap((row) => row.gained)
-      .sort();
+      .toSorted();
     const contribution: TerminalContributionRecord = {
       landed: { mergeCommit, firstParent: sha(index + 1) },
       original: {

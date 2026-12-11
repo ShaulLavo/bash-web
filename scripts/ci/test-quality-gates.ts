@@ -94,7 +94,7 @@ test("JavaScript guard rejects staged and new files across repository roots", ()
       'export const inputs = ["probe.js", "probe.mjs", "probe.cjs"];\n',
     );
     runGit(directory, ["add", "--"].concat(files.slice(0, 4)));
-    assert.deepEqual(checkJavaScript(directory), files.sort());
+    assert.deepEqual(checkJavaScript(directory), files.toSorted());
   }));
 
 test("JavaScript guard allows only exact generated and test-input exceptions", () =>
@@ -115,7 +115,7 @@ test("JavaScript guard allows only exact generated and test-input exceptions", (
       ["dist/serve.mjs", { kind: "generated", reason: "Checked-in generated bundle" }],
       ["fixtures/invalid.js", { kind: "test-input", reason: "Invalid parser input" }],
     ]);
-    assert.deepEqual(checkJavaScript(directory, exceptions), rejectedPaths.sort());
+    assert.deepEqual(checkJavaScript(directory, exceptions), rejectedPaths.toSorted());
   }));
 
 test("JavaScript guard ignores generated output and rejects symlinks without following", () =>

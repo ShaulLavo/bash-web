@@ -466,7 +466,7 @@ function encodeResult(result: WordResult): EncodedWordResult {
   return {
     status: result.status,
     signal: result.signal,
-    timedOut: result.timedOut || undefined,
+    timedOut: result.timedOut ? true : undefined,
     stdoutBase64: result.stdout.toString("base64"),
     stderrBase64: result.stderr.toString("base64"),
   };
@@ -653,7 +653,7 @@ function resultView(result: WordResult) {
   return {
     status: result.status,
     signal: result.signal,
-    timedOut: result.timedOut || undefined,
+    timedOut: result.timedOut ? true : undefined,
     stdout: result.stdout.toString("utf8"),
     stdoutBase64: result.stdout.toString("base64"),
     stderr: result.stderr.toString("utf8").slice(0, 2000),

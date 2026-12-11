@@ -42,7 +42,11 @@ export function testExecutables(messages: string, names: readonly string[]): str
     assert.ok(!executables.has(value.target.name), "Duplicate WASI test executable");
     executables.set(value.target.name, value.executable);
   }
-  assert.deepEqual(Array.from(executables.keys()).sort(), names.toSorted(), "WASI test selection");
+  assert.deepEqual(
+    Array.from(executables.keys()).toSorted(),
+    names.toSorted(),
+    "WASI test selection",
+  );
   return names.map((name) => {
     const executable = executables.get(name);
     assert.ok(executable);
@@ -78,8 +82,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       },
     );
     const executables = testExecutables(messages, target.names);
-    executables.forEach((executable, index) =>
-      copyFileSync(executable, resolve(directory, `${target.package}-${target.names[index]}.wasm`)),
-    );
+    for (const [index, executable] of executables.entries())
+      copyFileSync(executable, resolve(directory, `${target.package}-${target.names[index]}.wasm`));
   }
 }

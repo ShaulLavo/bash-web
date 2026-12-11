@@ -17,9 +17,9 @@ import {
   type TerminalFailure,
   type TerminalControlReceipt,
   type TerminalControlTurn,
+  type WorkerProcessTransport,
 } from "@waffle-os/runtime/adapter/host";
 import { attachTerminal } from "@waffle-os/runtime/adapter/worker";
-import type { WorkerProcessTransport } from "@waffle-os/runtime/adapter/host";
 
 export interface TerminalMetadata {
   terminalContext: TerminalContext;

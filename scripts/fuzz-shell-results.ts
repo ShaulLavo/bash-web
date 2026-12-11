@@ -214,7 +214,7 @@ export function sourceIdentity(sourceFiles: readonly string[]) {
 
 /** The distinct `values`, sorted with the default comparator, for fixture coverage summaries. */
 export function sortedUnique<T>(values: Iterable<T>): T[] {
-  return Array.from(new Set(values)).sort();
+  return Array.from(new Set(values)).toSorted();
 }
 
 /** Coverage of the families and `family/variant` pairs in a family/variant grammar. */

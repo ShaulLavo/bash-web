@@ -495,7 +495,7 @@ export function scoreJobSlice(workflow: string): string {
   }
   // Keep every top-level key (env, defaults, permissions and so on): they reach the score jobs too.
   const scoreJobsOnly = Object.fromEntries(
-    Array.from(selected).sort(([a], [b]) => a.localeCompare(b)),
+    Array.from(selected).toSorted(([a], [b]) => a.localeCompare(b)),
   );
   return JSON.stringify({ ...parsed, jobs: scoreJobsOnly });
 }

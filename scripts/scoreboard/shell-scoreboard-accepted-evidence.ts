@@ -151,9 +151,9 @@ export function assertHistoricalJobSet(
   const definition: unknown = parse(workflow);
   assertRecord(definition);
   assertRecord(definition.jobs);
-  const names = Object.keys(definition.jobs).sort();
+  const names = Object.keys(definition.jobs).toSorted();
   assert.equal(names.length, expectedCount, description);
-  assert.deepEqual(jobs.map((item) => item.name).sort(), names, "missing/extra historical job");
+  assert.deepEqual(jobs.map((item) => item.name).toSorted(), names, "missing/extra historical job");
   assert.equal(run.status, "completed");
   assert.equal(run.conclusion, "success");
   for (const job of jobs) {

@@ -269,7 +269,7 @@ async function workerLifetime(t: TestContext, mode: "frozen" | "live", bypassInt
   const [status] = await ownerClosed(owner);
   assert.equal(status, 143, Buffer.concat(owner.stderr).toString());
   assert.deepEqual(
-    (await readdir(scratch)).sort(),
+    (await readdir(scratch)).toSorted(),
     mode === "live" ? ["crates", "sleep.wasm"] : ["sleep.wasm"],
   );
 }

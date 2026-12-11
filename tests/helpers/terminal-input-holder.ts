@@ -1,6 +1,5 @@
 import { workerData } from "node:worker_threads";
-import type { TerminalContext } from "@waffle-os/runtime/adapter/host";
-import type { WorkerProcessTransport } from "@waffle-os/runtime/adapter/host";
+import type { TerminalContext, WorkerProcessTransport } from "@waffle-os/runtime/adapter/host";
 
 const data: {
   context: TerminalContext;

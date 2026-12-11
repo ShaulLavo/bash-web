@@ -105,7 +105,7 @@ function liveBashVersion() {
 if (recordPath) {
   const scratch = mkdtempSync(resolve(process.env.RUNNER_TEMP ?? tmpdir(), "bash-web-pathname-"));
   try {
-    scripts.forEach((script, index) => {
+    for (const [index, script] of scripts.entries()) {
       const cwd = resolve(scratch, String(index));
       mkdirSync(cwd);
       const bash = spawnSync("/usr/bin/bash", ["--noprofile", "--norc", "-c", script], {
@@ -122,7 +122,7 @@ if (recordPath) {
         stdoutBase64: bash.stdout.toString("base64"),
         stderrBase64: bash.stderr.toString("base64"),
       });
-    });
+    }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

@@ -368,7 +368,7 @@ test("asset bootstrap reuses diagnostics and exact-ledger cleanup without compil
     scratch: tmpdir(),
     signal: new AbortController().signal,
   });
-  assert.deepEqual(Object.keys(assets).sort(), [
+  assert.deepEqual(Object.keys(assets).toSorted(), [
     "/fs-worker.js",
     "/programs/shell-engine.wasm",
     "/prompt-hook-page.js",
@@ -385,10 +385,9 @@ test("asset bootstrap reuses diagnostics and exact-ledger cleanup without compil
   assert.equal(wasm.size, guestBytes.byteLength);
   assert.deepEqual(new Uint8Array(await wasm.arrayBuffer()), new Uint8Array(guestBytes));
   assert.equal(wasm.type, "application/wasm");
-  assert.doesNotMatch(
-    String(assets["/prompt-hook-page.js"]),
-    /jobsWhileRunning|enterToPromptWithout/,
-  );
+  const bootstrap = assets["/prompt-hook-page.js"];
+  assert.ok(typeof bootstrap === "string");
+  assert.doesNotMatch(bootstrap, /jobsWhileRunning|enterToPromptWithout/);
   const page = await readFile("tests/ios/prompt-hook-page.ts", "utf8");
   assert.match(
     page,

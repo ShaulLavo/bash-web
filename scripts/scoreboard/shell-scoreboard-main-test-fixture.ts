@@ -90,7 +90,7 @@ export interface RepoContext {
   commit: () => string;
 }
 export async function withRepo(body: (repo: RepoContext) => void | Promise<void>): Promise<void> {
-  const root = mkdtempSync(resolve(process.env.TMPDIR || tmpdir(), "scoreboard-git-"));
+  const root = mkdtempSync(resolve(tmpdir(), "scoreboard-git-"));
   try {
     git(root, ["init", "-q"]);
     git(root, ["config", "user.name", "Score fixture"]);

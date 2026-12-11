@@ -21,7 +21,7 @@ const families = [
 ];
 
 function fixture(body: (directory: string) => void): void {
-  const directory = mkdtempSync(resolve(process.env.TMPDIR || tmpdir(), "scoreboard-discovery-"));
+  const directory = mkdtempSync(resolve(tmpdir(), "scoreboard-discovery-"));
   try {
     for (const file of families) {
       const entry = resolve(directory, file);
@@ -48,7 +48,7 @@ test("new mjs and ts entrypoints are discovered once in deterministic order", ()
       writeFileSync(resolve(directory, file), "");
     symlinkSync("replay/runtime", resolve(directory, "linked-replay"), "dir");
     const files = discoverScoreboardTests(directory).map((path) => relative(directory, path));
-    assert.deepEqual(files, families.concat(added).sort());
+    assert.deepEqual(files, families.concat(added).toSorted());
   });
 });
 test("missing mandatory families and symlinked entrypoints fail closed", () => {
@@ -110,6 +110,6 @@ test('paired file ${index}', async () => {
     }
     assert.equal(peak, 2);
     assert.equal(active, 0);
-    assert.deepEqual(completed.sort(), [0, 1, 2, 3]);
+    assert.deepEqual(completed.toSorted(), [0, 1, 2, 3]);
   });
 });

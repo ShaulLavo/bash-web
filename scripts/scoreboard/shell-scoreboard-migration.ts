@@ -101,7 +101,7 @@ async function targetUtilityNames(checkout: string): Promise<string[]> {
   return entries
     .filter((entry) => entry.isFile() && entry.name.endsWith(".rs"))
     .map((entry) => entry.name.slice(0, -3))
-    .sort();
+    .toSorted();
 }
 
 interface TargetBuild {

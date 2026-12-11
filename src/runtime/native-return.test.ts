@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { claimOutcome, readOutcome } from "@waffle-os/runtime/adapter/host";
 import {
+  claimOutcome,
+  readOutcome,
   captureNativeReturn,
   captureProcessObserver,
   type ProcessObservation,
+  createWorkerProcessTransport,
+  workerProcessState,
 } from "@waffle-os/runtime/adapter/host";
-import { createWorkerProcessTransport, workerProcessState } from "@waffle-os/runtime/adapter/host";
 import {
   connectTestFilesystemIdentity,
   createTestFilesystemIdentity,
@@ -143,7 +145,7 @@ test(
     assert.deepEqual(await control.observe(transport), { kind: "pending" });
     const stop = captureShellWorkerStop(transport);
     claimOutcome(workerProcessState(transport).signals.outcome, { kind: "signaled", code: 9 });
-    stop();
+    await stop();
     assert.deepEqual(await control.observe(transport), { kind: "terminated" });
   },
 );

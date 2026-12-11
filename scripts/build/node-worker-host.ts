@@ -341,6 +341,8 @@ class NodeWorker extends EventTarget {
   }
 }
 
+export type { NodeWorker };
+
 export function liveNodeWorkers(): number {
   return live.size;
 }

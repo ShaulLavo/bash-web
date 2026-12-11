@@ -40,22 +40,22 @@ function validateLayout(value: unknown, errors: ConfigDiagnostic[]): void {
     errors.push({ path: "layout", message: "expected an array" });
     return;
   }
-  value.forEach((item, index) => {
+  for (const [index, item] of value.entries()) {
     const path = `layout[${index}]`;
     if (typeof item === "string") {
       if (!segmentNames.includes(item as SegmentName))
         errors.push({ path, message: `unknown segment ${item}` });
-      return;
+      continue;
     }
     if (!isRecord(item)) {
       errors.push({ path, message: "expected a segment name or text object" });
-      return;
+      continue;
     }
     validateObjectKeys(item, ["text", "style"], path, errors);
     if (typeof item.text !== "string")
       errors.push({ path: `${path}.text`, message: "expected a string" });
     if (item.style !== undefined) validateStyle(item.style, `${path}.style`, errors);
-  });
+  }
 }
 
 function validatePalette(value: unknown, errors: ConfigDiagnostic[]): void {

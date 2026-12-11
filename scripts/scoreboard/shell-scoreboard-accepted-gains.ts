@@ -435,11 +435,11 @@ export function recomputeAcceptedGains(
   const skips = raw.score.cases
     .filter((item) => item.outcome === "skip")
     .map((item) => item.id)
-    .sort();
+    .toSorted();
   assert.equal(digest(skips), record.skipMembershipSha256, "frozen skip membership");
   const gained = Object.values(expected.corpora)
     .flatMap((row) => row.gained)
-    .sort();
+    .toSorted();
   assert.deepEqual(record.gains, gained, "stored gains differ from recomputation");
   assert.equal(record.gainsSha256, digest(gained), "gain membership digest");
   validateFloor(oracle, base);
@@ -448,7 +448,7 @@ export function recomputeAcceptedGains(
   assert.deepEqual(base.run, record.baseFloor.run);
   assert.equal(base.floorSha256, record.baseFloor.floorSha256);
   assert.deepEqual(base.lostIds, [], "base floor losses");
-  const ids = Array.from(new Set(base.floorIds.concat(gained))).sort();
+  const ids = Array.from(new Set(base.floorIds.concat(gained))).toSorted();
   return immutable({
     kind: "AcceptedGainFloor",
     base,

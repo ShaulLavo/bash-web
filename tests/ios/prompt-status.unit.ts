@@ -134,7 +134,7 @@ test("assets serve only the page bootstrap and normal-produced workers and typed
     scratch: tmpdir(),
     signal: new AbortController().signal,
   });
-  assert.deepEqual(Object.keys(assets).sort(), [
+  assert.deepEqual(Object.keys(assets).toSorted(), [
     "/fs-worker.js",
     "/programs/shell-engine.wasm",
     "/prompt-status-page.js",
@@ -149,11 +149,9 @@ test("assets serve only the page bootstrap and normal-produced workers and typed
     Buffer.from(await wasm.arrayBuffer()),
     await readFile("public/programs/shell-engine.wasm"),
   );
-  assert.equal(typeof assets["/prompt-status-page.js"], "string");
-  assert.doesNotMatch(
-    String(assets["/prompt-status-page.js"]),
-    /late subscriber lost the prompt receipt/,
-  );
+  const bootstrap = assets["/prompt-status-page.js"];
+  assert.ok(typeof bootstrap === "string");
+  assert.doesNotMatch(bootstrap, /late subscriber lost the prompt receipt/);
 });
 
 function hostControl(task: HostCase["task"], script: HostCase["script"]): HostCase {
@@ -382,7 +380,7 @@ test("Bun host typing never replaces the separate DOM production gate", () => {
   assert.deepEqual(browser.types, project.types);
   assert.deepEqual(host.types, ["node", "bun"]);
   const roots = partitionTypecheckRoots(project.files, host.files);
-  assert.deepEqual(roots.dom.concat(roots.bun).sort(), project.files.toSorted());
+  assert.deepEqual(roots.dom.concat(roots.bun).toSorted(), project.files.toSorted());
   assert.deepEqual(roots.bun.toSorted(), host.files.toSorted());
   assert.throws(() => partitionTypecheckRoots(["browser.ts"], ["omitted.ts"]));
 });

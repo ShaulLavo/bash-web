@@ -9,7 +9,7 @@ import {
 import { installVfsKernelWorker } from "@waffle-os/runtime/adapter/host";
 import { BrowserSession } from "bash-web/session";
 import { acquireBrowserRuntime, DEFAULT_WORKSPACE, type BrowserHostOptions } from "./runtime";
-import { createStartupDiagnostics, type StartupStage } from "../runtime/startup-diagnostics";
+import { createStartupDiagnostics, type StartupObserver } from "../runtime/startup-diagnostics";
 import { STORAGE_READY_TIMEOUT_MS, waitForStorage } from "../runtime/storage";
 
 type KernelRequest = { readonly id: number; readonly type?: string; readonly config?: unknown };
@@ -101,11 +101,7 @@ function kernel(context: TestContext, failStartup?: KernelFailure) {
       runtimes.push(runtime);
       return { runtime, worker: workers.at(-1)! };
     },
-    acquire(
-      options: BrowserHostOptions = {},
-      search = "",
-      onStartupStage?: (stage: StartupStage) => void,
-    ) {
+    acquire(options: BrowserHostOptions = {}, search = "", onStartupStage?: StartupObserver) {
       const lease = acquireBrowserRuntime(options, {
         workerURL: "https://example.test/fs-worker.js",
         search,

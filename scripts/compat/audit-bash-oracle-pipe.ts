@@ -248,14 +248,15 @@ try {
       .filter((item) => !item.stderrDeterministic)
       .map((item) => item.id),
     incomplete: completed
-      .filter(
-        (item) =>
-          item.pipe.timeout ||
-          item.pipe.outputLimit ||
-          item.repeat?.timeout ||
-          item.repeat?.outputLimit ||
-          item.socket.timeout ||
+      .filter((item) =>
+        [
+          item.pipe.timeout,
+          item.pipe.outputLimit,
+          item.repeat?.timeout,
+          item.repeat?.outputLimit,
+          item.socket.timeout,
           item.socket.outputLimit,
+        ].includes(true),
       )
       .map((item) => item.id),
     cases: completed,

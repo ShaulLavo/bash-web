@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { attachTerminal } from "@waffle-os/runtime/adapter/worker";
+import {
+  attachTerminal,
+  DescriptorTable,
+  WorkerProcessClient,
+} from "@waffle-os/runtime/adapter/worker";
 import {
   claimTerminalAuthority,
   createTerminalInput,
@@ -9,15 +13,12 @@ import {
   pushTerminalInput,
   terminalControls,
   type TerminalResult,
-} from "@waffle-os/runtime/adapter/host";
-import { DescriptorTable } from "@waffle-os/runtime/adapter/worker";
-import { claimOutcome, readOutcome } from "@waffle-os/runtime/adapter/host";
-import {
+  claimOutcome,
+  readOutcome,
   createWorkerProcessTransport,
   workerProcessState,
   type WorkerProcessTransport,
 } from "@waffle-os/runtime/adapter/host";
-import { WorkerProcessClient } from "@waffle-os/runtime/adapter/worker";
 import { SharedBridge, control } from "../bridge";
 import { createShellTerminals } from "./terminal-endpoints";
 import { createTerminalAdmission, quiesceTerminal } from "./terminal-admission";

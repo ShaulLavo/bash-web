@@ -157,6 +157,22 @@ test("null, throws, rejections and oversized text draw PS1", async (t) => {
   shell.host.stop();
 });
 
+test("an answer that is neither text nor null is reported and draws PS1", async (t) => {
+  const errors = t.mock.method(console, "error", () => {});
+  const answers: (() => unknown)[] = [() => 42, () => Promise.resolve({ text: "OK> " })];
+  let turn = 0;
+  const shell = fixture({
+    variables: [],
+    render: () => answers[turn - 1]!() as string,
+  });
+  for (turn = 1; turn <= answers.length; turn++) {
+    await shell.request(turn);
+    assert.equal(await shell.reply(turn), null, `answer ${turn}`);
+  }
+  assert.equal(errors.mock.callCount(), answers.length);
+  shell.host.stop();
+});
+
 test("updates coalesce, wait for the prompt to be drawn and stop when it ends", async () => {
   const lives: PromptLive[] = [];
   const shell = fixture({
@@ -244,13 +260,18 @@ test("variable names that overflow the names area keep only whole names that fit
 test("a thenable's then is read once and its answer is used", async () => {
   let reads = 0;
   const answer = Promise.resolve("OK> ");
-  const thenable = {
-    get then() {
-      reads++;
-      if (reads > 1) throw new Error("then was read twice");
-      return answer.then.bind(answer);
+  // A proxy counts every read of `then`, as an accessor on a thenable would.
+  const thenable = new Proxy(
+    {},
+    {
+      get(_target, key) {
+        if (key !== "then") return undefined;
+        reads++;
+        if (reads > 1) throw new Error("then was read twice");
+        return answer.then.bind(answer);
+      },
     },
-  };
+  );
   const shell = fixture({ variables: [], render: () => thenable as PromiseLike<string> });
   await shell.request(1);
   assert.equal(await shell.reply(1), "OK> ");

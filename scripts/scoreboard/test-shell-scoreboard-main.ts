@@ -1023,7 +1023,7 @@ function qualificationFixture(repo: RepoContext, dispatch = false) {
     .filter((item) => !item.excluded && item.kind === "builtins-only")
     .slice(0, 2)
     .map((item) => item.id)
-    .sort();
+    .toSorted();
   const score = (passes: string[]): Score => frozenScore(oracle, passes);
   const requiredFloor = { ...floor(input.mainSha, ids), identity: oracle.identity };
   const main = hostedArtifact({

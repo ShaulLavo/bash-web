@@ -120,8 +120,7 @@ export function startPromptHost(options: PromptHostOptions): PromptHost {
       firstAnswer.abort();
       writeNames();
       if (prompt.signal.aborted || channel.load(promptWord.requestTurn) !== turn) return;
-      const bytes =
-        text === null || text === undefined ? undefined : encode(cleanPromptText(String(text)));
+      const bytes = typeof text === "string" ? encode(cleanPromptText(text)) : undefined;
       if (bytes) channel.reply.set(bytes);
       channel.store(promptWord.replyLength, bytes ? bytes.length : -1);
       channel.store(promptWord.replyTurn, turn);
@@ -131,6 +130,11 @@ export function startPromptHost(options: PromptHostOptions): PromptHost {
       if (answered) return;
       report(error);
       reply(null);
+    };
+    // A provider answers text or null. Anything else is reported and draws PS1.
+    const answerWith = (text: unknown) => {
+      if (typeof text === "string" || text === null || text === undefined) reply(text);
+      else fail(new TypeError(`prompt provider answered ${typeof text}, not text or null`));
     };
     const context: PromptContext = {
       turn,
@@ -151,8 +155,8 @@ export function startPromptHost(options: PromptHostOptions): PromptHost {
       // A thenable's `then` is read once, as Promise resolution does; an accessor may
       // answer differently on a second read.
       const then = thenOf(answer);
-      if (then) then.call(answer, reply, fail);
-      else reply(answer);
+      if (then) then.call(answer, answerWith, fail);
+      else answerWith(answer);
     } catch (error) {
       fail(error);
     }

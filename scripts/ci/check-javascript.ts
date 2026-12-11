@@ -14,7 +14,7 @@ function findHandwrittenJavaScript(
   paths: readonly string[],
   exceptions: ReadonlyMap<string, JavaScriptException> = javascriptExceptions,
 ): string[] {
-  return paths.filter((path) => /\.(?:js|mjs|cjs)$/.test(path) && !exceptions.has(path)).sort();
+  return paths.filter((path) => /\.(?:js|mjs|cjs)$/.test(path) && !exceptions.has(path)).toSorted();
 }
 
 export function checkJavaScript(

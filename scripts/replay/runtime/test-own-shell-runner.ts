@@ -142,7 +142,7 @@ test("pooled workers propagate rejected handlers and drop live counts on failure
   installNodeWorkers();
   const rootUrl = new URL("../../../.build/node/root.mjs", import.meta.url);
   const HostWorker = globalThis.Worker as unknown as new (url: URL) => {
-    onerror: ((event: { message?: string; error?: unknown }) => void) | null;
+    onerror: ((event: { message?: string; error?: Error }) => void) | null;
     postMessage(message: unknown): void;
     terminate(): Promise<number>;
   };
@@ -152,7 +152,7 @@ test("pooled workers propagate rejected handlers and drop live counts on failure
       const timer = setTimeout(() => fail(new Error("timed out waiting for worker error")), 5000);
       worker.onerror = (event) => {
         clearTimeout(timer);
-        done(String(event.message ?? event.error ?? ""));
+        done(event.message ?? event.error?.message ?? "");
       };
       worker.postMessage({ type: "run" });
     });

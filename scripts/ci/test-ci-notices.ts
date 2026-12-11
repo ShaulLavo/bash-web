@@ -51,7 +51,10 @@ function receipt(directory: string, text: string) {
     )
     .join("");
   put(directory, "SHA256SUMS", sums);
-  assert.deepEqual(readdirSync(resolve(directory, "wasi-tests")).sort(), wasiTestFiles.toSorted());
+  assert.deepEqual(
+    readdirSync(resolve(directory, "wasi-tests")).toSorted(),
+    wasiTestFiles.toSorted(),
+  );
 }
 
 function browserInputs(consumer: string) {

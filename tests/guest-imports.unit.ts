@@ -1,11 +1,14 @@
 // Shell metadata regressions. Bun guest libc/host-slot internals are tested by bun-wasm.
 import assert from "node:assert/strict";
-import { bootstrap, type RuntimeWorkerMessage } from "@waffle-os/runtime/adapter/worker";
+import {
+  bootstrap,
+  type RuntimeWorkerMessage,
+  type WorkerProcessTransport,
+  MAX_DESCRIPTOR,
+} from "@waffle-os/runtime/adapter/worker";
 import { createWorkerProcessTransport } from "@waffle-os/runtime/adapter/host";
-import { type WorkerProcessTransport } from "@waffle-os/runtime/adapter/worker";
 import { shellExecutor, type ShellWorkerRequest } from "../src/runtime/worker";
 import { test, type TestContext } from "node:test";
-import { MAX_DESCRIPTOR } from "@waffle-os/runtime/adapter/worker";
 import { SharedBridge, control } from "../src/bridge";
 import { shellTerminalImports } from "../src/runtime/guest-imports";
 import { createTerminalProducer } from "../src/runtime/terminal-producer";
@@ -236,8 +239,8 @@ test("production worker keeps terminal stdio for an empty root transport but not
             context.fs.release = () => {};
             executor.setup?.(context);
           },
-          instantiated(context) {
-            executor.instantiated?.(context);
+          async instantiated(context) {
+            await executor.instantiated?.(context);
             const inherited = context.instance.exports.inherited_fd as (index: number) => number;
             observed.push({
               inherited: Array.from({ length: 4 }, (_, index) => inherited(index)),

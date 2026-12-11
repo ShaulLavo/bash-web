@@ -116,8 +116,8 @@ function pageControl(session: unknown, bashWeb?: unknown, bundle = pageBundle) {
   });
   runInContext(bundle, context);
   assert.deepEqual(
-    Object.keys(runInContext("DrainPageControls", context)).sort(),
-    Object.keys(drainPage).sort(),
+    Object.keys(runInContext("DrainPageControls", context)).toSorted(),
+    Object.keys(drainPage).toSorted(),
   );
   async function teardown(verdict: HostVerdict = pass): Promise<unknown> {
     context.verdict = verdict;

@@ -204,7 +204,7 @@ async function setup(scratch: string) {
     .filter((item) => item.kind === "builtins-only" && !item.excluded)
     .slice(0, 3)
     .map((item) => item.id)
-    .sort();
+    .toSorted();
   const score = (passes: string[]): Score => frozenScore(oracle, passes);
   const hosts: Hosted[] = [];
   const requests: string[] = [];

@@ -544,7 +544,7 @@ function writeMainFloor(
     beforeSha: bound.selected.beforeSha,
     lostIds: Object.values(result.corpora)
       .flatMap((row) => row.lost)
-      .sort(),
+      .toSorted(),
   });
 }
 async function main(): Promise<void> {

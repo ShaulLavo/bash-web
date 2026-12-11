@@ -202,6 +202,7 @@ function runMain(): void {
   const args = [
     "--config",
     resolve(root, ".oxlintrc.json"),
+    "--type-aware",
     "--deny-warnings",
     "--format",
     "json",

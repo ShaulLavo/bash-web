@@ -57,9 +57,8 @@ test("all 12 original examples continue through all 36 real soft matcher failure
   assert.equal(completed.length, 12);
   const errors = matcherErrors(failure);
   assert.equal(errors.length, 36);
-  errors.forEach(({ error }, index) => {
+  for (const [index, { error }] of errors.entries())
     assert.ok(error.message.startsWith(`${messages[index]}\n\n`));
-  });
 });
 
 test("mixed soft successes and failures use Object.is rather than equality booleans", () => {

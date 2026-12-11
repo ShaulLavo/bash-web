@@ -53,9 +53,7 @@ function parseAuditCase(value: unknown): AuditReport["cases"][number] {
       stderr: value.pipe.stderr,
       ...(value.pipe.timeout === undefined ? {} : { timeout: value.pipe.timeout }),
     },
-    socket: {
-      ...(value.socket.timeout === undefined ? {} : { timeout: value.socket.timeout }),
-    },
+    socket: value.socket.timeout === undefined ? {} : { timeout: value.socket.timeout },
     socketMatchesFrozen: value.socketMatchesFrozen,
     deterministic: value.deterministic,
   };

@@ -1,22 +1,25 @@
 // Original regression: real runtime_proc admission must stay quiet before adapter launch.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { BrowserProcessBroker } from "@waffle-os/runtime/adapter/host";
-import { createRuntimeTerminalCodec } from "@waffle-os/runtime/adapter/worker";
-import { createFixtureBroker } from "../../tests/helpers/runtime-owner";
-import { DescriptorTable } from "@waffle-os/runtime/adapter/worker";
-import { createTestFilesystemIdentity } from "../../tests/helpers/filesystem-identity";
-import { ProcessIdentityAllocator } from "@waffle-os/runtime/adapter/host";
-import { PipeController, type PipeEndpoint } from "@waffle-os/runtime/adapter/host";
-import { ExecutableRegistry } from "@waffle-os/runtime/adapter/host";
-import { ProcessTable } from "@waffle-os/runtime/adapter/host";
-import type { ProcessExit } from "@waffle-os/runtime/adapter/host";
 import {
+  type BrowserProcessBroker,
+  PipeController,
+  type PipeEndpoint,
+  type ProcessExit,
   createWorkerProcessTransport,
   type WorkerProcessMessage,
+  ProcessIdentityAllocator,
+  ExecutableRegistry,
+  ProcessTable,
 } from "@waffle-os/runtime/adapter/host";
-import { WorkerProcessClient } from "@waffle-os/runtime/adapter/worker";
-import { createWorkerPipeCodec } from "@waffle-os/runtime/adapter/worker";
+import {
+  createRuntimeTerminalCodec,
+  DescriptorTable,
+  WorkerProcessClient,
+  createWorkerPipeCodec,
+} from "@waffle-os/runtime/adapter/worker";
+import { createFixtureBroker } from "../../tests/helpers/runtime-owner";
+import { createTestFilesystemIdentity } from "../../tests/helpers/filesystem-identity";
 
 async function verifyRuntimeChild(
   parent: WorkerProcessClient,

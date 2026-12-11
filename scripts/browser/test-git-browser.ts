@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { build } from "esbuild";
@@ -10,21 +10,25 @@ import { chromium } from "@playwright/test";
 const directory = resolve(`.build/git-consumer-${randomUUID()}`);
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 let page: Awaited<ReturnType<NonNullable<typeof browser>["newPage"]>> | undefined;
-const server = createServer(async (request, response) => {
+async function serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
   response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
   response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
-  const path = new URL(request.url ?? "/", "http://localhost").pathname;
-  const file = resolve(directory, `.${path === "/" ? "/index.html" : path}`);
-  if (!file.startsWith(directory + sep)) {
-    response.writeHead(403).end();
-    return;
-  }
   try {
+    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+    const file = resolve(directory, `.${path === "/" ? "/index.html" : path}`);
+    if (!file.startsWith(directory + sep)) {
+      response.writeHead(403).end();
+      return;
+    }
     response.setHeader("Content-Type", file.endsWith(".js") ? "text/javascript" : "text/html");
     response.end(await readFile(file));
   } catch {
     response.writeHead(404).end();
   }
+}
+const server = createServer((request, response) => {
+  // serve answers every failure with an error response.
+  void serve(request, response);
 });
 
 try {

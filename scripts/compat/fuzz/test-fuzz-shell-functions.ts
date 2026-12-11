@@ -43,8 +43,8 @@ type Fixture = FuzzFixture<Case>;
 const options = { seed: 1, count: 0, timeoutMs: defaultTimeoutMs };
 const path = "shell-functions-seed-1.json";
 const fixtureHashes: Record<string, string> = {
-  1: "d63cb05069acd6705814520bc8961de92045230a4c9454020ada2955ccb3c81a",
-  42: "ac2f922326e305ee0980f9ced2eb183d248dc6a72d98b58965100641fd80c099",
+  1: "709bcf65bc42a7da7bf23ba1d4a6b21f47e288e396b1b8fc6d99fb4ae982815a",
+  42: "be28b43f0357f5221556903004d06572f36786f64fc899195ff35a75bca7c010",
 };
 
 const fixtureFor = () => syntheticFixture(fuzzer);
@@ -170,7 +170,9 @@ test("fixture validation rejects every identity and unhealthy-observation mutati
     (f) => f.timeoutMs++,
     (f) => (f.coverage = {}),
     (f) => f.cases.pop(),
-    (f) => f.cases.reverse(),
+    (f) => {
+      f.cases.reverse();
+    },
     (f) => (f.cases[0].case.script += "true\n"),
     (f) => f.cases[0].case.tags.push("skip"),
     (f) => (f.cases[0].case.variant = "another"),
