@@ -157,6 +157,22 @@ test("null, throws, rejections and oversized text draw PS1", async (t) => {
   shell.host.stop();
 });
 
+test("an answer that is neither text nor null is reported and draws PS1", async (t) => {
+  const errors = t.mock.method(console, "error", () => {});
+  const answers: (() => unknown)[] = [() => 42, () => Promise.resolve({ text: "OK> " })];
+  let turn = 0;
+  const shell = fixture({
+    variables: [],
+    render: () => answers[turn - 1]!() as string,
+  });
+  for (turn = 1; turn <= answers.length; turn++) {
+    await shell.request(turn);
+    assert.equal(await shell.reply(turn), null, `answer ${turn}`);
+  }
+  assert.equal(errors.mock.callCount(), answers.length);
+  shell.host.stop();
+});
+
 test("updates coalesce, wait for the prompt to be drawn and stop when it ends", async () => {
   const lives: PromptLive[] = [];
   const shell = fixture({

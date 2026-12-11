@@ -469,6 +469,13 @@ test("ratchet rejects count growth, identity swaps and test-to-production promot
 // No servers or build outputs. Each test owns one tiny temporary Git repository;
 // teardown is installed before setup, on success and every exception. Automatic
 // maintenance must not detach writers that outlive execFileSync and race teardown.
+/** TMPDIR when set and non-empty, else /work/tmp when present, else the OS temporary directory. */
+function temporaryRoot(): string {
+  const configured = process.env.TMPDIR;
+  if (configured !== undefined && configured !== "") return configured;
+  return existsSync("/work/tmp") ? "/work/tmp" : tmpdir();
+}
+
 function withRepo(
   body: (
     root: string,
@@ -476,8 +483,7 @@ function withRepo(
     put: (path: string, contents: string) => void,
   ) => void,
 ) {
-  const temporaryRoot = process.env.TMPDIR ?? (existsSync("/work/tmp") ? "/work/tmp" : tmpdir());
-  const root = mkdtempSync(resolve(temporaryRoot, "bash-web-layer-tests-"));
+  const root = mkdtempSync(resolve(temporaryRoot(), "bash-web-layer-tests-"));
   try {
     const git = (args: string[], env?: NodeJS.ProcessEnv) =>
       execFileSync("git", ["-c", "maintenance.auto=false"].concat(args), {
@@ -513,7 +519,7 @@ function commit(git: (args: string[]) => string) {
 
 test("repository fixtures honor an explicit temporary root", () => {
   withRepo((root) => {
-    const expected = process.env.TMPDIR ?? (existsSync("/work/tmp") ? "/work/tmp" : tmpdir());
+    const expected = temporaryRoot();
     assert.equal(dirname(root), resolve(expected));
   });
 });

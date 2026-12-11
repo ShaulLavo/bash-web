@@ -62,8 +62,7 @@ function thrownMessage(error: unknown): string {
 if (!parentPort) throw new Error("Compatibility worker requires a parent port");
 const port = parentPort;
 const run = await createWaffleRunner(parseWorkerData(workerData));
-async function handleRequest(value: unknown): Promise<void> {
-  const { id, code } = parseRequest(value);
+async function handleRequest({ id, code }: WorkerRequest): Promise<void> {
   try {
     port.postMessage({ id, ...(await run(code)) });
   } catch (error) {
@@ -76,7 +75,7 @@ async function handleRequest(value: unknown): Promise<void> {
   }
 }
 port.on("message", (value: unknown) => {
-  // handleRequest answers every failure on the port.
-  void handleRequest(value);
+  // A malformed request throws here, in the listener. handleRequest answers every run failure on the port.
+  void handleRequest(parseRequest(value));
 });
 port.postMessage({ ready: true });

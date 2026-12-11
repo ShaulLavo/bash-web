@@ -122,7 +122,7 @@ async function completedDrain(host: HostCase): Promise<void> {
 }
 
 async function capacity(host: HostCase): Promise<void> {
-  await host.script(`window.sessionDrain.input(new Array(131072).fill(65));
+  await host.script(`window.sessionDrain.input(Array.from({ length: 131072 }, () => 65));
     const bridge = Reflect.get(globalThis, "drainBridge");
     const drain = bridge.drain;
     bridge.drain = function (...args) {

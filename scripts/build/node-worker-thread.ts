@@ -488,7 +488,8 @@ if (!data.pooled) {
   loadedReady = true;
   for (const message of pendingControls) enqueueControl(message);
   control.on("close", () => {
-    // The control port is closed, so no host is left to report a failure to.
+    // The control port is closed, so no host is left to answer. A failure here stays an
+    // unhandled rejection, which ends the worker thread loudly, as it did before.
     void (async () => {
       try {
         await detach(activeSeq, false);

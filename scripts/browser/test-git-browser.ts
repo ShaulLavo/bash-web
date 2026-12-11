@@ -13,13 +13,13 @@ let page: Awaited<ReturnType<NonNullable<typeof browser>["newPage"]>> | undefine
 async function serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
   response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
   response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
-  const path = new URL(request.url ?? "/", "http://localhost").pathname;
-  const file = resolve(directory, `.${path === "/" ? "/index.html" : path}`);
-  if (!file.startsWith(directory + sep)) {
-    response.writeHead(403).end();
-    return;
-  }
   try {
+    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+    const file = resolve(directory, `.${path === "/" ? "/index.html" : path}`);
+    if (!file.startsWith(directory + sep)) {
+      response.writeHead(403).end();
+      return;
+    }
     response.setHeader("Content-Type", file.endsWith(".js") ? "text/javascript" : "text/html");
     response.end(await readFile(file));
   } catch {
