@@ -1,5 +1,11 @@
 # bash-web
 
+## 0.0.118
+
+### Patch Changes
+
+- 88d9fa0: Rebuild `./worker` against `@waffle-os/runtime@0.0.174`.
+
 ## 0.0.117
 
 ### Patch Changes
