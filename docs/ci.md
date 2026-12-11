@@ -119,6 +119,6 @@ speedup is not a claim about this workflow. Inspect each new run's job timestamp
 and cache logs before claiming a current saving:
 
 ```sh
-gh api repos/ShaulLavo/bash-web/actions/runs/RUN_ID/jobs
-gh run view RUN_ID -R ShaulLavo/bash-web --log
+gh api repos/waffle-computer/bash-web/actions/runs/RUN_ID/jobs
+gh run view RUN_ID -R waffle-computer/bash-web --log
 ```
