@@ -595,7 +595,7 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
         <header class="topbar">
           <a
             class="brand"
-            href="https://github.com/ShaulLavo/bash-web"
+            href="https://github.com/waffle-computer/bash-web"
             target="_blank"
             rel="noreferrer"
           >

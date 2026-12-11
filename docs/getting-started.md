@@ -9,7 +9,7 @@ The engine runs natively here, so you can try it without a browser. Putting the 
 First, clone the repository and build the engine. rustup reads `rust-toolchain.toml` and installs Rust 1.98.1 the first time, which adds download time.
 
 ```sh
-git clone https://github.com/ShaulLavo/bash-web.git
+git clone https://github.com/waffle-computer/bash-web.git
 cd bash-web
 cargo build --release --locked --manifest-path shell/Cargo.toml -p shell-engine --bin shell-engine
 ```

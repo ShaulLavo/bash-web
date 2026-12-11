@@ -1,7 +1,7 @@
 <h1 align="center">bash-web</h1>
 <p align="center">A bash-compatible shell for web pages. A Rust engine compiled to WASM, running in a worker on a runtime your page owns.</p>
 <p align="center">
-  <a href="https://github.com/ShaulLavo/bash-web/actions/workflows/ci.yml"><img alt="CI status of the main branch" src="https://github.com/ShaulLavo/bash-web/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/waffle-computer/bash-web/actions/workflows/ci.yml"><img alt="CI status of the main branch" src="https://github.com/waffle-computer/bash-web/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
 </p>
 
@@ -64,7 +64,7 @@ You need `git` and Rust through [rustup](https://rustup.rs), because the reposit
 1. Clone and build the engine:
 
    ```sh
-   git clone https://github.com/ShaulLavo/bash-web.git
+   git clone https://github.com/waffle-computer/bash-web.git
    cd bash-web
    cargo build --release --locked --manifest-path shell/Cargo.toml -p shell-engine --bin shell-engine
    ```

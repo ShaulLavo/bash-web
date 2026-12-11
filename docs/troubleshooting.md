@@ -70,4 +70,4 @@ Something called `createShell` or an `install*` function after `runtime.dispose(
 
 ## Still stuck
 
-Open an issue at [github.com/ShaulLavo/bash-web/issues](https://github.com/ShaulLavo/bash-web/issues) with the exact error, the browser, and the output of `shell.diagnostics()`.
+Open an issue at [github.com/waffle-computer/bash-web/issues](https://github.com/waffle-computer/bash-web/issues) with the exact error, the browser, and the output of `shell.diagnostics()`.
