@@ -55,7 +55,7 @@ async function runPrebuiltBinary(
 
 async function runPrebuiltTests(prebuiltDir: string): Promise<void> {
   const concurrency = Math.max(1, Math.min(4, availableParallelism()));
-  const outputs = new Array<string | undefined>(wasiTestFiles.length);
+  const outputs = Array.from<string | undefined>({ length: wasiTestFiles.length });
   const active = new Set<ChildProcess>();
   let firstError: unknown;
   let aborted = false;
@@ -95,7 +95,7 @@ if (prebuilt) {
   const env = {
     ...cargoEnv,
     CARGO_TARGET_WASM32_WASIP1_RUNNER:
-      process.env.CARGO_TARGET_WASM32_WASIP1_RUNNER || "wasmtime run",
+      process.env.CARGO_TARGET_WASM32_WASIP1_RUNNER ?? "wasmtime run",
   };
   const jobs = process.env.CARGO_BUILD_JOBS ? [] : ["-j2"];
   for (const target of wasiTestTargets)

@@ -59,7 +59,7 @@ export function verifyCiArtifacts(root: string, directory: string) {
     "Native artifact inputs changed",
   );
   assert.deepEqual(
-    readdirSync(resolve(directory, "wasi-tests")).sort(),
+    readdirSync(resolve(directory, "wasi-tests")).toSorted(),
     wasiTestFiles.toSorted(),
     "WASI artifact selection",
   );
@@ -155,7 +155,9 @@ function resolvedOutput(path: string): string {
   }
   if (missing.length)
     assert.ok(statSync(ancestor).isDirectory(), `Output ancestor is not a directory: ${ancestor}`);
-  return missing.reverse().reduce((parent, name) => resolve(parent, name), realpathSync(ancestor));
+  return missing
+    .toReversed()
+    .reduce((parent, name) => resolve(parent, name), realpathSync(ancestor));
 }
 
 function contained(root: string, path: string) {

@@ -703,7 +703,8 @@ test("paint measurements with a 0.3 ms fake filesystem", async (owner) => {
     await prompt.render(context({ turn, cwd: "/project" }), liveRecorder().live);
     samples.push(performance.now() - started);
   }
-  const warm = samples.slice(1).sort((left, right) => left - right);
+  const warm = samples.slice(1);
+  warm.sort((left, right) => left - right);
   owner.diagnostic(
     JSON.stringify({
       coldMs: samples[0],

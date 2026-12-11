@@ -568,7 +568,7 @@ export function scanSources(input: readonly SourceFile[], policy: Policy = defau
   const unique = new Map<string, Edge>();
   for (const scan of scans)
     for (const edge of scan.edges) if (!unique.has(edgeKey(edge))) unique.set(edgeKey(edge), edge);
-  const edges = Array.from(unique.values()).sort((a, b) => compare(edgeKey(a), edgeKey(b)));
+  const edges = Array.from(unique.values()).toSorted((a, b) => compare(edgeKey(a), edgeKey(b)));
   const issues = scans.flatMap((scan) => scan.issues);
   for (const file of files) {
     const owner = ownerFor(file.path);
@@ -618,7 +618,7 @@ export function scanSources(input: readonly SourceFile[], policy: Policy = defau
     rootInlineModules,
     rootReexports,
     modules: Object.keys(graph)
-      .sort(compare)
+      .toSorted(compare)
       .map((name) => ({
         name,
         kind: Object.hasOwn(compositionRoots, name) ? "composition-root" : "layer",
@@ -694,7 +694,7 @@ function scanWithBase(root: string, ref: string, sources: readonly SourceFile[][
   const paths = entries.split("\0").filter((path) => path.endsWith("/check-layers.ts"));
   assert.equal(paths.length, 1, "immutable base must have exactly one layer checker");
   const checker = git(root, ["show", `${ref}:${paths[0]}`]);
-  const directory = mkdtempSync(resolve(process.env.TMPDIR || tmpdir(), "layer-checker-"));
+  const directory = mkdtempSync(resolve(tmpdir(), "layer-checker-"));
   try {
     const path = resolve(directory, "checker.ts");
     writeFileSync(path, checker);

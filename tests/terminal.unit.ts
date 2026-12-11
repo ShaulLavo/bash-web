@@ -14,10 +14,9 @@ import {
 } from "../src/runtime/terminal-admission";
 import { shellTerminalImports } from "../src/runtime/guest-imports";
 import assert from "node:assert/strict";
-import { DescriptorTable } from "@waffle-os/runtime/adapter/worker";
+import { DescriptorTable, createRuntimeTerminalCodec } from "@waffle-os/runtime/adapter/worker";
 import { SharedBridge, control, INPUT_CAPACITY, OUTPUT_CAPACITY } from "../src/bridge";
 import { createBridgeTerminal } from "../src/runtime/runtime-terminals";
-import { createRuntimeTerminalCodec } from "@waffle-os/runtime/adapter/worker";
 
 const unsupported = () => {
   throw new Error("unexpected nonterminal descriptor");

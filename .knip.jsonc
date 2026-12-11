@@ -48,7 +48,14 @@
   // Ghostty is a pinned source alias outside our graph. It consumes the hotkeys tarball.
   // Singapore core consumes the exact public textbuffer archive through its override.
   // The duplicate-check and lint drivers spawn the pinned jscpd and oxlint executables by path.
-  "ignoreDependencies": ["ghostty-webgpu", "@singapore-editor/textbuffer", "jscpd", "oxlint"],
+  // Oxlint finds tsgolint in node_modules/.bin for its type-aware rules.
+  "ignoreDependencies": [
+    "ghostty-webgpu",
+    "@singapore-editor/textbuffer",
+    "jscpd",
+    "oxlint",
+    "oxlint-tsgolint",
+  ],
   // WASI qualification and CPython's native build require these system tools; mise provides the pinned Rust tools (ninja).
   "ignoreBinaries": ["wasmtime", "mise", "ninja"],
 }

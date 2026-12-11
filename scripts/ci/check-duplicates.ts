@@ -207,7 +207,7 @@ function countClones(clones: readonly Clone[]): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const clone of clones) counts[clone.fingerprint] = (counts[clone.fingerprint] ?? 0) + 1;
   return Object.fromEntries(
-    Object.entries(counts).sort(([left], [right]) => left.localeCompare(right)),
+    Object.entries(counts).toSorted(([left], [right]) => left.localeCompare(right)),
   );
 }
 

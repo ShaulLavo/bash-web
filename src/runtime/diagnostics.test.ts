@@ -2,18 +2,18 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { ProcessService, Runtime } from "@waffle-os/runtime";
-import { DescriptorTable } from "@waffle-os/runtime/adapter/worker";
-import { claimOutcome } from "@waffle-os/runtime/adapter/host";
-import { PipeController } from "@waffle-os/runtime/adapter/host";
-import { ProcessErrno, ProcessError } from "@waffle-os/runtime/adapter/host";
+import { DescriptorTable, WorkerProcessClient } from "@waffle-os/runtime/adapter/worker";
 import {
+  claimOutcome,
+  PipeController,
+  ProcessErrno,
+  ProcessError,
   confirmWorkerProcessJob,
   createWorkerProcessTransport,
   workerProcessDirectoryId,
   workerProcessState,
   type WorkerProcessTransport,
 } from "@waffle-os/runtime/adapter/host";
-import { WorkerProcessClient } from "@waffle-os/runtime/adapter/worker";
 import {
   observeGuest,
   observeProcessMessage,

@@ -246,7 +246,7 @@ function oldFormatContents(page: Page, name: string) {
           get.onerror = () => reject(get.error);
         });
       const [owner, format] = await Promise.all([read("waffle:owner"), read("format")]);
-      return { stores: Array.from(db.objectStoreNames).sort(), owner, format };
+      return { stores: Array.from(db.objectStoreNames).toSorted(), owner, format };
     } finally {
       db.close();
     }
@@ -254,7 +254,7 @@ function oldFormatContents(page: Page, name: string) {
 }
 
 function databaseNames(page: Page) {
-  return page.evaluate(async () => (await indexedDB.databases()).map((db) => db.name).sort());
+  return page.evaluate(async () => (await indexedDB.databases()).map((db) => db.name).toSorted());
 }
 
 const untouchedOldFormat = {

@@ -1,13 +1,16 @@
 // Original regression tests for the shell's terminal and guest metadata adapters.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DescriptorTable, MAX_DESCRIPTOR } from "@waffle-os/runtime/adapter/worker";
+import {
+  DescriptorTable,
+  MAX_DESCRIPTOR,
+  createRuntimeTerminalCodec as createWaffleTerminalCodec,
+} from "@waffle-os/runtime/adapter/worker";
 import { SharedBridge, control } from "../bridge";
 import { TerminalNewlines } from "../shell-terminal-output";
 import { shellTerminalImports } from "./guest-imports";
 import { createBridgeTerminal } from "./runtime-terminals";
 import { createTerminalAdmission, quiesceTerminal, terminalSection } from "./terminal-admission";
-import { createRuntimeTerminalCodec as createWaffleTerminalCodec } from "@waffle-os/runtime/adapter/worker";
 
 const unexpected = (): never => {
   throw new Error("Unexpected non-terminal descriptor");

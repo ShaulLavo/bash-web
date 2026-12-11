@@ -5,8 +5,10 @@ import type { ShellWorkerRequest } from "../../src/runtime/worker";
 
 if (!parentPort) throw new Error("Native-return control has no parent port");
 const port = parentPort;
-const entry: unknown = workerData.entry;
-if (typeof entry !== "string") throw new Error("Native-return control has no shell worker asset");
+const entryData: unknown = workerData.entry;
+if (typeof entryData !== "string")
+  throw new Error("Native-return control has no shell worker asset");
+const entry = entryData;
 const events = new EventTarget();
 Object.defineProperties(globalThis, {
   postMessage: { value: (message: unknown) => port.postMessage(message), configurable: true },
@@ -16,7 +18,7 @@ Object.defineProperties(globalThis, {
 type Command =
   | { id: number; operation: "observe"; observation: ProcessObservationTransfer }
   | { id: number; operation: "start"; request: ShellWorkerRequest };
-port.on("message", async (command: Command) => {
+async function handleCommand(command: Command): Promise<void> {
   try {
     if (command.operation === "observe") {
       const observed = captureProcessObserver(command.observation).read();
@@ -31,4 +33,8 @@ port.on("message", async (command: Command) => {
   } catch (error) {
     port.postMessage({ id: command.id, error: String(error) });
   }
+}
+port.on("message", (command: Command) => {
+  // handleCommand answers every failure on the port.
+  void handleCommand(command);
 });

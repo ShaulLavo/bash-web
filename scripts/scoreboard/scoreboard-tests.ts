@@ -31,7 +31,7 @@ export function discoverScoreboardTests(directory: string): string[] {
       selected.some((entry) => family.test(entry.name)),
       `empty scoreboard family ${family}`,
     );
-  return selected.map((entry) => resolve(entry.parentPath, entry.name)).sort();
+  return selected.map((entry) => resolve(entry.parentPath, entry.name)).toSorted();
 }
 export function runScoreboardTests(directory: string) {
   const { NODE_TEST_CONTEXT: _context, ...environment } = process.env;

@@ -309,7 +309,7 @@ function makeCase(
     context,
     mode,
     node,
-    tags: Array.from(new Set(tagsFor(node).concat([context, mode], extraTags))).sort(),
+    tags: Array.from(new Set(tagsFor(node).concat([context, mode], extraTags))).toSorted(),
     script: render(node, mode, context),
   };
 }

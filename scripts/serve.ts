@@ -1,4 +1,4 @@
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 const root = import.meta.dirname;
@@ -11,7 +11,7 @@ const types: Record<string, string> = {
   ".txt": "text/plain; charset=utf-8",
   ".json": "application/json",
 };
-const server = createServer(async (request, response) => {
+async function serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
   response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
   response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
   response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
@@ -42,6 +42,10 @@ const server = createServer(async (request, response) => {
     response.writeHead(404);
     response.end();
   }
+}
+const server = createServer((request, response) => {
+  // serve answers every failure with an error response.
+  void serve(request, response);
 });
 server.listen(port, "127.0.0.1");
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => server.close());

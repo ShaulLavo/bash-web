@@ -1,22 +1,22 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { attachTerminal } from "@waffle-os/runtime/adapter/worker";
+import {
+  attachTerminal,
+  DescriptorTable,
+  WorkerProcessClient,
+} from "@waffle-os/runtime/adapter/worker";
 import {
   createTerminalInputPolicy,
   terminalControls,
   type TerminalResult,
   TERMINAL_SESSION_LIMITS,
-} from "@waffle-os/runtime/adapter/host";
-import { DescriptorTable } from "@waffle-os/runtime/adapter/worker";
-import { claimOutcome } from "@waffle-os/runtime/adapter/host";
-import {
+  claimOutcome,
   confirmWorkerProcessJob,
   createWorkerProcessTransport,
   workerProcessState,
   type WorkerProcessMessage,
   type WorkerProcessTransport,
 } from "@waffle-os/runtime/adapter/host";
-import { WorkerProcessClient } from "@waffle-os/runtime/adapter/worker";
 import {
   createTerminalProducer,
   type TerminalMetadata,

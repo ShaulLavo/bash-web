@@ -1,22 +1,22 @@
 import type { ProcessService, Runtime } from "@waffle-os/runtime";
-import type { RootDescendantPreparation } from "@waffle-os/runtime/adapter/host";
-import type { RuntimeDescendant } from "@waffle-os/runtime/adapter/host";
-import type {
-  TerminalGroup,
-  TerminalMember,
-  TerminalResult,
-  TerminalGeometry,
-  TerminalControlTurn,
-} from "@waffle-os/runtime/adapter/host";
-import { controlLoad } from "@waffle-os/runtime/adapter/host";
-import { readOutcome } from "@waffle-os/runtime/adapter/host";
-import { ProcessError, ProcessErrno } from "@waffle-os/runtime/adapter/host";
 import {
+  type RootDescendantPreparation,
+  type RuntimeDescendant,
+  type TerminalGroup,
+  type TerminalMember,
+  type TerminalResult,
+  type TerminalGeometry,
+  type TerminalControlTurn,
   workerProcessDirectoryId,
   workerProcessState,
   type WorkerProcessTransport,
+  controlLoad,
+  readOutcome,
+  ProcessError,
+  ProcessErrno,
 } from "@waffle-os/runtime/adapter/host";
-import { SharedBridge, control } from "../bridge";
+import type { SharedBridge } from "../bridge";
+import { control } from "../bridge";
 import {
   createTerminalProducer,
   TerminalOperationError,
@@ -383,7 +383,7 @@ export function createTerminalController(
         if (result.kind === "error") {
           // Exit cleanup retries the acknowledgement after reconciling the new departure.
           journal.publish(() => {
-            departed.forEach(forgetMember);
+            for (const pid of departed) forgetMember(pid);
           });
           return;
         }
@@ -391,7 +391,7 @@ export function createTerminalController(
       if (target === editor && Atomics.load(bridge.state, control.phase) === 2)
         terminalValue(journal.mode("cooked"));
       journal.publish(() => {
-        departed.forEach(forgetMember);
+        for (const pid of departed) forgetMember(pid);
         if (reselect) selected = target;
         delegated = undefined;
         bridge.acknowledgeInputDiscard();

@@ -3,28 +3,27 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { ProcessService, Runtime } from "@waffle-os/runtime";
-import type { RuntimeConsumer } from "@waffle-os/runtime/adapter/host";
 import {
+  type RuntimeConsumer,
   type ProcessController,
   type RuntimeRootOptions,
   type WorkerLaunchOptions,
-} from "@waffle-os/runtime/adapter/host";
-import { createProcessIdentity } from "@waffle-os/runtime/adapter/host";
-import { ExecutableRegistry } from "@waffle-os/runtime/adapter/host";
-import { ProcessTable } from "@waffle-os/runtime/adapter/host";
-import type { ChildExitEvent, ProcessContext } from "@waffle-os/runtime/adapter/host";
-import type { ShellWorkerRequest } from "./worker";
-import { revokeFilesystem, type FilesystemIdentity } from "@waffle-os/runtime/adapter/host";
-import { ProcessIdentityAllocator } from "@waffle-os/runtime/adapter/host";
-import { DescriptorTable } from "@waffle-os/runtime/adapter/worker";
-import { claimOutcome } from "@waffle-os/runtime/adapter/host";
-import { SharedBridge, control, OUTPUT_CAPACITY } from "../bridge";
-import {
+  type ChildExitEvent,
+  type ProcessContext,
+  revokeFilesystem,
+  type FilesystemIdentity,
   createWorkerProcessTransport,
   workerProcessState,
   type WorkerProcessTransport,
+  createProcessIdentity,
+  ExecutableRegistry,
+  ProcessTable,
+  ProcessIdentityAllocator,
+  claimOutcome,
 } from "@waffle-os/runtime/adapter/host";
-import { WorkerProcessClient } from "@waffle-os/runtime/adapter/worker";
+import type { ShellWorkerRequest } from "./worker";
+import { DescriptorTable, WorkerProcessClient } from "@waffle-os/runtime/adapter/worker";
+import { SharedBridge, control, OUTPUT_CAPACITY } from "../bridge";
 import {
   connectTestFilesystemIdentity,
   createTestFilesystemIdentity,
@@ -527,7 +526,7 @@ test("abort after worker admission waits for its fence and physical stop", async
 for (const mode of ["host-policy", "host-default", "post-start", "exit126", "exit127"] as const) {
   test(`real host broker preserves adapter diagnostic policy: ${mode}`, async (testContext) => {
     const host = await fixture(testContext);
-    registerShell(host.runtime, host.options);
+    await registerShell(host.runtime, host.options);
     const adapter = host.adapters.get("bash-web:preview1")!;
     const registry = new ExecutableRegistry();
     registry.register("fixture", {
@@ -668,7 +667,7 @@ for (const mode of ["host-policy", "host-default", "post-start", "exit126", "exi
 
 test("the shell adapter forwards source admission instrumentation to the worker bootstrap", async (testContext) => {
   const host = await fixture(testContext);
-  registerShell(host.runtime, host.options);
+  await registerShell(host.runtime, host.options);
   const adapter = host.adapters.get("bash-web:preview1")!;
   const module = new WebAssembly.Module(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0));
   for (const interruptible of [false, true]) {
@@ -982,7 +981,7 @@ test("page disposal retains a lazy shell consumer until its owner fences and sto
 
 test("an unobserved cached registration reports work first started by an observed shell", async (context) => {
   const host = await fixture(context);
-  registerShell(host.runtime, host.options);
+  await registerShell(host.runtime, host.options);
   const diagnostics = createStartupDiagnostics(1);
   const shell = await createShell({ ...host.options, onStartupStage: diagnostics.observe });
   try {

@@ -238,7 +238,7 @@ for (const name of [
 
 function treeSnapshot(directory: string): unknown[] {
   return readdirSync(directory)
-    .sort()
+    .toSorted()
     .flatMap<unknown>((name) => {
       const path = resolve(directory, name);
       const info = lstatSync(path, { bigint: true });

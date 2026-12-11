@@ -3,14 +3,15 @@
 // descriptor transport, outcomes and supervision; the shell only fences its terminal ring.
 import type { GuestLauncher } from "@waffle-os/runtime/programs";
 import type { ProcessService, Runtime } from "@waffle-os/runtime";
-import type { WorkerLaunchOptions } from "@waffle-os/runtime/adapter/host";
-import type { RuntimeWorkerRequest } from "@waffle-os/runtime/adapter/worker";
-import type { FilesystemIdentity } from "@waffle-os/runtime/adapter/host";
-import type { ProcessContext, ProcessHandle } from "@waffle-os/runtime/adapter/host";
 import {
+  type WorkerLaunchOptions,
+  type FilesystemIdentity,
+  type ProcessContext,
+  type ProcessHandle,
   workerProcessDirectoryId,
   type WorkerProcessTransport,
 } from "@waffle-os/runtime/adapter/host";
+import type { RuntimeWorkerRequest } from "@waffle-os/runtime/adapter/worker";
 import { observeGuest } from "./diagnostics";
 import type { ShellWorkerRequest } from "./worker";
 import type { TerminalMetadata } from "./terminal-producer";

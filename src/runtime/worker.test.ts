@@ -34,7 +34,7 @@ function fixture(terminal?: SharedArrayBuffer, owner?: TestContext) {
   return { request, executor, memory, context };
 }
 
-test("root memory growth updates both terminal metrics and process diagnostics at reactor polls", (owner) => {
+test("root memory growth updates both terminal metrics and process diagnostics at reactor polls", async (owner) => {
   const terminal = new SharedBridge();
   const { request, executor, memory, context } = fixture(terminal.buffer, owner);
   const clock = () => 17;
@@ -51,7 +51,7 @@ test("root memory growth updates both terminal metrics and process diagnostics a
   };
   executor.imports!(imports, context);
   assert.equal(imports.wasi_snapshot_preview1.clock_time_get, clock);
-  executor.instantiated!(context);
+  await executor.instantiated!(context);
   assert.equal(Atomics.load(terminal.state, control.memory), 65536);
   assert.equal(Atomics.load(new BigInt64Array(request.memoryUsage!), 0), 65536n);
   memory.grow(1);
@@ -70,7 +70,7 @@ test("root memory growth updates both terminal metrics and process diagnostics a
   context.wasi.descriptors.dispose();
 });
 
-test("child memory telemetry never overwrites its parent's terminal metrics or phase", () => {
+test("child memory telemetry never overwrites its parent's terminal metrics or phase", async () => {
   const terminal = new SharedBridge();
   Atomics.store(terminal.state, control.memory, 12345);
   Atomics.store(terminal.state, control.phase, 2);
@@ -79,7 +79,7 @@ test("child memory telemetry never overwrites its parent's terminal metrics or p
     ShellWorkerRequest["runtimeProcess"]
   >;
   const executor = shellExecutor(request);
-  executor.instantiated!(context);
+  await executor.instantiated!(context);
   memory.grow(1);
   executor.beforeFinish!();
   assert.equal(Atomics.load(new BigInt64Array(request.memoryUsage!), 0), 131072n);

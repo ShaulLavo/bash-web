@@ -168,7 +168,7 @@ test("prerequisite matrix preserves no-loss provenance and bounded semantic scop
   }
   const origins = Array.from(
     new Set(prerequisiteControls.flatMap((control) => control.origins)),
-  ).sort();
+  ).toSorted();
   const wanted = [
     "oils:parse-errors:93",
     "brush-suite:options/set-e:140",

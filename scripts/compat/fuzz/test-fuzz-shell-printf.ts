@@ -62,7 +62,7 @@ test("deterministic finite grammar has distinct substantive seeded cases", () =>
     }
     const generated = cases.slice(matrixCases().length);
     assert.deepEqual(
-      Array.from(new Set(generated.map((item) => item.mode))).sort(),
+      Array.from(new Set(generated.map((item) => item.mode))).toSorted(),
       generatedModes.toSorted(),
     );
     assert.ok(new Set(generated.map((item) => item.value)).size > 80);
@@ -311,8 +311,8 @@ for (const seed of [1, 42])
     assert.equal(
       hash(bytes),
       seed === 1
-        ? "f4992c0c1a61de210ab9257f2d2705e41268f1d6496e10ed14ed0ca7fd2ae99e"
-        : "411972d37852fa590a1a02bcdafec0bb4dc2dae0c172b8131ebbdd4f236a6549",
+        ? "ab55ab96d2ad5ef820ed6abae590d02fb925f7e9dac281cbfaa25e83c763afc8"
+        : "52c104bb9974d10538a1ad9d798699d171f57ed8d3108a8debfbf8932ae0e6df",
     );
     const fixture: Fixture = JSON.parse(bytes.toString("utf8"));
     const cases = validateFixture(url.pathname, fixture, {

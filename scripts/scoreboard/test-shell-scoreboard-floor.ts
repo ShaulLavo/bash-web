@@ -106,7 +106,7 @@ test("only the three approved false passes are removed, with durable reasons", (
   const corrected = applyFloorCorrections(oracle, original);
   assert.deepEqual(corrected.floorIds, ["real"]);
   assert.deepEqual(corrected.corrections, falsePassCorrections);
-  assert.deepEqual(original.floorIds, ["real"].concat(correctedIds).sort());
+  assert.deepEqual(original.floorIds, ["real"].concat(correctedIds).toSorted());
   assert.equal(compareFloor(oracle, corrected, score(["real"])).ok, true);
   assert.equal(compareFloor(oracle, corrected, score([])).ok, false);
   for (const { reason } of corrected.corrections ?? []) {
@@ -131,7 +131,7 @@ test("a corrected case can be re-earned and then cannot be lost", () => {
     predecessors: [corrected, historical],
     scores: [score(["real", correctedIds[0]])],
   });
-  assert.deepEqual(earned.floorIds, ["real", correctedIds[0]].sort());
+  assert.deepEqual(earned.floorIds, ["real", correctedIds[0]].toSorted());
   assert.deepEqual(earned.corrections, falsePassCorrections);
   assert.equal(applyFloorCorrections(oracle, earned), earned);
   assert.equal(compareFloor(oracle, earned, score(["real"])).ok, false);
@@ -176,7 +176,7 @@ test("trap retirement releases only listed cases and allows them to be re-earned
   const corrected = applyFloorCorrections(oracle, original);
   assert.deepEqual(corrected.floorIds, [invalidTrapControl]);
   assert.deepEqual(
-    corrected.corrections?.map(({ id }) => id).sort(),
+    corrected.corrections?.map(({ id }) => id).toSorted(),
     trapRegistrationRetirements.toSorted(),
   );
   assert.equal(compareFloor(oracle, corrected, score([invalidTrapControl])).ok, true);
@@ -208,6 +208,6 @@ test("the sticky /tmp oracle correction releases only its case and can be re-ear
     predecessors: [corrected],
     scores: [score(["real", sticky])],
   });
-  assert.deepEqual(earned.floorIds, ["real", sticky].sort());
+  assert.deepEqual(earned.floorIds, ["real", sticky].toSorted());
   assert.equal(compareFloor(oracle, earned, score(["real"])).ok, false);
 });

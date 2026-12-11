@@ -488,6 +488,13 @@ if (!data.pooled) {
   loadedReady = true;
   for (const message of pendingControls) enqueueControl(message);
   control.on("close", () => {
-    void detach(activeSeq, false).finally(() => stopNodeWorkers());
+    // The control port is closed, so no host is left to report a failure to.
+    void (async () => {
+      try {
+        await detach(activeSeq, false);
+      } finally {
+        await stopNodeWorkers();
+      }
+    })();
   });
 }

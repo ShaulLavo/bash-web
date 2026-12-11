@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { test, type TestContext } from "node:test";
 import type { ProcessContext } from "@waffle-os/runtime/adapter/host";
+import type { NodeWorker } from "../../build/node-worker-host.ts";
 import {
   api,
   directory,
@@ -17,17 +18,15 @@ const encoder = new TextEncoder();
 const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 
 function trackWorkers(context: TestContext, retired?: (pid: number) => Promise<void>) {
-  const Original = globalThis.Worker;
+  // The fixture installs the Node worker host, whose terminate() settles on teardown.
+  const Original = globalThis.Worker as unknown as typeof NodeWorker;
   const images: { pid: number; retired: boolean }[] = [];
   class ObservedWorker extends Original {
     private image?: (typeof images)[number];
-    override postMessage(
-      message: unknown,
-      transfer: Transferable[] | StructuredSerializeOptions = [],
-    ) {
+    override postMessage(message: unknown, transfer: readonly unknown[] = []) {
       if (message && typeof message === "object" && "runtimeProcess" in message)
         this.observe(message.runtimeProcess);
-      super.postMessage(message, Array.isArray(transfer) ? transfer : (transfer.transfer ?? []));
+      super.postMessage(message, transfer);
     }
     private observe(transport: unknown) {
       if (
@@ -40,10 +39,10 @@ function trackWorkers(context: TestContext, retired?: (pid: number) => Promise<v
       this.image = { pid: transport.pid, retired: false };
       images.push(this.image);
     }
-    override terminate() {
-      const stopped: unknown = super.terminate();
-      if (stopped instanceof Promise) return stopped.then(() => this.retire());
-      this.retire();
+    override async terminate() {
+      const code = await super.terminate();
+      await this.retire();
+      return code;
     }
     private retire() {
       if (!this.image) return;

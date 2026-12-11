@@ -41,7 +41,7 @@ function capture(name: string, directory: string, revision: string) {
   verifyWasiGuest(namedPath, undefined, familyWasiAdapter(name));
   const symbols = Array.from(functionNames(module))
     .filter(([symbol]) => /^(?:__wasi|waffle_program_support::runtime::wasi::)/.test(symbol))
-    .sort((left, right) => left[1] - right[1]);
+    .toSorted((left, right) => left[1] - right[1]);
   assert.ok(symbols.length > 0, `${name}: missing verification symbols`);
   return {
     sha256: finalIdentity.sha256,

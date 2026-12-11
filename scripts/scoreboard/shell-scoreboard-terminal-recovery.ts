@@ -454,7 +454,7 @@ export function recomputeTerminalRequirement(
     assert.equal(expected.ok, true, "original accepted losses");
     const gains = Object.values(expected.corpora)
       .flatMap((row) => row.gained)
-      .sort();
+      .toSorted();
     assert.deepEqual(gains, entry.gains, "recorded gains changed");
     assert.equal(digest(gains), entry.gainsSha256);
     required = accumulateFloor({
@@ -548,7 +548,7 @@ export async function prepareTerminalRecovery({
     evidence: required.evidence.concat(observedBase.evidence),
   });
   const lineage = history(root, target);
-  const included = lineage.slice(0, lineage.indexOf(terminalCut.sourceSha) + 1).reverse();
+  const included = lineage.slice(0, lineage.indexOf(terminalCut.sourceSha) + 1).toReversed();
   for (const current of included) {
     const found = await collector.collect(current);
     const before = git(root, ["rev-parse", `${current}^1`]);

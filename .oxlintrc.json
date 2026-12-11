@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "oxc"],
+  "plugins": ["typescript", "oxc", "unicorn", "import"],
   "categories": {
     "correctness": "error"
   },
@@ -23,7 +23,14 @@
       }
     ],
     "no-nested-ternary": "error",
-    "no-implicit-coercion": ["error", { "boolean": true, "number": false, "string": false }],
+    "no-implicit-coercion": [
+      "error",
+      {
+        "boolean": true,
+        "number": false,
+        "string": false
+      }
+    ],
     "complexity": [
       "error",
       {
@@ -37,7 +44,58 @@
         "name": "name",
         "message": "Use a declared local name or explicit window.name; ambient browser name can hide a parameter rename."
       }
-    ]
+    ],
+    "typescript/consistent-type-imports": [
+      "error",
+      {
+        "disallowTypeAnnotations": false
+      }
+    ],
+    "import/no-duplicates": "error",
+    "unicorn/no-array-sort": [
+      "error",
+      {
+        "allowExpressionStatement": true
+      }
+    ],
+    "unicorn/no-array-reverse": [
+      "error",
+      {
+        "allowExpressionStatement": true
+      }
+    ],
+    "unicorn/no-array-for-each": "error",
+    "no-lonely-if": "error",
+    "oxc/no-accumulating-spread": "error",
+    "typescript/no-floating-promises": [
+      "error",
+      {
+        "allowForKnownSafeCalls": [
+          {
+            "from": "package",
+            "package": "node:test",
+            "name": ["test", "it", "describe", "suite"]
+          }
+        ]
+      }
+    ],
+    "typescript/no-misused-promises": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/prefer-nullish-coalescing": "error",
+    "typescript/no-base-to-string": "error",
+    "typescript/await-thenable": "off",
+    "typescript/no-array-delete": "off",
+    "typescript/no-duplicate-type-constituents": "off",
+    "typescript/no-for-in-array": "off",
+    "typescript/no-implied-eval": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "typescript/no-misused-spread": "off",
+    "typescript/no-redundant-type-constituents": "off",
+    "typescript/no-unsafe-unary-minus": "off",
+    "typescript/no-useless-default-assignment": "off",
+    "typescript/require-array-sort-compare": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/unbound-method": "off"
   },
   "env": {
     "builtin": true

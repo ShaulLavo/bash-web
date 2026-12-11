@@ -42,8 +42,8 @@ for (const source of [false, true]) {
         after.records
           .filter((record) => !record.result)
           .map((record) => record.pid)
-          .sort(),
-      ).toEqual([after.pid, child!.pid].sort());
+          .toSorted(),
+      ).toEqual([after.pid, child!.pid].toSorted());
       await page.locator("textarea").focus();
       await page.keyboard.press("Control+c");
       await ready(page);

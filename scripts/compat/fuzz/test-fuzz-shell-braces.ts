@@ -36,9 +36,9 @@ function fixtureFor(seed = 1): Fixture {
     timeoutMs: 2000,
     bash: "GNU bash, version 5.3.15(1)-release (test)",
     coverage: {
-      contexts: Array.from(new Set(cases.map((item) => item.context))).sort(),
-      modes: Array.from(new Set(cases.map((item) => item.mode))).sort(),
-      tags: Array.from(new Set(cases.flatMap((item) => item.tags))).sort(),
+      contexts: Array.from(new Set(cases.map((item) => item.context))).toSorted(),
+      modes: Array.from(new Set(cases.map((item) => item.mode))).toSorted(),
+      tags: Array.from(new Set(cases.flatMap((item) => item.tags))).toSorted(),
     },
     // Synthetic in-memory validator inputs only; never recorded oracle fixtures.
     cases: recordedCases(cases),
@@ -67,7 +67,10 @@ test("default seeds retain 3000 original paired cases and append the complete bo
       assert.ok(!left.script.includes("~"));
       assert.ok(!left.script.includes("`"));
       const inspect = (node: Node) => {
-        if ("children" in node) return node.children.forEach(inspect);
+        if ("children" in node) {
+          for (const child of node.children) inspect(child);
+          return;
+        }
         if ("tag" in node && node.tag === "ascii-range") {
           const match = /^\{([A-Za-z])\.\.([A-Za-z])/.exec(node.text);
           assert.ok(match);
@@ -203,15 +206,15 @@ for (const seed of [1, 42]) {
       ),
     );
     assert.equal(new Set(actual).size, expected.length);
-    assert.deepEqual(actual.sort(), expected.sort());
+    assert.deepEqual(actual.toSorted(), expected.toSorted());
     const selected = cases.filter((item) => !item.tags.includes("boundary-guard"));
     assert.equal(selected.length, 2031);
     // Every guarded exercise also runs selected, after all guarded cases.
     const twins = selected.filter((item) => /-selected-(unquoted|double)$/.test(item.id));
     assert.equal(twins.length, 2016);
     assert.deepEqual(
-      twins.map((item) => item.id.replace("-selected-", "-")).sort(),
-      matrix.map((item) => item.id).sort(),
+      twins.map((item) => item.id.replace("-selected-", "-")).toSorted(),
+      matrix.map((item) => item.id).toSorted(),
     );
     const lastMatrix = matrix.at(-1);
     assert.ok(lastMatrix);

@@ -6,14 +6,16 @@ import type { MemoryDeclaration, ProcessService, Runtime } from "@waffle-os/runt
 import { compileShellModule } from "./shell-memory";
 import { captureShellWorkerStop } from "./native-stop";
 import { markStartup, type StartupObserver } from "./startup-diagnostics";
-import { claimOutcome, readOutcome } from "@waffle-os/runtime/adapter/host";
-import { waitStatus } from "@waffle-os/runtime/adapter/host";
 import {
+  claimOutcome,
+  readOutcome,
+  waitStatus,
   createWorkerProcessTransport,
   workerProcessSlots,
   workerProcessState,
 } from "@waffle-os/runtime/adapter/host";
-import { SharedBridge, control } from "../bridge";
+import type { SharedBridge } from "../bridge";
+import { control } from "../bridge";
 import type { BashWasmAsset, RuntimeExit, RuntimeProcess, ShellOptions } from "../shell";
 import {
   observeProcessMessage,

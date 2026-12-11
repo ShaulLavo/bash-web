@@ -68,7 +68,7 @@ test("the approved graph stays precise; foundation and composition roots are dis
     "process",
     "ast_copy",
   ]);
-  assert.deepEqual(Object.keys(compositionRoots).sort(), [
+  assert.deepEqual(Object.keys(compositionRoots).toSorted(), [
     "compat",
     "lib",
     "main",
@@ -476,7 +476,7 @@ function withRepo(
     put: (path: string, contents: string) => void,
   ) => void,
 ) {
-  const temporaryRoot = process.env.TMPDIR || (existsSync("/work/tmp") ? "/work/tmp" : tmpdir());
+  const temporaryRoot = process.env.TMPDIR ?? (existsSync("/work/tmp") ? "/work/tmp" : tmpdir());
   const root = mkdtempSync(resolve(temporaryRoot, "bash-web-layer-tests-"));
   try {
     const git = (args: string[], env?: NodeJS.ProcessEnv) =>
@@ -513,7 +513,7 @@ function commit(git: (args: string[]) => string) {
 
 test("repository fixtures honor an explicit temporary root", () => {
   withRepo((root) => {
-    const expected = process.env.TMPDIR || (existsSync("/work/tmp") ? "/work/tmp" : tmpdir());
+    const expected = process.env.TMPDIR ?? (existsSync("/work/tmp") ? "/work/tmp" : tmpdir());
     assert.equal(dirname(root), resolve(expected));
   });
 });

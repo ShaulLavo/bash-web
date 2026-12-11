@@ -668,7 +668,7 @@ async function main() {
             (match) => match[1],
           ),
         ),
-      ).sort();
+      ).toSorted();
     } else item.kind = "builtins-only";
   });
   if (cancelled) return;
@@ -683,7 +683,7 @@ async function main() {
 
   const inventoryNames = Array.from(
     new Set(commonCommands.concat(cases.flatMap((item) => item.needs ?? []))),
-  ).sort();
+  ).toSorted();
   const inventoryScript = `for n in ${inventoryNames.map(shellQuote).join(" ")}; do command -v "$n" >/dev/null 2>&1 && echo "$n"; done`;
 
   const inventories: Record<EngineName, string[]> = { "own-shell": [] };
@@ -829,7 +829,7 @@ async function loadBrushCases(): Promise<CompatCase[]> {
   const cases: CompatCase[] = [];
   const files = (await readdir(directory, { recursive: true }))
     .filter((name) => name.endsWith(".yaml"))
-    .sort();
+    .toSorted();
   const { parse } = await import("yaml");
   for (const file of files) {
     const suite = parseBrushSuite(
@@ -890,7 +890,7 @@ async function loadBashkitCases(): Promise<CompatCase[]> {
   const files = (await readdir(directory))
     .filter((name) => name.endsWith(".test.sh"))
     .filter((name) => !name.startsWith("oils-") && !name.includes("just-bash"))
-    .sort();
+    .toSorted();
   const cases: CompatCase[] = [];
   for (const file of files) {
     const lines = (await corpusText("bashkit-suite", file, resolve(directory, file))).split("\n");

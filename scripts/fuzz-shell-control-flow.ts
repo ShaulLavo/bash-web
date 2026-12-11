@@ -214,6 +214,7 @@ export function condition(kind: string | undefined): string {
       return "[[ $v < z ]]";
     case "arithmetic":
       return "(( number % 2 ))";
+    case undefined:
     default:
       throw new Error("unknown condition " + kind);
   }
@@ -261,6 +262,7 @@ function errexitBody(spec: Spec): string {
       return `( ${inner} )`;
     case "group":
       return group;
+    case undefined:
     default:
       throw new Error("unknown errexit context " + spec.context);
   }
@@ -703,7 +705,7 @@ export function render(spec: Spec): string {
       break;
     case "for-arithmetic":
       body = spec.omitted
-        ? `i=0; for ((; ;)); do printf 'i=%s\\n' "$i"; i=$((i+1)); if test "$i" -ge ${spec.limit || 1}; then break; fi; done`
+        ? `i=0; for ((; ;)); do printf 'i=%s\\n' "$i"; i=$((i+1)); if test "$i" -ge ${Math.max(spec.limit ?? 0, 1)}; then break; fi; done`
         : `for ((i=0; i<${spec.limit}; i++)); do printf 'i=%s\\n' "$i"; ${last}; done`;
       break;
     case "case":
@@ -792,7 +794,7 @@ export function matrixCases(): Case[] {
     for (const [failure] of syntaxFailures) add({ family: "syntax-failure", depth, failure });
     for (const [failure] of runtimeFailures) add({ family: "runtime-failure", depth, failure });
   };
-  depths.forEach(addDepth);
+  for (const depth of depths) addDepth(depth);
   for (const verb of ["break", "continue"])
     for (const loops of [1, 2, 3])
       for (const level of ["1", "2", "3", "4", "0", "-1", "bad", "1 2"])

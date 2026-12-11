@@ -244,13 +244,18 @@ test("variable names that overflow the names area keep only whole names that fit
 test("a thenable's then is read once and its answer is used", async () => {
   let reads = 0;
   const answer = Promise.resolve("OK> ");
-  const thenable = {
-    get then() {
-      reads++;
-      if (reads > 1) throw new Error("then was read twice");
-      return answer.then.bind(answer);
+  // A proxy counts every read of `then`, as an accessor on a thenable would.
+  const thenable = new Proxy(
+    {},
+    {
+      get(_target, key) {
+        if (key !== "then") return undefined;
+        reads++;
+        if (reads > 1) throw new Error("then was read twice");
+        return answer.then.bind(answer);
+      },
     },
-  };
+  );
   const shell = fixture({ variables: [], render: () => thenable as PromiseLike<string> });
   await shell.request(1);
   assert.equal(await shell.reply(1), "OK> ");

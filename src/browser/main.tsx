@@ -219,7 +219,7 @@ export function mountBrowser(options: BrowserHostOptions = {}): void {
       clearTimeout(clipboardNoticeTimer);
       clipboardNotice = undefined;
       pasting = false;
-      subscriptions.forEach((subscription) => subscription.dispose());
+      for (const subscription of subscriptions) subscription.dispose();
       subscriptions = [];
       outputTimings = [];
       const previousTerminal = pendingTerminal;

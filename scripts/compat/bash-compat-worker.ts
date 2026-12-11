@@ -59,10 +59,10 @@ function thrownMessage(error: unknown): string {
   return String(error);
 }
 
+if (!parentPort) throw new Error("Compatibility worker requires a parent port");
 const port = parentPort;
-if (!port) throw new Error("Compatibility worker requires a parent port");
 const run = await createWaffleRunner(parseWorkerData(workerData));
-port.on("message", async (value: unknown) => {
+async function handleRequest(value: unknown): Promise<void> {
   const { id, code } = parseRequest(value);
   try {
     port.postMessage({ id, ...(await run(code)) });
@@ -74,5 +74,9 @@ port.on("message", async (value: unknown) => {
       crash: thrownMessage(error),
     });
   }
+}
+port.on("message", (value: unknown) => {
+  // handleRequest answers every failure on the port.
+  void handleRequest(value);
 });
 port.postMessage({ ready: true });

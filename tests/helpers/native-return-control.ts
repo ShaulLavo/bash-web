@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { TestContext } from "node:test";
 import { Worker, MessagePort } from "node:worker_threads";
-import type { ProcessObservationTransfer } from "@waffle-os/runtime/adapter/host";
+import type { ProcessHandle, ProcessObservationTransfer } from "@waffle-os/runtime/adapter/host";
 import type { RuntimeWorkerMessage } from "@waffle-os/runtime/adapter/worker";
 import type { ShellWorkerRequest } from "../../src/runtime/worker";
 
@@ -64,8 +64,10 @@ export function nativeReturnControl(
 }
 
 type NativeStop = (native: () => Promise<void>) => void | Promise<void>;
+/** A browser Worker double whose terminate() settles on teardown, as Waffle's ProcessHandle allows. */
+export type ProcessWorker = Omit<globalThis.Worker, "terminate"> & ProcessHandle;
 export function nativeShellWorker(context: TestContext, stop?: NativeStop) {
-  class ShellWorker extends EventTarget implements globalThis.Worker {
+  class ShellWorker extends EventTarget implements ProcessWorker {
     onerror: globalThis.Worker["onerror"] = null;
     onmessage: globalThis.Worker["onmessage"] = null;
     onmessageerror: globalThis.Worker["onmessageerror"] = null;

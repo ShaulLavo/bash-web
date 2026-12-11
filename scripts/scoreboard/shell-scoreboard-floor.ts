@@ -207,7 +207,7 @@ function scoreFloor(oracle: Oracle, score: Score): string[] {
   return score.cases
     .filter((item) => item.outcome === "pass")
     .map((item) => item.id)
-    .sort();
+    .toSorted();
 }
 export function validateFloor(oracle: Oracle, floor: MainFloor): MainFloor {
   assert.equal(floor.schema, 1, "unsupported floor schema");
@@ -217,7 +217,7 @@ export function validateFloor(oracle: Oracle, floor: MainFloor): MainFloor {
   assert.ok(Array.isArray(floor.floorIds), "missing floor IDs");
   assert.deepEqual(
     floor.floorIds,
-    Array.from(new Set(floor.floorIds)).sort(),
+    Array.from(new Set(floor.floorIds)).toSorted(),
     "floor IDs must be sorted and unique",
   );
   const scored = new Set(
@@ -288,7 +288,7 @@ export function accumulateFloor({
     new Map(
       predecessors.flatMap((floor) => floor.corrections ?? []).map((item) => [item.id, item]),
     ).values(),
-  ).sort((a, b) => a.id.localeCompare(b.id));
+  ).toSorted((a, b) => a.id.localeCompare(b.id));
   const corrected = new Set(corrections.map(({ id }) => id));
   const ids = new Set<string>();
   for (const predecessor of predecessors) {
@@ -296,7 +296,7 @@ export function accumulateFloor({
     for (const id of inheritedIds(predecessor, corrected)) ids.add(id);
   }
   for (const score of scores) for (const id of scoreFloor(oracle, score)) ids.add(id);
-  const floorIds = Array.from(ids).sort();
+  const floorIds = Array.from(ids).toSorted();
   return validateFloor(oracle, {
     schema: 1,
     kind: "main-floor",

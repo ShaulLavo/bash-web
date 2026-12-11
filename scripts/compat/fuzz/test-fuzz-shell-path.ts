@@ -66,8 +66,8 @@ type Fixture = FuzzFixture<Case>;
 const options = { seed: 1, count: 0, timeoutMs: defaultTimeoutMs };
 const fixturePath = "shell-path-seed-1.json";
 const fixtureHashes: Record<string, string> = {
-  "shell-path-seed-1.json": "3a53ebac61af74d590a4b4519ec09c04d51102495d07e93acffc98ae72f612a0",
-  "shell-path-seed-42.json": "0f765ca4c546d7bd52f58135ffdcef1c0d1b6c80777f9187e04ef78a3c314ab0",
+  "shell-path-seed-1.json": "97bc656a1411f28b30bbc97a1a26b11fb8aace4f90a7e037472aeeeca2ad8a6d",
+  "shell-path-seed-42.json": "5879f8eb2f25994ca9c3e05068e3d3fefb01814fb203fd41386e8de2b9e39aad",
 };
 // Frozen before the manifest validator changed any harness source identity.
 // These independently pin every case and Bash observation, excluding metadata.
@@ -539,7 +539,8 @@ test("every captured seed includes the full fixed matrix and all seeded observat
   const names = readdirSync(new URL("../../fixtures/", import.meta.url)).filter((name) =>
     /^shell-path-seed-\d+\.json$/.test(name),
   );
-  assert.deepEqual(names.sort(), ["shell-path-seed-1.json", "shell-path-seed-42.json"]);
+  names.sort();
+  assert.deepEqual(names, ["shell-path-seed-1.json", "shell-path-seed-42.json"]);
   for (const name of names) {
     const bytes = readFileSync(new URL(`../../fixtures/${name}`, import.meta.url));
     assert.equal(createHash("sha256").update(bytes).digest("hex"), fixtureHashes[name]);
