@@ -23,6 +23,7 @@
       }
     ],
     "no-nested-ternary": "error",
+    "no-implicit-coercion": ["error", { "boolean": true, "number": false, "string": false }],
     "complexity": [
       "error",
       {
