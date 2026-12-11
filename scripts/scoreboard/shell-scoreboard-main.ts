@@ -17,7 +17,7 @@ import type { Binding, Oracle, PullRequestBinding, RunBinding, Score } from "./s
 import { isScoreboardEntrypoint } from "./scoreboard-tests.ts";
 
 export const authority = Object.freeze({
-  repository: "ShaulLavo/bash-web",
+  repository: "waffle-computer/bash-web",
   repositoryId: 1423683647,
   workflowId: 387934034,
   workflowPath: ".github/workflows/ci.yml",

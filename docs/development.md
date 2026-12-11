@@ -34,7 +34,7 @@ CI builds the WASM guests on `ubuntu-latest`. The WASI and browser steps are ver
 ## Build and test
 
 ```sh
-git clone https://github.com/ShaulLavo/bash-web.git
+git clone https://github.com/waffle-computer/bash-web.git
 cd bash-web
 bun install --frozen-lockfile
 npm run build:shell       # WASI shell engine, needs wasi-sdk

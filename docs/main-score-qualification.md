@@ -17,8 +17,8 @@ This protocol does not allow arbitrary branch dispatches, PR scores, source subs
 Replace `REVIEWED_BRANCH` with the independently reviewed executor branch. Keep its controller files unchanged while the qualification runs.
 
 ```bash
-main_source=$(gh api repos/ShaulLavo/bash-web/git/ref/heads/main --jq '.object.sha')
-gh workflow run ci.yml --repo ShaulLavo/bash-web --ref REVIEWED_BRANCH -f main_source="$main_source"
+main_source=$(gh api repos/waffle-computer/bash-web/git/ref/heads/main --jq '.object.sha')
+gh workflow run ci.yml --repo waffle-computer/bash-web --ref REVIEWED_BRANCH -f main_source="$main_source"
 ```
 
 Confirm that the resulting run's immutable executor SHA matches the reviewed controller. Admission records that SHA separately from the measured main SHA and requires the whole workflow, including its aggregate, to finish successfully. It scans at most 3,200 dispatch runs and 32 attempts per run. An exhausted, incomplete or unstable listing is an explicit prerequisite failure.
