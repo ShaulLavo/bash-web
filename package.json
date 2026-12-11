@@ -1,6 +1,6 @@
 {
   "name": "bash-web",
-  "version": "0.0.117",
+  "version": "0.0.118",
   "description": "WASM-first bash-compatible shell",
   "license": "MIT",
   "repository": {
