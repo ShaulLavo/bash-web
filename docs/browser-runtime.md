@@ -134,7 +134,7 @@ Restart opens it once the other tab closes. A `reloadGraceMs` of 3 seconds lets 
 reloaded page wait for the previous document to release the workspace. A runtime
 created with `onBusy: "wait"` stays `opening` while another tab owns the workspace,
 so the 60-second guard bounds that wait too. See Waffle's
-[persistence guide](https://github.com/ShaulLavo/waffle/blob/main/docs/guides/persist-the-filesystem.md).
+[persistence guide](https://github.com/waffle-computer/kernel/blob/main/docs/guides/persist-the-filesystem.md).
 
 A workspace saved by the filesystem Waffle used before diskfs fails with
 `UNSUPPORTED_FORMAT`, shown as an ordinary startup error. Waffle neither reads, migrates
@@ -602,7 +602,7 @@ Browser test failures print pending stages and attach the full snapshot as
 `browser-startup-diagnostics`. Shell embeddings may supply `onStartupStage` to
 `createShell` for the same non-blocking observations. Observer throws and rejected
 returns are ignored; observers are never awaited. Observers must not abort or start/stop
-shell or runtime control, matching [Waffle's passive observer contract](https://github.com/ShaulLavo/waffle/blob/c1cb67c300439af24335d0b2ec481bfb52f79a01/docs/runtime-startup.md).
+shell or runtime control, matching [Waffle's passive observer contract](https://github.com/waffle-computer/kernel/blob/c1cb67c300439af24335d0b2ec481bfb52f79a01/docs/runtime-startup.md).
 No polling or history is kept by the observer hook.
 An absent marker means unobserved, not pending. In particular, a borrowed runtime
 or cached shell registration may have completed work before observation began.

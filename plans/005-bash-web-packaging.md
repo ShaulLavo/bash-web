@@ -16,7 +16,7 @@ as the runtime owner, or duplicate Waffle's shared services.
 
 `waffle` is a required peer dependency pinned to the published commit
 `c458a488bba70855c27a2921c2665c7150ef2090` from
-`git+https://github.com/ShaulLavo/waffle.git`. Use that exact same pin as a
+`git+https://github.com/waffle-computer/kernel.git`. Use that exact same pin as a
 development dependency for the package's own builds and checks. Remove the
 optional-peer marker with the importing JavaScript entry. Runtime implementation
 sources are not vendored in this repository.

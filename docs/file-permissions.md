@@ -12,7 +12,7 @@ Flags must be zero. Success writes exactly four little-endian `u32` words:
 mode, supported mode bits, effective access, supported access bits. Preview1's
 64-byte filestat remains separate and unchanged. Errors leave the output alone.
 
-See the pinned [host ABI](https://github.com/ShaulLavo/waffle/blob/fc58a532f0d7a617e631ea4b7580a190915d4ed6/docs/host-abi.md#inode-permission-query) and [permission support query](https://github.com/ShaulLavo/waffle/blob/fc58a532f0d7a617e631ea4b7580a190915d4ed6/docs/permissions.md#query).
+See the pinned [host ABI](https://github.com/waffle-computer/kernel/blob/fc58a532f0d7a617e631ea4b7580a190915d4ed6/docs/host-abi.md#inode-permission-query) and [permission support query](https://github.com/waffle-computer/kernel/blob/fc58a532f0d7a617e631ea4b7580a190915d4ed6/docs/permissions.md#query).
 
 `FileMetadata.mode` stores both the bits and their support mask. Existing optional
 read/write/execute answers represent effective access. A supported clear bit is

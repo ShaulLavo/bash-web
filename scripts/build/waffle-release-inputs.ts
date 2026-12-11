@@ -108,7 +108,7 @@ export function prepareWaffleBuildInputs(root: string, download: Download = down
     pinnedSource(
       resolve(directory, path),
       sha256,
-      `https://raw.githubusercontent.com/ShaulLavo/waffle/${release.revision}/${release.packagePath}/${path}`,
+      `https://raw.githubusercontent.com/waffle-computer/kernel/${release.revision}/${release.packagePath}/${path}`,
       download,
     );
   }

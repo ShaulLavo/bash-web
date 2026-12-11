@@ -21,7 +21,7 @@ function fixture(context: TestContext) {
   const requests: string[] = [];
   const download = (url: string) => {
     requests.push(url);
-    const prefix = `https://raw.githubusercontent.com/ShaulLavo/waffle/${selected.revision}/packages/waffle/`;
+    const prefix = `https://raw.githubusercontent.com/waffle-computer/kernel/${selected.revision}/packages/waffle/`;
     assert.ok(url.startsWith(prefix));
     const bytes = downloads.get(url.slice(prefix.length));
     assert.ok(bytes);

@@ -28,7 +28,7 @@ seq exited 127
 /usr/bin/bash: seq: command not found
 ```
 
-Run the same engine in a page. You need a built checkout, [Waffle](https://github.com/ShaulLavo/waffle) installed as `@waffle-os/runtime` at the exact version in `sources.lock.json`, and `dist/fs-worker.js` served at `/fs-worker.js`. Follow [Embed a shell in a page](docs/guides/embed-in-a-page.md#install-the-waffle-peer) for the install steps.
+Run the same engine in a page. You need a built checkout, [Waffle](https://github.com/waffle-computer/kernel) installed as `@waffle-os/runtime` at the exact version in `sources.lock.json`, and `dist/fs-worker.js` served at `/fs-worker.js`. Follow [Embed a shell in a page](docs/guides/embed-in-a-page.md#install-the-waffle-peer) for the install steps.
 
 ```ts
 import { createRuntime } from "@waffle-os/runtime";
@@ -48,7 +48,7 @@ await runtime.dispose();
 - **Bash behavior, measured.** GNU Bash 5.3.15 is the oracle. The committed baseline passes 1,315 of 1,682 Oils builtins-only cases (78.2%), comparing stdout bytes and exit status, and CI fails any change that stops a passing case from passing. [Reproduce it](docs/status.md#compatibility-with-bash).
 - **Pipelines stream.** Every pipeline stage is a task on one thread, and pipes are bounded. `producer | grep` shows lines as they arrive, and Ctrl+C stops the foreground job without touching background jobs.
 - **You pay for the commands you use.** The shell core has no external commands. `cat`, `grep`, `mkdir`, and `seq` are separate WASM programs that you install on demand. Anything not installed exits 127.
-- **One runtime per page.** The shell borrows your [Waffle](https://github.com/ShaulLavo/waffle) runtime. It never creates one, and disposing a shell leaves the runtime and other shells alone.
+- **One runtime per page.** The shell borrows your [Waffle](https://github.com/waffle-computer/kernel) runtime. It never creates one, and disposing a shell leaves the runtime and other shells alone.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture.dark.svg">

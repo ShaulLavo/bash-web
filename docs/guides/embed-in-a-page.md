@@ -29,7 +29,7 @@ npm install --save-exact @waffle-os/runtime@<version>
 bun add --exact @waffle-os/runtime@<version>
 ```
 
-No npm alias is needed. The npm package ships its built entry points, `index.ts` for browsers and `dist/index.js` for Node, so no build script or trusted dependency entry is needed. Waffle's [README](https://github.com/ShaulLavo/waffle#readme) has the full browser setup.
+No npm alias is needed. The npm package ships its built entry points, `index.ts` for browsers and `dist/index.js` for Node, so no build script or trusted dependency entry is needed. Waffle's [README](https://github.com/waffle-computer/kernel#readme) has the full browser setup.
 
 In a bash-web checkout, `bun install --frozen-lockfile` installs the pinned version from `package.json` and `bun.lock`.
 

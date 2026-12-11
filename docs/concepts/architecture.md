@@ -11,7 +11,7 @@ Notice that `createShell` never creates the runtime. The page does, and the shel
 
 ## The shell is a program, not a runtime
 
-The shell runs as a WASM program under a runtime. It does not contain one. Process, filesystem, pipe, and page lifecycle services belong to the separate [Waffle](https://github.com/ShaulLavo/waffle) package. A page creates one Waffle runtime and passes it to every shell it starts. Closing a shell closes that shell's process and nothing else.
+The shell runs as a WASM program under a runtime. It does not contain one. Process, filesystem, pipe, and page lifecycle services belong to the separate [Waffle](https://github.com/waffle-computer/kernel) package. A page creates one Waffle runtime and passes it to every shell it starts. Closing a shell closes that shell's process and nothing else.
 
 The alternative was a shell package that created its own runtime. It would have been simpler to use and wrong to share: two shells on one page would run two filesystems. See [ADR 001](../adr/001-shell-is-a-wasm-program-on-a-borrowed-runtime.md).
 
