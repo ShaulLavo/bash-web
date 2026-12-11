@@ -10,7 +10,9 @@ export async function registerTestPrograms(
 ): Promise<void> {
   signal?.throwIfAborted();
   // Register the existing shell adapter without starting another shell, worker, or Runtime.
-  await registerShell(runtime, { runtime, wasmUrl: "/programs/shell-engine.wasm" });
+  const shell = registerShell(runtime, { runtime, wasmUrl: "/programs/shell-engine.wasm" });
+  // An explicit URL registers synchronously; awaiting that would delay the guest fetches.
+  if (shell instanceof Promise) await shell;
   const load = async (name: "test-guest" | "test-spin") => {
     const url = new URL(`programs/${name}.wasm`, document.baseURI);
     markStartup(onStartupStage, `${name}-fetch-requested`);
