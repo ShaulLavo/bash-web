@@ -68,28 +68,28 @@ JSON
 JSON
   cat > "$root/shell/engine/Cargo.toml" <<EOF_ENGINE
 [dependencies]
-waffle-program-support = { git = "https://github.com/ShaulLavo/waffle", rev = "${old_revision}", features = [
+waffle-program-support = { git = "https://github.com/waffle-computer/kernel", rev = "${old_revision}", features = [
   "cooperative-wasi",
 ] }
 
 [dev-dependencies]
-waffle-program-support = { git = "https://github.com/ShaulLavo/waffle", rev = "${old_revision}", features = [
+waffle-program-support = { git = "https://github.com/waffle-computer/kernel", rev = "${old_revision}", features = [
   "stack-observation",
 ] }
 EOF_ENGINE
   cat > "$root/shell/compat-fixtures/Cargo.toml" <<EOF_COMPAT
 [dependencies]
-waffle-program-support = { git = "https://github.com/ShaulLavo/waffle", rev = "${old_revision}" }
-waffle-coreutils = { git = "https://github.com/ShaulLavo/waffle", rev = "${old_revision}" }
+waffle-program-support = { git = "https://github.com/waffle-computer/kernel", rev = "${old_revision}" }
+waffle-coreutils = { git = "https://github.com/waffle-computer/kernel", rev = "${old_revision}" }
 EOF_COMPAT
   cat > "$root/shell/Cargo.lock" <<EOF_LOCK
 [[package]]
 name = "waffle-program-support"
-source = "git+https://github.com/ShaulLavo/waffle?rev=${old_revision}#${old_revision}"
+source = "git+https://github.com/waffle-computer/kernel?rev=${old_revision}#${old_revision}"
 
 [[package]]
 name = "waffle-coreutils"
-source = "git+https://github.com/ShaulLavo/waffle?rev=${old_revision}#${old_revision}"
+source = "git+https://github.com/waffle-computer/kernel?rev=${old_revision}#${old_revision}"
 EOF_LOCK
   "$real_git" -C "$root" init -q -b main
   "$real_git" -C "$root" config user.name fixture
@@ -172,12 +172,12 @@ CURL
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >> "$TEST_ROOT/cargo-calls"
-if [[ "$*" == *'update --manifest-path shell/Cargo.toml -p git+https://github.com/ShaulLavo/waffle?rev='*'#waffle-coreutils' ]]; then
+if [[ "$*" == *'update --manifest-path shell/Cargo.toml -p git+https://github.com/waffle-computer/kernel?rev='*'#waffle-coreutils' ]]; then
   cat >> shell/Cargo.lock <<EOF
 
 [[package]]
 name = "waffle-program-support"
-source = "git+https://github.com/ShaulLavo/waffle?rev=${RUNTIME_SOURCE_REVISION}#${RUNTIME_SOURCE_REVISION}"
+source = "git+https://github.com/waffle-computer/kernel?rev=${RUNTIME_SOURCE_REVISION}#${RUNTIME_SOURCE_REVISION}"
 EOF
 fi
 CARGO
@@ -333,7 +333,7 @@ run_unmatched_programs_fixture() {
   local root="$scratch/unmatched-programs"
   write_fixture "$root" 0.0.107 0.0.15
   write_stubs "$root"
-  PROGRAM_RUNTIME_URL=https://github.com/ShaulLavo/waffle/releases/download/old/runtime.tgz \
+  PROGRAM_RUNTIME_URL=https://github.com/waffle-computer/kernel/releases/download/old/runtime.tgz \
     RELEASE_RUNTIME=0.0.108 RELEASE_PROGRAM=0.0.16 GIT_REF_MODE=annotated run_updater "$root" > "$root/updater.log" 2>&1
   grep -q 'Skipped Waffle programs programs-v0.0.16' "$root/updater.log"
   test "$(jq -r '.waffle.version' "$root/sources.lock.json")" = 0.0.108

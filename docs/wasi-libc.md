@@ -27,7 +27,7 @@ means code written here to call that boundary, not a copied upstream implementat
 Upstream: [`WebAssembly/wasi-libc`, `libc-bottom-half/sources/preopens.c`](https://github.com/WebAssembly/wasi-libc/blob/2e6fb9d8ee0cdf9e431fbcabe8af3115de000a13/libc-bottom-half/sources/preopens.c),
 revision `2e6fb9d8ee0cdf9e431fbcabe8af3115de000a13`, shipped by wasi-sdk **34.0**.
 The change lives only in Waffle's
-[`patches/wasi-libc/preopen-scan.patch`](https://github.com/ShaulLavo/waffle/blob/62d08fcb8091bc4d31220f8250b943ea858d6e15/packages/waffle/patches/wasi-libc/preopen-scan.patch).
+[`patches/wasi-libc/preopen-scan.patch`](https://github.com/waffle-computer/kernel/blob/62d08fcb8091bc4d31220f8250b943ea858d6e15/packages/waffle/patches/wasi-libc/preopen-scan.patch).
 
 Unmodified libc stops on the first `fd_prestat_get` `BADF`. WASI truthfully
 returns `BADF` for an open inherited descriptor that is not a preopen, so an
@@ -41,7 +41,7 @@ and does not invent successful prestat metadata or a `NOTSUP` workaround.
 
 Waffle's required peer and development dependency select the same release archive.
 `sources.lock.json` records its source commit and the builder/scanner hashes.
-Its [`docs/wasi-libc.md`](https://github.com/ShaulLavo/waffle/blob/62d08fcb8091bc4d31220f8250b943ea858d6e15/docs/wasi-libc.md)
+Its [`docs/wasi-libc.md`](https://github.com/waffle-computer/kernel/blob/62d08fcb8091bc4d31220f8250b943ea858d6e15/docs/wasi-libc.md)
 is the shared contract; bash-web does not fork it.
 
 Before guest instantiation, Waffle reserves every inherited target and places

@@ -8,7 +8,7 @@ normalize() {
     def exact_version:
       test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\z");
     def owned_archive:
-      test("^((github:ShaulLavo/(tree-sitter-x|tree-sitter-md)#|git\\+https://github.com/ShaulLavo/(bash-web|waffle)\\.git#|https://github.com/ShaulLavo/(waffle|bash-web|ghostty-webgpu|singapore|hotkeys|fregat|bubli)/releases/download/)[^[:space:]]+)\\z");
+      test("^((github:ShaulLavo/(tree-sitter-x|tree-sitter-md)#|git\\+https://github.com/(ShaulLavo/bash-web|waffle-computer/kernel)\\.git#|https://github.com/(waffle-computer/kernel|ShaulLavo/(bash-web|ghostty-webgpu|singapore|hotkeys|fregat|bubli))/releases/download/)[^[:space:]]+)\\z");
     def pins:
       with_entries(
         if (.value | type) != "string" then .

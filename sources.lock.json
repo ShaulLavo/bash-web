@@ -69,7 +69,7 @@
     }
   },
   "waffle": {
-    "repository": "https://github.com/ShaulLavo/waffle",
+    "repository": "https://github.com/waffle-computer/kernel",
     "revision": "d63fb82f539b953606b6f624d0c56de2810efb77",
     "package": "@waffle-os/runtime",
     "version": "0.0.174",
@@ -827,7 +827,7 @@
       }
     },
     "releaseManifest": {
-      "url": "https://github.com/ShaulLavo/waffle/releases/download/programs-v0.0.25/program-release-manifest.json",
+      "url": "https://github.com/waffle-computer/kernel/releases/download/programs-v0.0.25/program-release-manifest.json",
       "bytes": 9135231,
       "sha256": "5821bef92d10ceb7d7368c90e23587c0d7c1ccfa63478ee832137ab94259b21f"
     },
@@ -2598,7 +2598,7 @@
   "shellPathSearch": {
     "classification": "Original shell PATH-search, asynchronous runtime-access, and shared command-query adapters; GNU Bash 5.3.15 is a behavior oracle, not copied implementation.",
     "runtime": {
-      "repository": "https://github.com/ShaulLavo/waffle",
+      "repository": "https://github.com/waffle-computer/kernel",
       "revision": "ba968a6f86468d03394792a3e9c447dfc713c279",
       "version": "0.0.27",
       "boundary": "runtime_proc.access_start/take/cancel with process-poll kind 5; canonical registration and live-file X_OK admission remain runtime-owned."

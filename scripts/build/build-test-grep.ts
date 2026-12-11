@@ -23,7 +23,7 @@ const support = metadata.packages.filter(({ name }) => name === "waffle-program-
 assert.equal(support.length, 1, "FreeBSD grep needs the same Waffle source pin as the shell");
 const [{ manifest_path, source }] = support;
 const gitSource =
-  /^git\+https:\/\/github\.com\/ShaulLavo\/waffle\?rev=([a-f0-9]{40})#([a-f0-9]{40})$/.exec(
+  /^git\+https:\/\/github\.com\/waffle-computer\/kernel\?rev=([a-f0-9]{40})#([a-f0-9]{40})$/.exec(
     source ?? "",
   );
 assert.ok(gitSource, "Expected an exact Waffle Git pin");

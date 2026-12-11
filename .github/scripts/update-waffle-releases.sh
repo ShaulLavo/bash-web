@@ -36,14 +36,14 @@ release_source_revision() {
 
 update_runtime() {
   local tag version current_version revision specifier tarball archive_sha archive_bytes builder_sha patch_sha cwd_patch_sha tmp
-  tag=$(latest_release_tag ShaulLavo/waffle '@waffle-os/runtime@')
+  tag=$(latest_release_tag waffle-computer/kernel '@waffle-os/runtime@')
   version=${tag#@waffle-os/runtime@}
   current_version=$(jq -r '.waffle.version' sources.lock.json)
   if [[ "$version" == "$current_version" ]]; then
     return
   fi
 
-  revision=$(release_source_revision https://github.com/ShaulLavo/waffle.git "$tag") || return
+  revision=$(release_source_revision https://github.com/waffle-computer/kernel.git "$tag") || return
   specifier="$version"
   tarball="https://registry.npmjs.org/@waffle-os/runtime/-/runtime-${version}.tgz"
   curl --fail --location --silent --show-error "$tarball" > "$scratch/runtime.tgz"
@@ -51,13 +51,13 @@ update_runtime() {
   archive_sha=$(sha256sum "$scratch/runtime.tgz" | cut -d ' ' -f 1)
   archive_bytes=$(wc -c < "$scratch/runtime.tgz")
   builder_sha=$(curl --fail --location --silent --show-error \
-    "https://raw.githubusercontent.com/ShaulLavo/waffle/${revision}/packages/waffle/scripts/build-wasi-libc.sh" |
+    "https://raw.githubusercontent.com/waffle-computer/kernel/${revision}/packages/waffle/scripts/build-wasi-libc.sh" |
     sha256sum | cut -d ' ' -f 1)
   patch_sha=$(curl --fail --location --silent --show-error \
-    "https://raw.githubusercontent.com/ShaulLavo/waffle/${revision}/packages/waffle/patches/wasi-libc/preopen-scan.patch" |
+    "https://raw.githubusercontent.com/waffle-computer/kernel/${revision}/packages/waffle/patches/wasi-libc/preopen-scan.patch" |
     sha256sum | cut -d ' ' -f 1)
   cwd_patch_sha=$(curl --fail --location --silent --show-error \
-    "https://raw.githubusercontent.com/ShaulLavo/waffle/${revision}/packages/waffle/patches/wasi-libc/command-cwd-startup.patch" |
+    "https://raw.githubusercontent.com/waffle-computer/kernel/${revision}/packages/waffle/patches/wasi-libc/command-cwd-startup.patch" |
     sha256sum | cut -d ' ' -f 1)
 
   jq --arg version "$version" '.devDependencies["@waffle-os/runtime"] = $version' \
@@ -85,12 +85,12 @@ update_runtime() {
 
 update_programs() {
   local tag version current_version
-  tag=$(latest_release_tag ShaulLavo/waffle programs-v)
+  tag=$(latest_release_tag waffle-computer/kernel programs-v)
   version=${tag#programs-v}
   current_version=$(jq -r '.wafflePrograms.version' sources.lock.json)
   [[ "$version" == "$current_version" ]] && return 0
   local manifest_url manifest_sha manifest_bytes tmp
-  manifest_url="https://github.com/ShaulLavo/waffle/releases/download/${tag}/program-release-manifest.json"
+  manifest_url="https://github.com/waffle-computer/kernel/releases/download/${tag}/program-release-manifest.json"
   # A program release without a receipt for the pinned runtime must not block a runtime update
   # in the same run. Leave the program pins as they are and say so; nothing is written before this.
   if ! curl --fail --location --silent --show-error "$manifest_url" > "$scratch/program-release.json" ||

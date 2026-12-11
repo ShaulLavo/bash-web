@@ -715,7 +715,7 @@ test("the first ordinary main push carries requirements beyond later Waffle mani
       JSON.stringify({
         devDependencies: {
           waffle:
-            "https://github.com/ShaulLavo/waffle/releases/download/waffle-v0.0.129/waffle-0.0.129.tgz",
+            "https://github.com/waffle-computer/kernel/releases/download/waffle-v0.0.129/waffle-0.0.129.tgz",
         },
       }),
     );

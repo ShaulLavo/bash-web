@@ -59,7 +59,7 @@ test("the shared libc dependency invalidates native checks", () => {
 });
 
 test("native inputs reject mutable or mismatched release identities", () => {
-  assert.throws(() => nativeInputs([], "git+https://github.com/ShaulLavo/waffle.git#main"));
+  assert.throws(() => nativeInputs([], "git+https://github.com/waffle-computer/kernel.git#main"));
   assert.throws(() => nativeInputs([], "^0.0.147"));
   assert.throws(() => nativeInputs([], "npm:@waffle-os/relay@0.0.147"));
   assert.throws(() => nativeInputs([], "00.0.147"));
