@@ -75,7 +75,7 @@ try {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${address.port}/`);
-  await page.waitForFunction(() => !!window.gitConsumerTest);
+  await page.waitForFunction(() => Boolean(window.gitConsumerTest));
   assert.deepEqual(await page.evaluate(() => window.gitConsumerTest.setup()), {
     admissions: 0,
     disposed: false,
